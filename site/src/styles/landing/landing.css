@@ -344,24 +344,11 @@ h1 .l3 {
   border-bottom: 1.5px solid var(--acc);
   rotate: 45deg;
   translate: 0 -2px;
-  animation: cue 1.8s var(--out) infinite;
 }
 
 .cue:hover {
   color: var(--text);
   border-color: var(--b4);
-}
-
-@keyframes cue {
-  0%,
-  100% {
-    translate: 0 -2px;
-    opacity: 1;
-  }
-  50% {
-    translate: 0 2px;
-    opacity: 0.5;
-  }
 }
 
 .legal {
@@ -917,9 +904,6 @@ body:has(.lb:popover-open) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cue i {
-    animation: none;
-  }
   .lb,
   .lb::backdrop {
     transition: none;
