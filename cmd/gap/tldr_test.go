@@ -109,7 +109,17 @@ func TestTldrInstallMissingCache(t *testing.T) {
 	if out, err := runGap(t, "tldr", "--install"); err != nil || strings.Contains(out, "tldr --update") {
 		t.Fatalf("a filled cache needs no hint: %v\n%s", err, out)
 	}
-	if err := os.Remove(filepath.Join(dir, "cache")); err != nil {
+	stubTldr(t, map[string]string{"--show-paths": "Cache dir:        " + filepath.Join(dir, "cache") + " (OS convention)\nPages dir:        " + filepath.Join(dir, "cache", "tldr-pages") + "/\nCustom pages dir: " + dir + " (env variable)\n"})
+	if out, err := runGap(t, "tldr", "--install"); err != nil || !strings.Contains(out, tldrNoCacheHint) {
+		t.Fatalf("a cache dir without its pages dir must still get the update hint: %v\n%s", err, out)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "cache", "tldr-pages"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runGap(t, "tldr", "--install"); err != nil || strings.Contains(out, "tldr --update") {
+		t.Fatalf("a filled pages dir needs no hint: %v\n%s", err, out)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, "cache")); err != nil {
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(dir, "gap.page.md"), "# my gap notes\n")

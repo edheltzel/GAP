@@ -185,7 +185,11 @@ func tldrPagePath() (tldrTarget, error) {
 		return tldrTarget{}, err
 	}
 	target := tldrTarget{path: filepath.Join(dir, "gap"+tealdeerSuffix(version))}
-	if cache := tealdeerDir(out, "Cache dir:"); cache != "" {
+	cache := tealdeerDir(out, "Pages dir:")
+	if cache == "" {
+		cache = tealdeerDir(out, "Cache dir:")
+	}
+	if cache != "" {
 		if _, err := os.Stat(cache); errors.Is(err, os.ErrNotExist) {
 			target.noCache = true
 		}
