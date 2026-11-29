@@ -279,6 +279,7 @@ func TestRecallPairSurvivesUninstallStrip(t *testing.T) {
 func TestStatusPrintsRecallCandidates(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	isolateHarnesses(t)
 	repo, commit := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
@@ -293,7 +294,7 @@ func TestStatusPrintsRecallCandidates(t *testing.T) {
 			t.Fatalf("status exit %d", code)
 		}
 	})
-	want := fmt.Sprintf("echo ref=master commit=%s store=ok\nrecall: 2 promotion candidates\n", commit[:7])
+	want := fmt.Sprintf("echo ref=master commit=%s store=ok\nrecall: 2 promotion candidates\n", commit[:7]) + noHarnessLines()
 	if out != want || stderr != "" {
 		t.Fatalf("status with recall:\n got %q\nwant %q\nstderr %q", out, want, stderr)
 	}

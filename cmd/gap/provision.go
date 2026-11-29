@@ -98,6 +98,8 @@ func runComponentCommand(dir, command string) error {
 }
 
 func doctorAll() error {
+	work := beginWorking("Reading gap.toml and verifying stores")
+	defer work.end()
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
@@ -118,7 +120,8 @@ func doctorAll() error {
 	bad := false
 	missing := false
 	var rows [][]string
-	for _, id := range sortedIDs(d.Components) {
+	ids := sortedIDs(d.Components)
+	for i, id := range ids {
 		c := d.Components[id]
 		pin, pinned := lk.Components[id]
 		if !pinned {
@@ -127,6 +130,7 @@ func doctorAll() error {
 			continue
 		}
 		dir := storePath(home, id, pin.Commit)
+		work.set(fmt.Sprintf("Verifying %s store (%d/%d)", id, i+1, len(ids)))
 		state, err := storeState(dir, pin.Tree)
 		if err != nil {
 			return err
@@ -147,6 +151,7 @@ func doctorAll() error {
 			rows = append(rows, []string{id, "no doctor configured"})
 			continue
 		}
+		work.end()
 		if !gate.approve(c, "doctor", c.Doctor) {
 			rows = append(rows, []string{id, "doctor hook not approved"})
 			bad = true
@@ -163,6 +168,7 @@ func doctorAll() error {
 			}
 		}
 	}
+	work.end()
 	if len(rows) > 0 {
 		out.doctorTable(rows)
 	}

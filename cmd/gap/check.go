@@ -105,6 +105,8 @@ func distroTargets(d, held distro, id string) []string {
 // checkComponents reports the commits waiting on each component's ref without changing a pin.
 // It records the result in ~/.gap/check.json so gap status can show it offline.
 func checkComponents(id string) error {
+	work := beginWorking("Reading gap.toml and verifying stores")
+	defer work.end()
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
@@ -132,10 +134,12 @@ func checkComponents(id string) error {
 	}
 	out := newReport(os.Stdout)
 	behind, failed := 0, false
-	for _, cid := range ids {
+	for i, cid := range ids {
 		c := d.Components[cid]
 		pin := lk.Components[cid]
+		work.set(fmt.Sprintf("Fetching %s @ %s (%d/%d)", cid, c.Ref, i+1, len(ids)))
 		tip, commits, diverged, err := pendingCommits(home, c, pin.Commit)
+		work.end()
 		if err != nil {
 			out.done(false, err.Error())
 			failed = true
@@ -213,16 +217,21 @@ func updateDistro(id string) (int, error) {
 		c := d.Components[cid]
 		activeProgress.step("check "+cid, activeProgress.groupHue(c))
 		prev, pinned := lk.Components[cid]
+		work := beginWorking("Fetching " + cid + " @ " + c.Ref)
 		tip, commits, _, err := pendingCommits(home, c, prev.Commit)
 		if err != nil {
+			work.end()
 			return moved, err
 		}
 		if pinned && prev.Commit == tip && prev.Ref == c.Ref {
+			work.end()
 			out.done(true, cid+" is up to date"+pinLabel(prev))
 			checks[cid] = checkRecord{Pin: tip, Tip: tip, Checked: time.Now().UTC()}
 			continue
 		}
+		work.set("Pinning " + cid + " at " + short(tip))
 		pin, err := pinCommit(home, c, c.Ref, tip, prev)
+		work.end()
 		if err != nil {
 			return moved, err
 		}
