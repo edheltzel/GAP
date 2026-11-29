@@ -223,9 +223,10 @@ func TestSelfUpdateInstallsNewBinaryPages(t *testing.T) {
 func TestInstallTldrPublishesReadablePage(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "custom pages")
 	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + "/ (OS convention)\n"})
-	var path string
+	var target tldrTarget
 	var err error
-	withUmask(0o077, func() { path, _, err = installTldr([]byte("# gap\n")) })
+	withUmask(0o077, func() { target, _, err = installTldr([]byte("# gap\n")) })
+	path := target.path
 	info, statErr := os.Stat(path)
 	if err != nil || statErr != nil || path != filepath.Join(dir, "gap.page.md") || info.Mode().Perm() != 0o644 || readString(t, path) != "# gap\n" {
 		t.Fatalf("tldr page must land in tealdeer's custom dir, world readable: %q %v %v %v", path, err, statErr, info)

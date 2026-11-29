@@ -156,13 +156,15 @@ if command -v go >/dev/null 2>&1; then
 	echo "$sum  $archive" > "$rel/checksums.txt"
 	cat > "$tools/tldr" <<'TLDR'
 #!/bin/sh
+[ "$1" = --version ] && { echo "tealdeer 1.9.1"; exit; }
 [ "$1" = --show-paths ] || exit 2
 echo "Config dir:       $HOME/.config/tealdeer/ (OS convention)"
+echo "Cache dir:        $HOME/.cache/tealdeer (OS convention)"
 echo "Custom pages dir: $HOME/tldr custom/ (OS convention)"
 TLDR
 	chmod 755 "$tools/tldr"
 	page="$work/home/tldr custom/gap.page.md"
-	if run_install && cmp -s "$page" "$here/../docs/tldr/gap.md" && grep -q "Installed the tldr page" "$work/out"; then pass "real gap installs the tldr page where tldr --show-paths says"; else fail "real gap installs the tldr page where tldr --show-paths says"; cat "$work/out"; fi
+	if run_install && cmp -s "$page" "$here/../docs/tldr/gap.md" && grep -q "Installed the tldr page" "$work/out" && grep -q "run tldr --update once, then tldr gap" "$work/out"; then pass "real gap installs the tldr page where tldr --show-paths says and asks for a first tldr --update"; else fail "real gap installs the tldr page where tldr --show-paths says and asks for a first tldr --update"; cat "$work/out"; fi
 	echo "# my gap notes" > "$page"
 	if run_install && [ "$(cat "$page")" = "# my gap notes" ] && grep -q "could not be verified as written by gap; kept it" "$work/out"; then pass "real gap keeps a hand-edited tldr page and says so"; else fail "real gap keeps a hand-edited tldr page and says so"; cat "$work/out"; fi
 	if [ "$(head -n 1 "$work/home/.local/share/man/man1/gap.1" | cut -c1-10)" = ".TH GAP 1 " ]; then pass "real gap installs its manual"; else fail "real gap installs its manual"; cat "$work/out"; fi

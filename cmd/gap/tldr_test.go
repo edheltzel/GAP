@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,9 @@ func stubTldr(t *testing.T, replies map[string]string) {
 	t.Helper()
 	old := tldrClient
 	tldrClient = func(args ...string) (string, error) {
+		if replies == nil {
+			return "", exec.ErrNotFound
+		}
 		out, ok := replies[strings.Join(args, " ")]
 		if !ok {
 			return "", errors.New("exit status 2")
@@ -34,37 +38,74 @@ func TestTealdeerCustomDir(t *testing.T) {
 		{"Cache dir: /h/.cache/tealdeer\n", ""},
 		{"", ""},
 	} {
-		if got := tealdeerCustomDir(tc.out); got != tc.want {
-			t.Errorf("tealdeerCustomDir(%q) = %q, want %q", tc.out, got, tc.want)
+		if got := tealdeerDir(tc.out, "Custom pages dir:"); got != tc.want {
+			t.Errorf("tealdeerDir(%q) = %q, want %q", tc.out, got, tc.want)
 		}
 	}
 }
 
-func TestTlrcCacheDir(t *testing.T) {
+func TestTealdeerSuffix(t *testing.T) {
 	for _, tc := range []struct{ out, want string }{
-		{"Cache: /h/Library/Caches/tlrc (last update: 2 days ago)\nAutomatic updates are disabled\n", "/h/Library/Caches/tlrc"},
-		{"Cache: \x1b[31m/h/.cache/tlrc\x1b[0m (last update: \x1b[1m1 hour\x1b[0m ago)\n", "/h/.cache/tlrc"},
-		{"Cache: cache (last update: 1 day ago)\n", ""},
-		{"Installed languages:\n", ""},
+		{"tealdeer 1.6.1\n", ".page"},
+		{"tealdeer v1.5.0", ".page"},
+		{"tealdeer 0.9.0", ".page"},
+		{"tealdeer 1.7.0\n", ".page.md"},
+		{"tealdeer 1.9.1\n", ".page.md"},
+		{"tealdeer 2.0.0", ".page.md"},
+		{"\x1b[1mtealdeer 1.6.1\x1b[0m\n", ".page"},
+		{"tealdeer dev", ".page.md"},
+		{"", ".page.md"},
 	} {
-		if got := tlrcCacheDir(tc.out); got != tc.want {
-			t.Errorf("tlrcCacheDir(%q) = %q, want %q", tc.out, got, tc.want)
+		if got := tealdeerSuffix(tc.out); got != tc.want {
+			t.Errorf("tealdeerSuffix(%q) = %q, want %q", tc.out, got, tc.want)
 		}
 	}
 }
 
-func TestTldrPagePathPrefersTealdeerThenTlrc(t *testing.T) {
-	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: /t/pages/ (OS convention)\n", "--info": "Cache: /c (last update: 1 day ago)\n"})
-	if got := tldrPagePath(); got != "/t/pages/gap.page.md" {
-		t.Fatalf("tealdeer path %q", got)
+func TestTldrPagePath(t *testing.T) {
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: /t/pages/ (OS convention)\n"})
+	if got, err := tldrPagePath(); err != nil || got.path != "/t/pages/gap.page.md" || got.noCache {
+		t.Fatalf("tealdeer target %+v %v", got, err)
+	}
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: /t/pages/\n", "--version": "tealdeer 1.6.1\n"})
+	if got, err := tldrPagePath(); err != nil || got.path != "/t/pages/gap.page" {
+		t.Fatalf("tealdeer 1.6 target %+v %v", got, err)
 	}
 	stubTldr(t, map[string]string{"--info": "Cache: /c (last update: 1 day ago)\n"})
-	if got := tldrPagePath(); got != filepath.Join("/c", "pages.en", "common", "gap.md") {
-		t.Fatalf("tlrc path %q", got)
+	if got, err := tldrPagePath(); !errors.Is(err, errNoTealdeer) || got.path != "" {
+		t.Fatalf("another client must not be written to: %+v %v", got, err)
 	}
 	stubTldr(t, nil)
-	if got := tldrPagePath(); got != "" {
-		t.Fatalf("no client must skip, got %q", got)
+	if got, err := tldrPagePath(); err != nil || got.path != "" {
+		t.Fatalf("no client must skip, got %+v %v", got, err)
+	}
+}
+
+func TestTldrInstallOtherClient(t *testing.T) {
+	stubTldr(t, map[string]string{"--info": "Cache: /c (last update: 1 day ago)\n"})
+	out, err := runGap(t, "tldr", "--install")
+	if err != nil || strings.Count(out, "\n") != 1 || !strings.Contains(out, "tldr gap needs tealdeer") {
+		t.Fatalf("another client must get one line: %v\n%s", err, out)
+	}
+	buf := new(bytes.Buffer)
+	installTldrFrom(newReport(buf), "/nonexistent/gap")
+	if !strings.Contains(buf.String(), "tldr gap needs tealdeer") {
+		t.Fatalf("self-update must say tldr gap needs tealdeer: %s", buf)
+	}
+}
+
+func TestTldrInstallMissingCache(t *testing.T) {
+	dir := t.TempDir()
+	stubTldr(t, map[string]string{"--show-paths": "Cache dir:        " + filepath.Join(dir, "cache") + " (OS convention)\nCustom pages dir: " + dir + " (env variable)\n"})
+	out, err := runGap(t, "tldr", "--install")
+	if err != nil || !strings.Contains(out, "run tldr --update once, then tldr gap") || strings.Contains(out, ": tldr gap") || readString(t, filepath.Join(dir, "gap.page.md")) != tldr.Page {
+		t.Fatalf("a fresh tealdeer must get the update hint: %v\n%s", err, out)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "cache"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runGap(t, "tldr", "--install"); err != nil || strings.Contains(out, "tldr --update") {
+		t.Fatalf("a filled cache needs no hint: %v\n%s", err, out)
 	}
 }
 

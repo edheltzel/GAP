@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,32 +42,51 @@ func tldrCmd() *cobra.Command {
 				_, err := fmt.Fprint(cmd.OutOrStdout(), tldr.Page)
 				return err
 			}
-			path, kept, err := installTldr([]byte(tldr.Page))
+			target, kept, err := installTldr([]byte(tldr.Page))
+			if errors.Is(err, errNoTealdeer) {
+				fmt.Fprintln(cmd.OutOrStdout(), err)
+				return nil
+			}
 			if err != nil {
 				return err
 			}
-			if path == "" {
-				fmt.Fprintln(cmd.ErrOrStderr(), "no tealdeer or tlrc tldr client found; tldr page not installed")
+			if target.path == "" {
+				fmt.Fprintln(cmd.ErrOrStderr(), "no tldr client found; tldr page not installed")
 				return nil
 			}
 			if kept {
-				fmt.Fprintln(cmd.OutOrStdout(), tldrKeptNote(path))
+				fmt.Fprintln(cmd.OutOrStdout(), tldrKeptNote(target.path))
 				return nil
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Installed the tldr page %s: tldr gap\n", tildePath(path))
+			if target.noCache {
+				fmt.Fprintln(cmd.OutOrStdout(), tldrNoCacheNote(target.path))
+				return nil
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "Installed the tldr page %s: tldr gap\n", tildePath(target.path))
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&install, "install", false, "write the page where tealdeer or tlrc reads custom pages")
+	cmd.Flags().BoolVar(&install, "install", false, "write the page where tealdeer reads custom pages")
 	return cmd
 }
 
-func installTldr(page []byte) (path string, kept bool, err error) {
-	if path = tldrPagePath(); path == "" {
-		return "", false, nil
+var errNoTealdeer = errors.New("tldr page not installed: tldr gap needs tealdeer until the page is in tldr-pages; read it with gap tldr")
+
+type tldrTarget struct {
+	path    string
+	noCache bool
+}
+
+func installTldr(page []byte) (target tldrTarget, kept bool, err error) {
+	if target, err = tldrPagePath(); err != nil || target.path == "" {
+		return target, false, err
 	}
-	kept, err = placeTldr(path, page)
-	return path, kept, err
+	kept, err = placeTldr(target.path, page)
+	return target, kept, err
+}
+
+func tldrNoCacheNote(path string) string {
+	return fmt.Sprintf("Installed the tldr page %s. tealdeer has no page cache yet: run tldr --update once, then tldr gap", tildePath(path))
 }
 
 func tldrKeptNote(path string) string {
@@ -133,23 +153,55 @@ func placeTldr(path string, page []byte) (kept bool, err error) {
 	return false, nil
 }
 
-func tldrPagePath() string {
-	if out, err := tldrClient("--show-paths"); err == nil {
-		if dir := tealdeerCustomDir(out); dir != "" {
-			return filepath.Join(dir, "gap.page.md")
+func tldrPagePath() (tldrTarget, error) {
+	out, err := tldrClient("--show-paths")
+	if errors.Is(err, exec.ErrNotFound) {
+		return tldrTarget{}, nil
+	}
+	dir := ""
+	if err == nil {
+		dir = tealdeerDir(out, "Custom pages dir:")
+	}
+	if dir == "" {
+		return tldrTarget{}, errNoTealdeer
+	}
+	version, _ := tldrClient("--version")
+	target := tldrTarget{path: filepath.Join(dir, "gap"+tealdeerSuffix(version))}
+	if cache := tealdeerDir(out, "Cache dir:"); cache != "" {
+		if _, err := os.Stat(cache); errors.Is(err, os.ErrNotExist) {
+			target.noCache = true
 		}
 	}
-	if out, err := tldrClient("--info"); err == nil {
-		if dir := tlrcCacheDir(out); dir != "" {
-			return filepath.Join(dir, "pages.en", "common", "gap.md")
-		}
-	}
-	return ""
+	return target, nil
 }
 
-func tealdeerCustomDir(out string) string {
+func tealdeerSuffix(version string) string {
+	line, _, _ := strings.Cut(ansi.Strip(version), "\n")
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return ".page.md"
+	}
+	parts := strings.Split(strings.TrimPrefix(fields[len(fields)-1], "v"), ".")
+	if len(parts) < 2 {
+		return ".page.md"
+	}
+	major, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return ".page.md"
+	}
+	minor, err := strconv.Atoi(parts[1])
+	if err != nil {
+		return ".page.md"
+	}
+	if major < 1 || major == 1 && minor < 7 {
+		return ".page"
+	}
+	return ".page.md"
+}
+
+func tealdeerDir(out, label string) string {
 	for line := range strings.Lines(ansi.Strip(out)) {
-		v, ok := strings.CutPrefix(strings.TrimSpace(line), "Custom pages dir:")
+		v, ok := strings.CutPrefix(strings.TrimSpace(line), label)
 		if !ok {
 			continue
 		}
@@ -164,24 +216,13 @@ func tealdeerCustomDir(out string) string {
 	return ""
 }
 
-func tlrcCacheDir(out string) string {
-	for line := range strings.Lines(ansi.Strip(out)) {
-		v, ok := strings.CutPrefix(strings.TrimSpace(line), "Cache: ")
-		if !ok {
-			continue
-		}
-		if i := strings.LastIndex(v, " (last update:"); i > 0 {
-			v = v[:i]
-		}
-		if v = strings.TrimSpace(v); filepath.IsAbs(v) {
-			return filepath.Clean(v)
-		}
-	}
-	return ""
-}
-
 func installTldrFrom(out *report, exe string) {
-	path := tldrPagePath()
+	target, err := tldrPagePath()
+	if err != nil {
+		out.println(err.Error())
+		return
+	}
+	path := target.path
 	if path == "" {
 		return
 	}
@@ -189,7 +230,7 @@ func installTldrFrom(out *report, exe string) {
 	cmd := exec.Command(exe, "tldr")
 	cmd.Stdout = &page
 	kept := false
-	err := cmd.Run()
+	err = cmd.Run()
 	if err != nil {
 		err = fmt.Errorf("tldr page %s not installed: %w", tildePath(path), err)
 	} else {
@@ -199,5 +240,7 @@ func installTldrFrom(out *report, exe string) {
 		out.done(false, err.Error())
 	} else if kept {
 		out.println(tldrKeptNote(path))
+	} else if target.noCache {
+		out.println(tldrNoCacheNote(path))
 	}
 }
