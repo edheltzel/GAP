@@ -46,7 +46,7 @@ func tldrCmd() *cobra.Command {
 				return err
 			}
 			target, kept, err := installTldr([]byte(tldr.Page))
-			if errors.Is(err, errNoTealdeer) {
+			if errors.Is(err, errNoTealdeer) || errors.Is(err, context.DeadlineExceeded) {
 				fmt.Fprintln(cmd.OutOrStdout(), err)
 				return nil
 			}
@@ -176,7 +176,10 @@ func tldrPagePath() (tldrTarget, error) {
 	if dir == "" {
 		return tldrTarget{}, errNoTealdeer
 	}
-	version, _ := tldrClient("--version")
+	version, err := tldrClient("--version")
+	if errors.Is(err, context.DeadlineExceeded) {
+		return tldrTarget{}, err
+	}
 	target := tldrTarget{path: filepath.Join(dir, "gap"+tealdeerSuffix(version))}
 	if cache := tealdeerDir(out, "Cache dir:"); cache != "" {
 		if _, err := os.Stat(cache); errors.Is(err, os.ErrNotExist) {

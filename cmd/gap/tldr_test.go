@@ -127,6 +127,18 @@ func TestTldrSlowClientIsNotCalledOther(t *testing.T) {
 	if _, err := tldrPagePath(); errors.Is(err, errNoTealdeer) || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a slow client must be reported as slow: %v", err)
 	}
+	if out, err := runGap(t, "tldr", "--install"); err != nil || !strings.Contains(out, "did not answer within 2 s") {
+		t.Fatalf("the installer must see the slow client on stdout: %v\n%s", err, out)
+	}
+	tldrClient = func(args ...string) (string, error) {
+		if args[0] == "--show-paths" {
+			return "Custom pages dir: /t/pages\n", nil
+		}
+		return "", fmt.Errorf("tldr --version did not answer within 2 s: %w", context.DeadlineExceeded)
+	}
+	if got, err := tldrPagePath(); !errors.Is(err, context.DeadlineExceeded) || got.path != "" {
+		t.Fatalf("a slow --version must not guess the suffix: %+v %v", got, err)
+	}
 }
 
 func TestTldrInstallCommand(t *testing.T) {
