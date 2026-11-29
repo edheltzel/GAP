@@ -36,6 +36,11 @@ if [ "$1" = completion ]; then
 	[ -z "${FAKE_COMPLETION_FAIL:-}" ]
 	exit
 fi
+if [ "$1" = tldr ]; then
+	echo "$*" >> "$HOME/tldr.log"
+	[ -z "${FAKE_TLDR_FAIL:-}" ]
+	exit
+fi
 if [ "$1" = man ]; then
 	[ -z "${FAKE_MAN_FAIL:-}" ] || exit 1
 	echo '.TH GAP 1'
@@ -97,6 +102,7 @@ if run_install; then pass "good checksum installs"; else fail "good checksum ins
 if [ -x "$work/home/.local/bin/gap" ] && [ "$("$work/home/.local/bin/gap")" = fake-gap ]; then pass "binary installed"; else fail "binary installed"; fi
 if [ "$(cat "$work/home/completion.log" 2>/dev/null)" = "completion --install" ]; then pass "completions installed"; else fail "completions installed"; cat "$work/out"; fi
 if [ "$(cat "$work/home/.local/share/man/man1/gap.1" 2>/dev/null)" = ".TH GAP 1" ]; then pass "man page installed"; else fail "man page installed"; cat "$work/out"; fi
+if [ "$(cat "$work/home/tldr.log" 2>/dev/null)" = "tldr --install" ]; then pass "tldr page installed"; else fail "tldr page installed"; cat "$work/out"; fi
 if [ -z "$(ls -A "$work/tmp")" ]; then pass "release download removed"; else fail "release download removed"; ls -A "$work/tmp"; fi
 if [ -f "$work/home/.gap/checkout/global/AGENTS.md" ] && [ "$(git -C "$work/home/.gap/checkout" symbolic-ref --short HEAD)" = master ]; then pass "checkout cloned on master"; else fail "checkout cloned on master"; fi
 if git -C "$work/home/.gap/checkout" rev-parse --verify --quiet refs/remotes/origin/HEAD >/dev/null; then pass "origin/HEAD set"; else fail "origin/HEAD set"; fi
@@ -109,6 +115,10 @@ if run_install && [ "$(cat "$work/home/.gap/checkout/global/AGENTS.md")" = two ]
 export FAKE_COMPLETION_FAIL=1
 if run_install && grep -q "No shell completions" "$work/out" && [ -x "$work/home/.local/bin/gap" ]; then pass "completion failure keeps the install"; else fail "completion failure keeps the install"; cat "$work/out"; fi
 unset FAKE_COMPLETION_FAIL
+
+export FAKE_TLDR_FAIL=1
+if run_install && [ -x "$work/home/.local/bin/gap" ]; then pass "tldr failure keeps the install"; else fail "tldr failure keeps the install"; cat "$work/out"; fi
+unset FAKE_TLDR_FAIL
 
 rm -f "$work/home/.local/share/man/man1/gap.1"
 export FAKE_MAN_FAIL=1
@@ -131,6 +141,30 @@ export MAN_FOUND="/usr/share/man/man1/other.1"
 if run_install && grep -q "export MANPATH=\"$(cd -P "$work/home/.local/share/man" && pwd -P):" "$work/out"; then pass "man missing the page prints the hint"; else fail "man missing the page prints the hint"; cat "$work/out"; fi
 unset MAN_FOUND
 rm -f "$tools/man"
+
+if command -v go >/dev/null 2>&1; then
+	rm -rf "$work/home" "$rel/stage"
+	mkdir -p "$work/home" "$rel/stage"
+	(cd "$here/.." && go build -o "$rel/stage/gap" ./cmd/gap)
+	tar -czf "$rel/$archive" -C "$rel/stage" gap
+	if command -v shasum >/dev/null 2>&1; then
+		sum="$(shasum -a 256 "$rel/$archive" | awk '{print $1}')"
+	else
+		sum="$(sha256sum "$rel/$archive" | awk '{print $1}')"
+	fi
+	echo "$sum  $archive" > "$rel/checksums.txt"
+	cat > "$tools/tldr" <<'TLDR'
+#!/bin/sh
+[ "$1" = --show-paths ] || exit 2
+echo "Config dir:       $HOME/.config/tealdeer/ (OS convention)"
+echo "Custom pages dir: $HOME/tldr custom/ (OS convention)"
+TLDR
+	chmod 755 "$tools/tldr"
+	page="$work/home/tldr custom/gap.page.md"
+	if run_install && cmp -s "$page" "$here/../docs/tldr/gap.md" && grep -q "Installed the tldr page" "$work/out"; then pass "real gap installs the tldr page where tldr --show-paths says"; else fail "real gap installs the tldr page where tldr --show-paths says"; cat "$work/out"; fi
+	if [ "$(head -n 1 "$work/home/.local/share/man/man1/gap.1" | cut -c1-10)" = ".TH GAP 1 " ]; then pass "real gap installs its manual"; else fail "real gap installs its manual"; cat "$work/out"; fi
+	rm -f "$tools/tldr"
+fi
 
 if [ "$fails" -ne 0 ]; then
 	echo "$fails failed"

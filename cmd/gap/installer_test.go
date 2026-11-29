@@ -30,7 +30,7 @@ func TestInstallerRetainsSourcesAndHonorsLocalInvocation(t *testing.T) {
 			write(t, filepath.Join(repo, "cmd", "gap", src), readString(t, src))
 		}
 	}
-	for _, name := range []string{"go.mod", "go.sum", "scripts/install.sh"} {
+	for _, name := range []string{"go.mod", "go.sum", "scripts/install.sh", "docs/tldr/gap.md", "docs/tldr/tldr.go"} {
 		write(t, filepath.Join(repo, name), readString(t, filepath.Join("../..", name)))
 	}
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")

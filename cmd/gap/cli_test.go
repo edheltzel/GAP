@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,8 +68,37 @@ func TestHelpConceptsExplainsTerms(t *testing.T) {
 
 func TestManRendersShortFlags(t *testing.T) {
 	out, err := runGap(t, "man")
-	if err != nil || !strings.Contains(out, `\fB-y --yes\fP`) || strings.Contains(out, `\fB--y `) {
+	if err != nil || !strings.Contains(out, `\fB\-y\fR, \fB\-\-yes\fR`) || strings.Contains(out, `\-\-y\fR`) {
 		t.Fatalf("man must print short flags with one dash: %v\n%s", err, out)
+	}
+}
+
+func TestManCoversEveryCommand(t *testing.T) {
+	out, err := runGap(t, "man")
+	if err != nil || !strings.HasPrefix(out, ".TH GAP 1 ") {
+		t.Fatalf("gap man: %v\n%s", err, out)
+	}
+	for _, sh := range []string{"NAME", "SYNOPSIS", "DESCRIPTION", "COMMANDS", "OPTIONS", "EXAMPLES", "FILES", "ENVIRONMENT", "EXIT STATUS", "SEE ALSO"} {
+		if !strings.Contains(out, "\n.SH "+sh+"\n") {
+			t.Errorf("man page has no %s section", sh)
+		}
+	}
+	for _, c := range rootCmd().Commands() {
+		if c.IsAvailableCommand() && !strings.Contains(out, `.TP`+"\n"+`\fBgap `+roffLiteral(c.Name())+`\fR`) {
+			t.Errorf("man page does not list gap %s", c.Name())
+		}
+	}
+	if strings.Contains(out, "\n\n") {
+		t.Error("man page has a blank line")
+	}
+	if _, err := exec.LookPath("mandoc"); err != nil {
+		return
+	}
+	page := filepath.Join(t.TempDir(), "gap.1")
+	write(t, page, out)
+	lint, _ := exec.Command("mandoc", "-T", "lint", "-W", "warning", page).CombinedOutput()
+	if len(lint) != 0 {
+		t.Fatalf("mandoc lint:\n%s", lint)
 	}
 }
 

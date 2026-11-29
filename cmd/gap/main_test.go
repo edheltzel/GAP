@@ -22,6 +22,13 @@ const (
 	legacyFile = "old policy\n\n<!-- soulstack:start -->\nkeep\n<!-- soulstack:end -->\n<!-- gitbutler-agent-setup:start -->\nbut\n<!-- gitbutler-agent-setup:end -->\n"
 )
 
+func writeTldrPackage(t *testing.T, repo string) {
+	t.Helper()
+	for _, name := range []string{"gap.md", "tldr.go"} {
+		write(t, filepath.Join(repo, "docs", "tldr", name), readString(t, filepath.Join("..", "..", "docs", "tldr", name)))
+	}
+}
+
 func TestMain(m *testing.M) {
 	for _, key := range []string{"JCODE_HOME", "XDG_CONFIG_HOME", "GH_HOST", "INSTALL_INTERNAL_SKILLS", "AI_AGENT", "CURSOR_TRACE_ID", "CURSOR_AGENT", "CURSOR_EXTENSION_HOST_ROLE", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "AUGMENT_AGENT", "OPENCODE", "OPENCODE_CLIENT", "CLAUDECODE", "CLAUDE_CODE", "CLAUDE_CODE_IS_COWORK", "REPL_ID", "COPILOT_MODEL", "COPILOT_ALLOW_ALL", "COPILOT_GITHUB_TOKEN"} {
 		if err := os.Unsetenv(key); err != nil {
@@ -55,8 +62,10 @@ func shadowRecall() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "recall"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		return "", err
+	for _, name := range []string{"recall", "tldr"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			return "", err
+		}
 	}
 	return dir, os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
@@ -708,6 +717,7 @@ func TestSyncEndToEnd(t *testing.T) {
 		rel, _ := filepath.Rel(".", src)
 		write(t, filepath.Join(clone, "cmd", "gap", rel), readString(t, src))
 	}
+	writeTldrPackage(t, clone)
 	bin := filepath.Join(tmp, "gap")
 	build := exec.Command("go", "build", "-o", bin, "./cmd/gap")
 	build.Dir = clone

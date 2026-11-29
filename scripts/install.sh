@@ -47,6 +47,10 @@ install_man() (
 	fi
 )
 
+install_tldr() {
+	"$1" tldr --install 2>/dev/null || :
+}
+
 sha256() {
 	if command -v shasum >/dev/null 2>&1; then
 		shasum -a 256 "$1" | awk '{print $1}'
@@ -131,6 +135,7 @@ install_release() {
 	echo "Keep the checkout at $checkout; gap reads it when it runs."
 	install_completions "$bin/gap"
 	install_man "$bin/gap"
+	install_tldr "$bin/gap"
 	path_hint "$bin"
 }
 
@@ -168,4 +173,5 @@ echo "Installed $bin/gap"
 echo "Keep the source checkout at $PWD; gap reads it when it runs."
 install_completions "$bin/gap"
 install_man "$bin/gap"
+install_tldr "$bin/gap"
 path_hint "$bin"
