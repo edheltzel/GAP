@@ -89,7 +89,7 @@ func addWantsHelp(args []string) bool {
 }
 
 func isHelpToken(t argToken) bool {
-	return t.name == "help" || t.name == "h"
+	return t.name == "help" || t.name == "h" && !strings.HasPrefix(t.raw, "--")
 }
 
 func helpValue(t argToken) (bool, error) {

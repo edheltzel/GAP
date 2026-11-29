@@ -76,6 +76,7 @@ func TestAddHelpFollowsLastValue(t *testing.T) {
 		{[]string{"add", "o/r", "--agent", "--", "--help"}, false},
 		{[]string{"add", "o/r", "-g", "-y", "-h=false"}, false},
 		{[]string{"add", "o/r", "-g-l", "--help=true"}, false},
+		{[]string{"add", "o/r", "--list", "--h"}, false},
 	} {
 		if got := addWantsHelp(tc.args[1:]); got != tc.help {
 			t.Errorf("addWantsHelp(%q) = %t, want %t", tc.args[1:], got, tc.help)
