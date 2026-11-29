@@ -1,9 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"syscall"
 )
 
 // harness is one agent GAP delivers to. An empty policy is Codex, whose file lives under CODEX_HOME.
@@ -21,12 +26,12 @@ type harness struct {
 }
 
 var harnesses = []harness{
-	{name: "claude", policy: ".claude/rules/global-agent-policy.md", commands: ".claude/commands", mcp: claudeMCP},
-	{name: "pi", policy: ".pi/agent/APPEND_SYSTEM.md", commands: ".pi/agent/prompts", mcp: piMCP},
-	{name: "omp", policy: ".omp/agent/APPEND_SYSTEM.md", commands: ".omp/agent/commands"},
+	{name: "claude", policy: ".claude/rules/global-agent-policy.md", commands: ".claude/commands", mcp: claudeMCP, homeDir: ".claude"},
+	{name: "pi", policy: ".pi/agent/APPEND_SYSTEM.md", commands: ".pi/agent/prompts", mcp: piMCP, homeDir: ".pi"},
+	{name: "omp", policy: ".omp/agent/APPEND_SYSTEM.md", commands: ".omp/agent/commands", homeDir: ".omp"},
 	{name: "codex", mcp: codexMCP},
-	{name: "cursor", policy: ".cursor/rules/global-agent-policy.mdc", cursor: true},
-	{name: "empryo", policy: ".empryo/EMPRYO.md"},
+	{name: "cursor", policy: ".cursor/rules/global-agent-policy.mdc", cursor: true, homeDir: ".cursor"},
+	{name: "empryo", policy: ".empryo/EMPRYO.md", homeDir: ".empryo"},
 	{name: "jcode", policy: "prompt-overlay.md", homeEnv: "JCODE_HOME", homeDir: ".jcode"},
 }
 
@@ -60,19 +65,118 @@ func policyDests(home, codexPolicy string) ([]policyDest, error) {
 	dests := make([]policyDest, 0, len(harnesses))
 	for _, h := range harnesses {
 		dest := codexPolicy
-		switch {
-		case h.homeEnv != "":
-			base, err := harnessHome(h, home)
-			if err != nil {
+		if h.policy != "" {
+			var err error
+			if dest, err = harnessPolicyPath(h, home); err != nil {
 				return nil, err
 			}
-			dest = filepath.Join(base, filepath.FromSlash(h.policy))
-		case h.policy != "":
-			dest = filepath.Join(home, filepath.FromSlash(h.policy))
 		}
 		dests = append(dests, policyDest{dest, h.cursor})
 	}
 	return dests, nil
+}
+
+func harnessPolicyPath(h harness, home string) (string, error) {
+	if h.policy == "" {
+		codexHome, err := resolveCodexHome(os.Getenv("CODEX_HOME"), home)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(codexHome, "gap", "global-agent-policy.md"), nil
+	}
+	base := home
+	if h.homeEnv != "" {
+		var err error
+		if base, err = harnessHome(h, home); err != nil {
+			return "", err
+		}
+	}
+	return filepath.Join(base, filepath.FromSlash(h.policy)), nil
+}
+
+type harnessState struct {
+	name      string
+	installed bool
+	policy    string
+	detail    string
+}
+
+const (
+	policyCurrent = "current"
+	policyStale   = "stale"
+	policyMissing = "missing"
+	policyNA      = "n/a"
+	policyUnread  = "unreadable"
+	policyForeign = "foreign"
+)
+
+var harnessInstalled = func(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
+
+func harnessReport(home, repoRoot string) []harnessState {
+	raw, err := readRegular(filepath.Join(repoRoot, "global", "AGENTS.md"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	payload := adaptDocs(string(raw), filepath.Join(repoRoot, "global", "docs", "agents"), false)
+	states := make([]harnessState, 0, len(harnesses))
+	for _, h := range harnesses {
+		s := harnessState{name: h.name}
+		s.installed = harnessInstalled(h.name)
+		switch dest, derr := harnessPolicyPath(h, home); {
+		case err != nil:
+			s.policy, s.detail = policyUnread, err.Error()
+		case derr != nil:
+			s.policy, s.detail = policyUnread, derr.Error()
+		default:
+			s.policy, s.detail = policyState(dest, payload)
+		}
+		states = append(states, s)
+	}
+	return states
+}
+
+func policyState(dest, payload string) (string, string) {
+	if dest == "" {
+		return policyNA, ""
+	}
+	if info, err := os.Lstat(dest); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return policyForeign, ""
+	}
+	b, err := readRegular(dest)
+	if errors.Is(err, fs.ErrNotExist) {
+		return policyMissing, ""
+	}
+	if err != nil {
+		return policyUnread, err.Error()
+	}
+	inner, ok := blockInner(string(b))
+	switch {
+	case !ok:
+		return policyMissing, ""
+	case inner == payload:
+		return policyCurrent, ""
+	default:
+		return policyStale, ""
+	}
+}
+
+func readRegular(path string) ([]byte, error) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return io.ReadAll(f)
 }
 
 func commandDests(home, name string) []string {

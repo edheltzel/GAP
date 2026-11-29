@@ -16,6 +16,7 @@ import (
 func TestStatusPipedMissingStoreUnchanged(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	isolateHarnesses(t)
 	repo, commit := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
@@ -24,7 +25,7 @@ func TestStatusPipedMissingStoreUnchanged(t *testing.T) {
 	}
 	var code int
 	out, stderr := captureStd(t, func() { code = run([]string{"status"}) })
-	want := fmt.Sprintf("echo ref=master commit=%s store=missing\nNext\n  gap sync    fetch each missing source checkout and install it\n", commit[:7])
+	want := fmt.Sprintf("echo ref=master commit=%s store=missing\nNext\n  gap sync    fetch each missing source checkout and install it\n", commit[:7]) + noHarnessLines()
 	if code != 1 || out != want || stderr != "" {
 		t.Fatalf("piped status: exit=%d\ngot  %q\nwant %q\nstderr %q", code, out, want, stderr)
 	}
@@ -71,6 +72,7 @@ func TestStatusPreservesSourceAndStore(t *testing.T) {
 		t.Run(fmt.Sprintf("packed=%t", packed), func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
+			isolateHarnesses(t)
 			repo, commit := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
 			t.Chdir(repo)
 			sourceRootFor = repo
@@ -122,7 +124,7 @@ func TestStatusPreservesSourceAndStore(t *testing.T) {
 			before := snapshot()
 			var code int
 			out, stderr := captureStd(t, func() { code = run([]string{"status"}) })
-			want := fmt.Sprintf("echo ref=master commit=%s store=ok\n", commit[:7])
+			want := fmt.Sprintf("echo ref=master commit=%s store=ok\n", commit[:7]) + noHarnessLines()
 			if code != 0 || out != want || stderr != "" {
 				t.Fatalf("healthy status: exit=%d stdout=%q stderr=%q", code, out, stderr)
 			}
@@ -142,6 +144,7 @@ func TestStatusPreservesSourceAndStore(t *testing.T) {
 func TestStatusGroupsComponentSkills(t *testing.T) {
 	home, repo, remote := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
+	isolateHarnesses(t)
 	t.Chdir(repo)
 	commit, tree := gitFixture(t, remote, "skill\n")
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
@@ -178,7 +181,7 @@ func TestStatusGroupsComponentSkills(t *testing.T) {
 			t.Errorf("status with one missing project copy exit=%d, want 1", code)
 		}
 	})
-	want := fmt.Sprintf("alpha ref=master commit=%s store=ok\nbeta ref=master commit=%s store=ok\n  do-todo drift=1\nzeta ref=master commit=%s store=ok\n", commit[:7], commit[:7], commit[:7])
+	want := fmt.Sprintf("alpha ref=master commit=%s store=ok\nbeta ref=master commit=%s store=ok\n  do-todo drift=1\nzeta ref=master commit=%s store=ok\n", commit[:7], commit[:7], commit[:7]) + noHarnessLines()
 	if out != want || stderr != "" {
 		t.Fatalf("skills must follow their component headers:\ngot %q\nwant %q\nstderr %s", out, want, stderr)
 	}

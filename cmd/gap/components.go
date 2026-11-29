@@ -725,6 +725,8 @@ func invokingProjectRoot() (string, error) {
 var errCrew = errors.New("crew profile")
 
 func statusAll() error {
+	work := beginWorking("Reading gap.toml and verifying stores")
+	defer work.end()
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
@@ -740,6 +742,7 @@ func statusAll() error {
 	}
 	out := newReport(os.Stdout)
 	if d.Profile == "crew" {
+		work.end()
 		out.heading("crew: project files only")
 		return errCrew
 	}
@@ -754,9 +757,10 @@ func statusAll() error {
 	var pinSteps []string
 	var rows []statusRow
 	ids := sortedIDs(d.Components)
-	for _, id := range ids {
+	for i, id := range ids {
 		c := d.Components[id]
 		e, pinned := lk.Components[id]
+		work.set(fmt.Sprintf("Checking %s for drift (%d/%d)", id, i+1, len(ids)))
 		row, err := componentStatus(home, projectRoot, id, c, e, pinned, checks, stores)
 		if err != nil {
 			return err
@@ -769,6 +773,7 @@ func statusAll() error {
 		missing = missing || row.store == storeMissing
 		behind = behind || row.pending > 0
 		if !out.tty {
+			work.end()
 			out.statusLine(id, row.ref, row.commit, row.store, row.pending)
 			var drifted [][]string
 			for _, s := range row.skills {
@@ -783,8 +788,13 @@ func statusAll() error {
 		rows = append(rows, row)
 	}
 	if out.tty {
+		work.set("Reading harness policy files")
+		states := harnessReport(home, repoRoot)
+		work.end()
 		out.statusSummary(rows)
+		out.harnessTable(states)
 	}
+	work.end()
 	var steps []string
 	steps = append(steps, pinSteps...)
 	if behind {
@@ -804,6 +814,8 @@ func statusAll() error {
 }
 
 func restoreAll(id string) error {
+	work := beginWorking("Reading gap.toml and verifying stores")
+	defer work.end()
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
@@ -818,6 +830,7 @@ func restoreAll(id string) error {
 	}
 	out := newReport(os.Stdout)
 	if d.Profile == "crew" {
+		work.end()
 		out.done(true, "Crew profile: no component skills are managed here, so there is nothing to restore.")
 		return nil
 	}
@@ -833,6 +846,7 @@ func restoreAll(id string) error {
 		if id != "" && cid != id {
 			continue
 		}
+		work.set("Checking " + cid + " skills for drift")
 		c := d.Components[cid]
 		e, pinned := lk.Components[cid]
 		if !pinned {
@@ -852,6 +866,7 @@ func restoreAll(id string) error {
 				if entryDriftCount(entry, target, name) == 0 {
 					continue
 				}
+				work.end()
 				if _, err := replaceSkill(target, entry, name); err != nil {
 					fmt.Fprintf(os.Stderr, "Restoring %s: %v\n", name, err)
 					ok = false
@@ -862,6 +877,7 @@ func restoreAll(id string) error {
 			}
 		}
 	}
+	work.end()
 	if !ok {
 		return errSkipped
 	}

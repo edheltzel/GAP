@@ -261,6 +261,25 @@ func (r *report) statusLine(id, ref, commit, store string, pending int) {
 	r.printf("%s ref=%s commit=%s store=%s%s\n", r.tone(id, colorAccent), ref, commit, word, extra)
 }
 
+func printHarnessLines() error {
+	out := newReport(os.Stdout)
+	if out.tty {
+		return nil
+	}
+	home, repoRoot, err := gapHomes()
+	if err != nil {
+		return err
+	}
+	for _, s := range harnessReport(home, repoRoot) {
+		if s.detail != "" {
+			out.printf("harness=%s installed=%t policy=%s detail=%q\n", s.name, s.installed, s.policy, s.detail)
+			continue
+		}
+		out.printf("harness=%s installed=%t policy=%s\n", s.name, s.installed, s.policy)
+	}
+	return nil
+}
+
 // doctorTable prints "name: detail" lines, as a table on a terminal.
 func (r *report) doctorTable(rows [][]string) {
 	if !r.tty {

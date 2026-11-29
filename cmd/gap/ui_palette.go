@@ -71,6 +71,10 @@ func validColor(s string) bool {
 	return true
 }
 
+func terminalColorScheme(lipgloss.LightDarkFunc) fang.ColorScheme {
+	return gapColorScheme(lipgloss.LightDark(terminalIsDark()))
+}
+
 // gapColorScheme themes fang's help and error output with the GAP palette.
 func gapColorScheme(c lipgloss.LightDarkFunc) fang.ColorScheme {
 	p := gapPalette(c)
@@ -92,7 +96,7 @@ var (
 )
 
 var terminalIsDark = sync.OnceValue(func() bool {
-	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+	return backgroundIsDark(os.Stdin, os.Stdout, backgroundQueryTimeout)
 })
 
 // plainEnv reports whether NO_COLOR or TERM=dumb asks for output without styling.

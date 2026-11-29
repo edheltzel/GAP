@@ -27,6 +27,12 @@ func TestParseAddArgs(t *testing.T) {
 		{args: []string{"o/r", "--bogus"}, source: "o/r"},
 		{args: []string{"--", "-g"}, source: "-g"},
 		{args: []string{"-gy", "o/r", "-a=codex"}, source: "o/r", agents: []string{"codex"}, global: true, yes: true},
+		{args: []string{"o/r", "-gy"}, source: "o/r", global: true, yes: true},
+		{args: []string{"o/r", "-a=codex"}, source: "o/r", agents: []string{"codex"}},
+		{args: []string{"o/r", "-g-l"}, err: "-g-l is not a valid group of short flags"},
+		{args: []string{"./skills", "--all", "-g-l", "--help=flase"}, err: "-g-l is not a valid group of short flags\n--help takes true or false, not \"flase\""},
+		{args: []string{"o/r", "-gh=false"}, err: "-gh=false is not a valid group of short flags"},
+		{args: []string{"--", "-l"}, source: "-l"},
 		{args: []string{"o/r", "-g", "--local"}, err: "--global and --project cannot be used together"},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {

@@ -424,6 +424,8 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 }
 
 func updateUtilities(id string) (resultErr error) {
+	work := beginWorking("Reading gap.toml")
+	defer work.end()
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
@@ -446,6 +448,7 @@ func updateUtilities(id string) (resultErr error) {
 			ids = append(ids, cid)
 		}
 	}
+	work.end()
 	if id != "" && len(ids) == 0 {
 		if _, distroID := d.Components[id]; distroID {
 			_, err := updateDistro(id)
@@ -472,6 +475,7 @@ func updateUtilities(id string) (resultErr error) {
 	}
 	checked, updated := 0, 0
 	defer func() {
+		work.end()
 		for _, cid := range ids[checked:] {
 			out.done(false, cid+" was not checked; update stopped")
 		}
@@ -507,7 +511,9 @@ func updateUtilities(id string) (resultErr error) {
 		if err != nil {
 			return err
 		}
+		work.set("Resolving " + cid + " @ " + c.Ref)
 		commit, err := resolveRef(url, c.Ref)
+		work.end()
 		if err != nil {
 			return err
 		}
@@ -520,6 +526,7 @@ func updateUtilities(id string) (resultErr error) {
 		if pinned && prev.Commit == commit && prev.Ref == c.Ref {
 			out.done(true, cid+" is up to date"+pinLabel(prev))
 		} else {
+			work.set("Fetching " + cid + " at " + commit[:7])
 			pin, err := pinCommit(home, c, c.Ref, commit, prev)
 			if err != nil {
 				return err
@@ -527,6 +534,7 @@ func updateUtilities(id string) (resultErr error) {
 			if _, err := storeHooks(storePath(home, cid, commit)); err != nil {
 				return fmt.Errorf("%s at %s: %w", cid, commit[:7], err)
 			}
+			work.end()
 			lk.Components[cid] = pin
 			if err := writeLock(userConfigDir(home), lk); err != nil {
 				return err
@@ -761,6 +769,8 @@ func replaceTOMLValue(raw, code, value string) string {
 }
 
 func removeUtility(id string) error {
+	work := beginWorking("Reading gap.toml and verifying stores")
+	defer work.end()
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
@@ -832,6 +842,7 @@ func removeUtility(id string) error {
 		if err != nil {
 			return err
 		}
+		work.end()
 		if hooks.Uninstall != "" {
 			if !gate.approve(c, "uninstall", hooks.Uninstall) {
 				return fmt.Errorf("%s: uninstall hook not approved; nothing removed", id)
@@ -847,6 +858,7 @@ func removeUtility(id string) error {
 			fmt.Fprintf(os.Stderr, "%s has an install hook but no uninstall hook; gap cannot undo what its installer did.\n", id)
 		}
 	}
+	work.end()
 	if err := removeComponentMCP(home, id); err != nil {
 		return err
 	}

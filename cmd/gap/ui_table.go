@@ -82,6 +82,35 @@ func (r *report) statusSummary(rows []statusRow) {
 	r.footer(fmt.Sprintf("%s, %d with drift, %s", plural(len(rows), "component"), drifted, plural(broken, "store problem")))
 }
 
+func (r *report) harnessTable(states []harnessState) {
+	if len(states) == 0 {
+		return
+	}
+	rows := make([][]string, 0, len(states))
+	for _, s := range states {
+		installed := r.tone("no", colorDim)
+		if s.installed {
+			installed = "yes"
+		}
+		hex := colorDim
+		switch {
+		case s.policy == policyCurrent:
+			hex = colorOK
+		case s.policy == policyStale, s.policy == policyForeign:
+			hex = colorWarn
+		case s.policy == policyUnread, s.installed && s.policy == policyMissing:
+			hex = colorBad
+		}
+		policy := s.policy
+		if s.detail != "" {
+			policy += ": " + s.detail
+		}
+		rows = append(rows, []string{r.tone(s.name, colorAccent), installed, r.tone(policy, hex)})
+	}
+	r.printf("\n%s  %s\n", r.bold("Harnesses", colorAccent), r.tone("the GAP policy block in each harness file", colorDim))
+	r.framed([]string{"harness", "installed", "policy"}, rows)
+}
+
 // framed prints a rounded-border table with a styled header row, shrunk to the terminal width when wider.
 // Callers use it only on a terminal.
 func (r *report) framed(headers []string, rows [][]string) {

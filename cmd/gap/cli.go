@@ -27,7 +27,9 @@ var version string
 
 func main() {
 	root := rootCmd()
-	if err := fang.Execute(context.Background(), root, fangOptions(root)...); err != nil {
+	if err := withoutHelpQuery(root, os.Args[1:], func() error {
+		return fang.Execute(context.Background(), root, fangOptions(root)...)
+	}); err != nil {
 		os.Exit(1)
 	}
 	if exitCode != 0 {
@@ -39,7 +41,7 @@ func fangOptions(root *cobra.Command) []fang.Option {
 	opts := []fang.Option{
 		fang.WithoutCompletions(),
 		fang.WithoutManpage(),
-		fang.WithColorSchemeFunc(gapColorScheme),
+		fang.WithColorSchemeFunc(terminalColorScheme),
 		fang.WithErrorHandler(func(w io.Writer, _ fang.Styles, err error) {
 			var missing argError
 			if errors.As(err, &missing) {
@@ -324,6 +326,9 @@ func statusCmd() *cobra.Command {
 			}
 			if err == nil || errors.Is(err, errSkipped) {
 				printRecallCandidates()
+				if herr := printHarnessLines(); herr != nil {
+					return finish(herr)
+				}
 			}
 			return finish(err)
 		},
@@ -439,7 +444,7 @@ Commands, hooks, and MCP servers are machine-wide in both scopes. gap remove <id
 removes the utility everywhere, including every project copy.`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if slices.Contains(args, "-h") || slices.Contains(args, "--help") {
+			if addWantsHelp(args) {
 				return cmd.Help()
 			}
 			return finish(runAdd(args))

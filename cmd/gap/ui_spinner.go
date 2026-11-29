@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -45,6 +46,12 @@ func spin[T any](title string, fn func() (T, error)) (T, error) {
 		defer activeProgress.detail("")
 		return fn()
 	}
+	if host := liveWorking.Load(); host != nil {
+		prev := host.label.Load()
+		host.label.Store(&title)
+		defer host.label.Store(prev)
+		return fn()
+	}
 	w, ok := spinnerOut()
 	if !ok {
 		return fn()
@@ -75,12 +82,67 @@ func spin[T any](title string, fn func() (T, error)) (T, error) {
 	return v, err
 }
 
+var stdoutTerminal = func() bool {
+	return term.IsTerminal(os.Stdout.Fd())
+}
+
 // startWorking turns a spinner labelled title on a terminal's stderr until the returned stop runs.
 // It follows spin: nothing off a terminal, with NO_COLOR or TERM=dumb, or while a progress bar is active.
 func startWorking(title string) func() {
+	return beginWorking(title).end
+}
+
+var liveWorking atomic.Pointer[working]
+
+type working struct {
+	label *atomic.Pointer[string]
+	stop  func()
+}
+
+func beginWorking(title string) *working {
+	w := &working{}
+	w.set(title)
+	return w
+}
+
+func (w *working) set(title string) {
+	if w.stop != nil {
+		w.label.Store(&title)
+		return
+	}
+	if host := liveWorking.Load(); host != nil {
+		w.label = host.label
+		prev := w.label.Load()
+		w.label.Store(&title)
+		w.stop = func() { w.label.Store(prev) }
+		return
+	}
+	label := new(atomic.Pointer[string])
+	label.Store(&title)
+	w.label = label
+	stop := startSpinner(func() string { return *label.Load() })
+	if stop == nil {
+		w.stop = func() {}
+		return
+	}
+	liveWorking.Store(w)
+	w.stop = func() {
+		liveWorking.CompareAndSwap(w, nil)
+		stop()
+	}
+}
+
+func (w *working) end() {
+	if w.stop != nil {
+		w.stop()
+		w.stop = nil
+	}
+}
+
+func startSpinner(title func() string) func() {
 	w, ok := spinnerOut()
-	if activeProgress != nil || !ok || !term.IsTerminal(os.Stdout.Fd()) {
-		return func() {}
+	if activeProgress != nil || !ok || !stdoutTerminal() {
+		return nil
 	}
 	r := &report{out: w, tty: true, plain: plainEnv()}
 	frames := spinner.MiniDot.Frames
@@ -91,7 +153,7 @@ func startWorking(title string) func() {
 		tick := time.NewTicker(spinner.MiniDot.FPS)
 		defer tick.Stop()
 		for i := 0; ; i++ {
-			fmt.Fprint(w, "\r"+ansi.EraseEntireLine+spinnerFrame(r, frames[i%len(frames)], title, width))
+			fmt.Fprint(w, "\r"+ansi.EraseEntireLine+spinnerFrame(r, frames[i%len(frames)], title(), width))
 			select {
 			case <-stop:
 				fmt.Fprint(w, "\r"+ansi.EraseEntireLine)

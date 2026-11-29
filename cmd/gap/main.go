@@ -586,7 +586,11 @@ const (
 )
 
 func adapt(source string, cursor bool) string {
-	text := strings.ReplaceAll(source, "](docs/agents/", "]("+docsDir+"/")
+	return adaptDocs(source, docsDir, cursor)
+}
+
+func adaptDocs(source, docs string, cursor bool) string {
+	text := strings.ReplaceAll(source, "](docs/agents/", "]("+docs+"/")
 	if !strings.HasSuffix(text, "\n") {
 		text += "\n"
 	}

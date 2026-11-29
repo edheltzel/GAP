@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -61,9 +62,49 @@ func addFlagShort(short string) string {
 }
 
 type argToken struct {
-	option, terminator bool
-	name, raw, value   string
-	hasValue, inline   bool
+	option, terminator, bad bool
+	name, raw, value        string
+	hasValue, inline        bool
+}
+
+func addWantsHelp(args []string) bool {
+	help := false
+	for _, t := range addTokens(args) {
+		if t.terminator {
+			break
+		}
+		if t.bad {
+			return false
+		}
+		if !t.option || !isHelpToken(t) {
+			continue
+		}
+		v, err := helpValue(t)
+		if err != nil {
+			return false
+		}
+		help = v
+	}
+	return help
+}
+
+func isHelpToken(t argToken) bool {
+	return t.name == "help" || t.name == "h" && !strings.HasPrefix(t.raw, "--")
+}
+
+func helpValue(t argToken) (bool, error) {
+	if !t.hasValue {
+		return true, nil
+	}
+	value := t.value
+	if t.inline && !strings.HasPrefix(t.raw, "--") {
+		value = strings.TrimPrefix(value, "=")
+	}
+	v, err := strconv.ParseBool(value)
+	if err != nil {
+		return false, fmt.Errorf("%s takes true or false, not %q", t.raw, value)
+	}
+	return v, nil
 }
 
 func addTokens(args []string) []argToken {
@@ -78,7 +119,7 @@ func addTokens(args []string) []argToken {
 		rest = rest[1:]
 		lone := func(name string) {
 			t := argToken{option: true, name: name, raw: arg}
-			if takesValue(name) && len(rest) > 0 {
+			if takesValue(name) && len(rest) > 0 && rest[0] != "--" && !strings.HasPrefix(rest[0], "-") {
 				t.value, t.hasValue, rest = rest[0], true, rest[1:]
 			}
 			tokens = append(tokens, t)
@@ -96,6 +137,11 @@ func addTokens(args []string) []argToken {
 		case short && !takesValue(addFlagShort(arg[1:2])):
 			var expanded []string
 			for i := 1; i < len(arg); i++ {
+				if c := arg[i]; (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+					tokens = append(tokens, argToken{option: true, bad: true, raw: arg})
+					expanded = nil
+					break
+				}
 				if !takesValue(addFlagShort(arg[i:i+1])) || i == len(arg)-1 {
 					expanded = append(expanded, "-"+arg[i:i+1])
 					continue
@@ -126,12 +172,22 @@ func parseAddArgs(args []string) (addOptions, error) {
 	tokens := addTokens(args)
 	for i := 0; i < len(tokens); i++ {
 		t := tokens[i]
+		if t.bad {
+			errs = append(errs, fmt.Errorf("%s is not a valid group of short flags", t.raw))
+			continue
+		}
 		if t.terminator {
 			continue
 		}
 		if !t.option {
 			if t.value != "" {
 				positionals = append(positionals, t.value)
+			}
+			continue
+		}
+		if isHelpToken(t) {
+			if _, err := helpValue(t); err != nil {
+				errs = append(errs, err)
 			}
 			continue
 		}
@@ -371,7 +427,10 @@ func printMissingSource(out *report) {
 	printArgError(out, argError{cmd: "gap add", arg: "source", usage: "<source>", flags: "[options]", example: "vercel-labs/agent-skills"})
 }
 
-type localSource struct{ root, sub, ref, commit string }
+type localSource struct {
+	root, sub, ref, commit string
+	dirty                  bool
+}
 
 func resolveLocalSource(path string) (localSource, error) {
 	if !fileExists(path) {
@@ -401,9 +460,8 @@ func resolveLocalSource(path string) (localSource, error) {
 	if l.ref, err = git(top, "symbolic-ref", "--short", "HEAD"); err != nil {
 		l.ref = l.commit
 	}
-	if status, _ := git(top, "status", "--porcelain", "--", cmp.Or(l.sub, ".")); status != "" {
-		fmt.Printf("Note: %s has uncommitted changes; gap installs commit %s\n", path, l.commit[:7])
-	}
+	status, _ := git(top, "status", "--porcelain", "--", cmp.Or(l.sub, "."))
+	l.dirty = status != ""
 	return l, nil
 }
 
@@ -463,7 +521,7 @@ type addRun struct {
 	home, repoRoot, projectRoot, cwd string
 	hostName, scope                  string
 	src                              skillSource
-	explicitRef                      string
+	explicitRef, note                string
 	id, repo, url, ref, commit       string
 	store                            string
 	pin, prev                        lockEntryM1
@@ -489,7 +547,7 @@ func addSkills(opts addOptions) ([]any, error) {
 		}
 		return r.results, errSkipped
 	}
-	for _, step := range []func() error{r.start, r.resolve, r.discover} {
+	for _, step := range []func() error{r.start, r.fetch, r.discover} {
 		if err := step(); err != nil {
 			return r.results, err
 		}
@@ -586,6 +644,20 @@ func sameRepo(recorded, repo string) bool {
 	return ssh != "" && ssh == recorded
 }
 
+func (r *addRun) fetch() error {
+	label := "Fetching " + r.src.URL
+	if r.src.Kind == "local" {
+		label = "Reading " + r.src.Local
+	}
+	work := beginWorking(label)
+	err := r.resolve()
+	work.end()
+	if r.note != "" {
+		fmt.Println(r.note)
+	}
+	return err
+}
+
 func (r *addRun) resolve() error {
 	var err error
 	r.explicitRef, r.repo, r.ref = r.src.Ref, sourceRepo(r.src), r.src.Ref
@@ -593,6 +665,9 @@ func (r *addRun) resolve() error {
 		local, err := resolveLocalSource(r.src.Local)
 		if err != nil {
 			return err
+		}
+		if local.dirty {
+			r.note = fmt.Sprintf("Note: %s has uncommitted changes; gap installs commit %s", r.src.Local, local.commit[:7])
 		}
 		r.repo, r.url, r.ref, r.commit, r.src.Subpath, r.explicitRef = local.root, local.root, local.ref, local.commit, local.sub, ""
 	} else if r.url, err = cloneURL(r.repo); err != nil {
