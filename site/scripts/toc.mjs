@@ -65,6 +65,20 @@ try {
       await page.mouse.wheel(0, -100);
       await middleOfCommands();
     }
+    if (viewport.width === 390) {
+      await page.goto(base + '/docs/concepts/');
+      await page.evaluate(() => document.fonts.ready);
+      const last = 'flagged-ambiguities';
+      await page.locator('[data-nb-mobile-toc-select]').selectOption(last);
+      await page.waitForFunction((slug) => {
+        const top = document.getElementById(slug).getBoundingClientRect().top;
+        return scrollY >= document.documentElement.scrollHeight - innerHeight - 1 && top >= 0 && top < innerHeight;
+      }, last);
+      await page.waitForTimeout(1100);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), last);
+      await page.evaluate(() => window.scrollBy(0, -innerHeight));
+      await page.waitForFunction((slug) => document.querySelector('[data-nb-mobile-toc-select]').value !== slug, last);
+    }
     if (viewport.height < 600) {
       await page.goto(base + '/docs/concepts/');
       await page.evaluate(() => document.fonts.ready);

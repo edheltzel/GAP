@@ -2,6 +2,7 @@ import { mount } from "@cloudflare/nimbus-docs/client";
 
 const BAND_BOTTOM = 0.3;
 const SUPPRESS_MS = 1000;
+const SETTLE_MS = 150;
 const SCROLL_EPSILON = 1;
 const ANCHOR_TOLERANCE = 2;
 
@@ -28,9 +29,19 @@ function initMobileToc(root: HTMLElement): () => void {
   let jumped: HTMLElement | null = null;
   let jumpLanded = false;
   let suppressTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastScroll = 0;
 
   function setActive(slug: string) {
     if (select!.value !== slug) select!.value = slug;
+  }
+
+  function endSuppress() {
+    if (jumped && !jumpLanded && performance.now() - lastScroll < SETTLE_MS) {
+      suppressTimer = setTimeout(endSuppress, SETTLE_MS);
+      return;
+    }
+    suppress = false;
+    resolve();
   }
 
   // select → page
@@ -42,10 +53,7 @@ function initMobileToc(root: HTMLElement): () => void {
       jumpLanded = false;
       suppress = true;
       clearTimeout(suppressTimer);
-      suppressTimer = setTimeout(() => {
-        suppress = false;
-        resolve();
-      }, SUPPRESS_MS);
+      suppressTimer = setTimeout(endSuppress, SUPPRESS_MS);
 
       const behavior: ScrollBehavior = prefersReducedMotion()
         ? "auto"
@@ -73,9 +81,14 @@ function initMobileToc(root: HTMLElement): () => void {
 
   function trackJump() {
     if (!jumped) return;
-    const atAnchor =
-      Math.abs(jumped.getBoundingClientRect().top - anchorOffset()) <= ANCHOR_TOLERANCE;
-    if (atAnchor) jumpLanded = true;
+    const top = jumped.getBoundingClientRect().top;
+    const atAnchor = Math.abs(top - anchorOffset()) <= ANCHOR_TOLERANCE;
+    const atEnd =
+      window.scrollY >=
+        document.documentElement.scrollHeight - window.innerHeight - SCROLL_EPSILON &&
+      top >= 0 &&
+      top < window.innerHeight;
+    if (atAnchor || atEnd) jumpLanded = true;
     else if (jumpLanded) jumped = null;
   }
 
@@ -100,6 +113,7 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let frame = 0;
   function onScroll() {
+    lastScroll = performance.now();
     trackJump();
     if (frame) return;
     frame = requestAnimationFrame(() => {

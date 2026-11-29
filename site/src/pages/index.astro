@@ -199,7 +199,14 @@ const around = (i: number) => ({
         {screens.map(({ id, image, label, detail }, i) => {
           const { prev, next } = around(i);
           return (
-            <div popover id={`shot-${id}`} class="lb" role="dialog" aria-label={`${label} screenshot`}>
+            <div
+              popover
+              id={`shot-${id}`}
+              class="lb"
+              role="dialog"
+              aria-label={`${label} screenshot`}
+              style={`--lb-w: ${image.width}; --lb-h: ${image.height}`}
+            >
               <div class="lb-top">
                 <span class="lb-n">{String(i + 1).padStart(2, '0')} / {total}</span>
                 <button type="button" class="lb-b" popovertarget={`shot-${id}`} popovertargetaction="hide" autofocus>

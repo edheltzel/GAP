@@ -715,22 +715,25 @@ h1 .l3 {
   --lb-bg: rgba(var(--bg-rgb), 0.86);
   --lb-radius: 10px;
   --lb-dur: 0.24s;
-  inset: 0;
-  width: 100vw;
-  width: 100dvw;
-  height: 100vh;
-  height: 100dvh;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: max(var(--lb-pad), env(safe-area-inset-top)) max(var(--lb-pad), env(safe-area-inset-right))
-    max(var(--lb-pad), env(safe-area-inset-bottom)) max(var(--lb-pad), env(safe-area-inset-left));
-  border: 0;
+  --lb-bar: 44px;
+  --lb-gap: 12px;
+  --lb-safe-x: calc(env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px));
+  --lb-safe-y: calc(env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  width: fit-content;
+  height: fit-content;
+  max-width: calc(100dvw - var(--lb-safe-x));
+  max-height: calc(100dvh - var(--lb-safe-y));
+  margin: auto;
+  padding: var(--lb-pad);
+  border: 1px solid var(--b2);
+  border-radius: calc(var(--lb-radius) + 4px);
   overflow: hidden;
   background: var(--lb-bg);
   color: var(--text);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: var(--lb-gap);
   opacity: 0;
   scale: 0.98;
   transition:
@@ -780,6 +783,7 @@ h1 .l3 {
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
+  contain: inline-size;
 }
 
 .lb-n {
@@ -791,10 +795,11 @@ h1 .l3 {
 
 .lb-img {
   place-self: center;
-  width: auto;
+  --lb-fit-w: calc(100dvw - var(--lb-safe-x) - 2 * var(--lb-pad) - 2px);
+  --lb-fit-h: calc(100dvh - var(--lb-safe-y) - 2 * var(--lb-pad) - 2px - 2 * var(--lb-bar) - 2 * var(--lb-gap));
+  width: min(var(--lb-w) * 1px, var(--lb-fit-w), var(--lb-fit-h) * var(--lb-w) / var(--lb-h));
   height: auto;
-  max-width: 100%;
-  max-height: 100%;
+  aspect-ratio: var(--lb-w) / var(--lb-h);
   object-fit: contain;
   border: 1px solid var(--b2);
   border-radius: var(--lb-radius);
@@ -817,8 +822,8 @@ h1 .l3 {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--lb-bar);
+  min-height: var(--lb-bar);
   padding: 0 14px;
   border: 1px solid var(--b3);
   border-radius: 8px;
