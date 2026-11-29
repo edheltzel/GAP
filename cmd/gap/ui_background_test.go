@@ -153,3 +153,32 @@ func TestHelpFlagFreesStdinOnlyForHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestLeadingHelpKeepsCommandSelection(t *testing.T) {
+	orig := os.Stdin
+	for _, args := range [][]string{{"--help", "status"}, {"status", "--help"}, {"help", "status"}, {"-h", "status"}, {"--help"}} {
+		target := func(wrap bool) (string, *os.File) {
+			var path string
+			var in *os.File
+			root := rootCmd()
+			root.SetHelpFunc(func(c *cobra.Command, _ []string) { path, in = c.CommandPath(), os.Stdin })
+			root.SetArgs(args)
+			run := root.Execute
+			if wrap {
+				run = func() error { return withoutHelpQuery(root, args, root.Execute) }
+			}
+			if err := run(); err != nil {
+				t.Fatalf("%q: %v", args, err)
+			}
+			return path, in
+		}
+		want, _ := target(false)
+		got, in := target(true)
+		if got != want || got == "" {
+			t.Errorf("%q: help for %q, cobra alone shows %q", args, got, want)
+		}
+		if in == orig || os.Stdin != orig {
+			t.Errorf("%q: help must render with stdin off the terminal, then restore it", args)
+		}
+	}
+}

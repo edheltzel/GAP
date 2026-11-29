@@ -93,3 +93,37 @@ func TestHarnessReportPipeSource(t *testing.T) {
 		t.Fatal("harnessReport blocked on a named pipe source")
 	}
 }
+
+func TestHarnessReportSymlinkIsForeign(t *testing.T) {
+	home, repo := t.TempDir(), t.TempDir()
+	isolateHarnesses(t)
+	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
+	block := gapBegin + "\npolicy\n" + gapEnd + "\n"
+	write(t, filepath.Join(home, ".pi", "agent", "APPEND_SYSTEM.md"), block)
+	target := filepath.Join(home, "elsewhere.md")
+	write(t, target, block)
+	link := filepath.Join(home, ".claude", "rules", "global-agent-policy.md")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]harnessState{}
+	states := harnessReport(home, repo)
+	for _, s := range states {
+		byName[s.name] = s
+	}
+	if s := byName["pi"]; s.policy != policyCurrent {
+		t.Fatalf("pi: %+v, want current", s)
+	}
+	if s := byName["claude"]; s.policy != policyForeign || s.detail != "" {
+		t.Fatalf("claude: %+v, want foreign", s)
+	}
+	var out bytes.Buffer
+	r := &report{out: &out, tty: true, plain: true}
+	r.harnessTable(states)
+	if !strings.Contains(out.String(), "foreign") {
+		t.Fatalf("table must show foreign: %q", out.String())
+	}
+}

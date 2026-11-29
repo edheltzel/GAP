@@ -46,6 +46,11 @@ func withoutHelpQuery(root *cobra.Command, args []string, fn func() error) error
 	case err != nil:
 	case cmd.DisableFlagParsing:
 		quietHelp(addWantsHelp(rest))
+	case cmd.HasSubCommands():
+		probe := &cobra.Command{}
+		addHelpFlag(probe)
+		probe.Flags().ParseErrorsWhitelist.UnknownFlags = true
+		_ = probe.Flags().Parse(args)
 	default:
 		addHelpFlag(cmd)
 	}

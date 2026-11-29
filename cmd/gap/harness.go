@@ -107,6 +107,7 @@ const (
 	policyMissing = "missing"
 	policyNA      = "n/a"
 	policyUnread  = "unreadable"
+	policyForeign = "foreign"
 )
 
 var harnessInstalled = func(name string) bool {
@@ -140,6 +141,9 @@ func harnessReport(home, repoRoot string) []harnessState {
 func policyState(dest, payload string) (string, string) {
 	if dest == "" {
 		return policyNA, ""
+	}
+	if info, err := os.Lstat(dest); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return policyForeign, ""
 	}
 	b, err := readRegular(dest)
 	if errors.Is(err, fs.ErrNotExist) {

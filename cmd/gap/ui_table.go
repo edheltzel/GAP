@@ -96,7 +96,7 @@ func (r *report) harnessTable(states []harnessState) {
 		switch {
 		case s.policy == policyCurrent:
 			hex = colorOK
-		case s.policy == policyStale:
+		case s.policy == policyStale, s.policy == policyForeign:
 			hex = colorWarn
 		case s.policy == policyUnread, s.installed && s.policy == policyMissing:
 			hex = colorBad
