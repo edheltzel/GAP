@@ -26,6 +26,7 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let suppress = false;
   let jumped: HTMLElement | null = null;
+  let jumpLanded = false;
   let suppressTimer: ReturnType<typeof setTimeout> | undefined;
 
   function setActive(slug: string) {
@@ -38,6 +39,7 @@ function initMobileToc(root: HTMLElement): () => void {
     () => {
       const slug = select.value;
       jumped = slug === "_top" ? null : document.getElementById(slug);
+      jumpLanded = false;
       suppress = true;
       clearTimeout(suppressTimer);
       suppressTimer = setTimeout(() => {
@@ -64,12 +66,25 @@ function initMobileToc(root: HTMLElement): () => void {
     };
   }
 
+  function anchorOffset(): number {
+    return parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
+  }
+
+  function trackJump() {
+    if (!jumped) return;
+    const atAnchor =
+      Math.abs(jumped.getBoundingClientRect().top - anchorOffset()) <= ANCHOR_TOLERANCE;
+    if (atAnchor) jumpLanded = true;
+    else if (jumpLanded) jumped = null;
+  }
+
   function resolve() {
+    trackJump();
     if (suppress) return;
 
-    const anchor = parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
+    const anchor = anchorOffset();
     const bandBottom = Math.max(window.innerHeight * BAND_BOTTOM, anchor);
-    if (jumped && Math.abs(jumped.getBoundingClientRect().top - anchor) <= ANCHOR_TOLERANCE) {
+    if (jumped && jumpLanded) {
       setActive(jumped.id);
       return;
     }
@@ -84,30 +99,13 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let frame = 0;
   function onScroll() {
+    trackJump();
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       resolve();
     });
   }
-
-  const releaseJump = () => {
-    jumped = null;
-  };
-  const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Spacebar"]);
-  for (const event of ["wheel", "touchmove"]) {
-    window.addEventListener(event, releaseJump, {
-      passive: true,
-      signal: controller.signal,
-    });
-  }
-  window.addEventListener(
-    "keydown",
-    (e) => {
-      if (NAV_KEYS.has(e.key)) releaseJump();
-    },
-    { signal: controller.signal },
-  );
 
   for (const event of ["scroll", "resize", "pageshow"]) {
     window.addEventListener(event, onScroll, {
