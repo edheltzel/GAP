@@ -46,9 +46,13 @@ func tldrCmd() *cobra.Command {
 				return err
 			}
 			target, kept, err := installTldr([]byte(tldr.Page))
-			if errors.Is(err, errNoTealdeer) || errors.Is(err, context.DeadlineExceeded) {
+			if errors.Is(err, errNoTealdeer) {
 				fmt.Fprintln(cmd.OutOrStdout(), err)
 				return nil
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				fmt.Fprintln(cmd.OutOrStdout(), err)
+				return finish(errSkipped)
 			}
 			if err != nil {
 				return err
