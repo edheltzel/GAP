@@ -9,3 +9,5 @@ x 2026-11-28 2026-11-28 U5: Terminal summary view for gap status, pipe output un
 x 2026-11-28 2026-11-28 U6: Ship man page and tldr page for gap +gap id:gap-man note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-11-28-gap-cli-ux-plan.md pr:https://github.com/edheltzel/GAP/pull/188
 x 2026-11-28 2026-11-28 U7: Show vcs revision in gap -v for source builds +gap id:gap-version note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-11-28-gap-cli-ux-plan.md pr:https://github.com/edheltzel/GAP/pull/188
 (C) 2026-11-28 Submit docs/tldr/gap.md to tldr-pages so tldr gap resolves by name id:gap-tldr-upstream note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-11-28-gap-cli-ux-plan.md +gap
+x 2026-11-29 2026-11-29 Make landing lightbox Prev/Next keyboard reachable without JS, or accept Esc+Tab +gap @site
+x 2026-11-29 2026-11-29 Check landing popover lightbox in Safari and iOS +gap @site

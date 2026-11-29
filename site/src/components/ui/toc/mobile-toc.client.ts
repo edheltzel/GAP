@@ -1,8 +1,6 @@
 import { mount } from "@cloudflare/nimbus-docs/client";
 
-const BAND_TOP = 0.1;
 const BAND_BOTTOM = 0.3;
-const SUPPRESS_MS = 1000;
 const SCROLL_EPSILON = 1;
 
 function prefersReducedMotion(): boolean {
@@ -24,11 +22,36 @@ function initMobileToc(root: HTMLElement): () => void {
 
   const controller = new AbortController();
 
-  let suppress = false;
-  let suppressTimer: ReturnType<typeof setTimeout> | undefined;
+  let pinned: string | null = null;
+  let pinnedSeen = false;
 
   function setActive(slug: string) {
     if (select!.value !== slug) select!.value = slug;
+  }
+
+  function inViewport(el: HTMLElement): boolean {
+    const rect = el.getBoundingClientRect();
+    return rect.bottom >= 0 && rect.top <= window.innerHeight;
+  }
+
+  function pinTargetVisible(): boolean | null {
+    if (pinned === "_top") return window.scrollY <= SCROLL_EPSILON;
+    const el = pinned ? document.getElementById(pinned) : null;
+    return el ? inViewport(el) : null;
+  }
+
+  function releaseStalePin() {
+    if (pinned === null) return;
+    const visible = pinTargetVisible();
+    if (visible === null) return;
+    if (visible) pinnedSeen = true;
+    else if (pinnedSeen) pinned = null;
+  }
+
+  function releasePin() {
+    if (pinned === null) return;
+    pinned = null;
+    resolve();
   }
 
   // select → page
@@ -36,12 +59,9 @@ function initMobileToc(root: HTMLElement): () => void {
     "change",
     () => {
       const slug = select.value;
-      suppress = true;
-      clearTimeout(suppressTimer);
-      suppressTimer = setTimeout(() => {
-        suppress = false;
-        resolve();
-      }, SUPPRESS_MS);
+      pinned = slug;
+      const el = slug === "_top" ? null : document.getElementById(slug);
+      pinnedSeen = pinTargetVisible() === true;
 
       const behavior: ScrollBehavior = prefersReducedMotion()
         ? "auto"
@@ -50,38 +70,68 @@ function initMobileToc(root: HTMLElement): () => void {
         window.scrollTo({ top: 0, behavior });
         return;
       }
-      document.getElementById(slug)?.scrollIntoView({ behavior });
+      el?.scrollIntoView({ behavior });
+    },
+    { signal: controller.signal },
+  );
+
+  const FIELDS = "select, input, textarea, [contenteditable], [role=listbox], [role=combobox], [role=menu]";
+  const ACTIVATORS = "button, summary, [role=button], [role=menuitem], [role=option], [role=tab]";
+  const ACTIVATION_KEYS = new Set([" ", "Spacebar", "Enter"]);
+  const NAV_KEYS = new Set([
+    "ArrowUp",
+    "ArrowDown",
+    "PageUp",
+    "PageDown",
+    "Home",
+    "End",
+    " ",
+    "Spacebar",
+  ]);
+  for (const event of ["wheel", "touchmove"]) {
+    window.addEventListener(event, releasePin, {
+      passive: true,
+      signal: controller.signal,
+    });
+  }
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!NAV_KEYS.has(e.key)) return;
+      const target = e.target;
+      if (target instanceof Element) {
+        if (target.closest(FIELDS)) return;
+        if (ACTIVATION_KEYS.has(e.key) && target.closest(ACTIVATORS)) return;
+      }
+      releasePin();
     },
     { signal: controller.signal },
   );
 
   if (headings.length === 0) {
-    return () => {
-      controller.abort();
-      clearTimeout(suppressTimer);
-    };
+    return () => controller.abort();
   }
 
   function resolve() {
-    if (suppress) return;
+    releaseStalePin();
+    if (pinned !== null) {
+      setActive(pinned);
+      return;
+    }
 
-    const bandTop = window.innerHeight * BAND_TOP;
-    const bandBottom = Math.max(
-      window.innerHeight * BAND_BOTTOM,
-      parseFloat(getComputedStyle(headings[0].el).scrollMarginTop),
-    );
+    const anchor = parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
+    const bandBottom = Math.max(window.innerHeight * BAND_BOTTOM, anchor);
     let active = "_top";
     for (const { slug, el } of headings) {
-      const rect = el.getBoundingClientRect();
-      if (rect.top > bandBottom + SCROLL_EPSILON) break;
+      if (el.getBoundingClientRect().top > bandBottom + SCROLL_EPSILON) break;
       active = slug;
-      if (rect.bottom >= bandTop) break;
     }
     setActive(active);
   }
 
   let frame = 0;
   function onScroll() {
+    releaseStalePin();
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -100,7 +150,6 @@ function initMobileToc(root: HTMLElement): () => void {
   return () => {
     controller.abort();
     cancelAnimationFrame(frame);
-    clearTimeout(suppressTimer);
   };
 }
 
