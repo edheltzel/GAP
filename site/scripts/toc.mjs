@@ -59,6 +59,9 @@ try {
       await middleOfCommands();
       await page.locator('[data-nb-mobile-toc-select]').selectOption('_top');
       await page.waitForFunction(() => scrollY === 0);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await page.evaluate(() => document.getElementById('commands').scrollIntoView());
+      await page.waitForFunction(() => document.querySelector('[data-nb-mobile-toc-select]').value !== '_top');
     } else {
       await page.locator('[data-nb-toc-link][data-nb-slug="manage-skills"]').click();
       await expectSection('manage-skills');
@@ -96,6 +99,10 @@ try {
       await page.locator('[data-nb-mobile-toc-select]').selectOption('policy');
       await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
       await page.evaluate(() => window.scrollBy(0, 40));
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
+      await page.locator('button').filter({ visible: true }).first().focus();
+      await page.keyboard.press('Space');
       await page.waitForTimeout(300);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
       await page.mouse.move(200, 600);

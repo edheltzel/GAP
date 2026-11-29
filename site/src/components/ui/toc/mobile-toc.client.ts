@@ -34,11 +34,17 @@ function initMobileToc(root: HTMLElement): () => void {
     return rect.bottom >= 0 && rect.top <= window.innerHeight;
   }
 
+  function pinTargetVisible(): boolean | null {
+    if (pinned === "_top") return window.scrollY <= SCROLL_EPSILON;
+    const el = pinned ? document.getElementById(pinned) : null;
+    return el ? inViewport(el) : null;
+  }
+
   function releaseStalePin() {
-    if (pinned === null || pinned === "_top") return;
-    const el = document.getElementById(pinned);
-    if (!el) return;
-    if (inViewport(el)) pinnedSeen = true;
+    if (pinned === null) return;
+    const visible = pinTargetVisible();
+    if (visible === null) return;
+    if (visible) pinnedSeen = true;
     else if (pinnedSeen) pinned = null;
   }
 
@@ -55,7 +61,7 @@ function initMobileToc(root: HTMLElement): () => void {
       const slug = select.value;
       pinned = slug;
       const el = slug === "_top" ? null : document.getElementById(slug);
-      pinnedSeen = !!el && inViewport(el);
+      pinnedSeen = pinTargetVisible() === true;
 
       const behavior: ScrollBehavior = prefersReducedMotion()
         ? "auto"
@@ -69,6 +75,8 @@ function initMobileToc(root: HTMLElement): () => void {
     { signal: controller.signal },
   );
 
+  const KEY_CONSUMERS =
+    "button, select, input, textarea, summary, [contenteditable], [role=button], [role=menuitem], [role=option], [role=tab]";
   const NAV_KEYS = new Set([
     "ArrowUp",
     "ArrowDown",
@@ -88,7 +96,10 @@ function initMobileToc(root: HTMLElement): () => void {
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.target !== select && NAV_KEYS.has(e.key)) releasePin();
+      if (!NAV_KEYS.has(e.key)) return;
+      const target = e.target;
+      if (target instanceof Element && target.closest(KEY_CONSUMERS)) return;
+      releasePin();
     },
     { signal: controller.signal },
   );
@@ -116,6 +127,7 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let frame = 0;
   function onScroll() {
+    releaseStalePin();
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;

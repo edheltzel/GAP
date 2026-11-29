@@ -799,7 +799,10 @@ h1 .l3 {
   place-self: center;
   --lb-fit-w: calc(100dvw - var(--lb-safe-x) - 2 * var(--lb-pad) - 2px);
   --lb-fit-h: calc(100dvh - var(--lb-safe-y) - 2 * var(--lb-pad) - 2px - 2 * var(--lb-bar) - 2 * var(--lb-gap));
-  width: min(var(--lb-w) * 1px, var(--lb-fit-w), var(--lb-fit-h) * var(--lb-w) / var(--lb-h));
+  width: max(
+    min(var(--lb-w) * 1px, var(--lb-fit-w), var(--lb-fit-h) * var(--lb-w) / var(--lb-h)),
+    min(var(--lb-fit-w), 240px)
+  );
   height: auto;
   aspect-ratio: var(--lb-w) / var(--lb-h);
   object-fit: contain;
