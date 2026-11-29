@@ -59,9 +59,10 @@ function initMobileToc(root: HTMLElement): () => void {
 
   function releasePin() {
     if (pinned === null) return;
-    if (handFrom === null) {
+    const key = viewportKey();
+    if (handFrom === null || key !== handViewport) {
       handFrom = window.scrollY;
-      handViewport = viewportKey();
+      handViewport = key;
     }
     clearTimeout(handTimer);
     handTimer = window.setTimeout(() => {
