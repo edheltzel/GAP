@@ -98,35 +98,63 @@ func placeTldr(path string, page []byte) (kept bool, err error) {
 	defer unlock()
 	ledger := map[string]string{}
 	if b, err := os.ReadFile(ledgerPath); err == nil {
-		if err := json.Unmarshal(b, &ledger); err != nil {
-			return false, fmt.Errorf("%s: %w", ledgerPath, err)
+		var recorded map[string]string
+		if json.Unmarshal(b, &recorded) == nil && recorded != nil {
+			ledger = recorded
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	if ledger == nil {
-		ledger = map[string]string{}
-	}
-	if info, err := os.Lstat(path); err == nil {
-		if !info.Mode().IsRegular() {
-			return true, nil
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if kept, err := createTldr(path, page); kept || err != nil {
+			return kept, err
 		}
+	case err != nil || !info.Mode().IsRegular():
+		return true, nil
+	default:
 		cur, err := os.ReadFile(path)
 		if err != nil || ledger[path] != pageHash(cur) {
 			return true, nil
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return true, nil
-	}
-	if err := publishReadable(path, page); err != nil {
-		return false, err
+		if err := publishReadable(path, page); err != nil {
+			return false, err
+		}
 	}
 	ledger[path] = pageHash(page)
 	b, err := json.MarshalIndent(ledger, "", "  ")
+	if err == nil {
+		err = writeAtomic(ledgerPath, string(b)+"\n")
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return false, err
+}
+
+func createTldr(path string, page []byte) (kept bool, err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return true, nil
+	}
 	if err != nil {
 		return false, err
 	}
-	return false, writeAtomic(ledgerPath, string(b)+"\n")
+	_, err = f.Write(page)
+	if err == nil {
+		err = f.Chmod(0o644)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return false, err
 }
 
 func tldrPagePath() string {
