@@ -87,13 +87,16 @@ func pageHash(b []byte) string {
 }
 
 func placeTldr(path string, page []byte) (kept bool, err error) {
+	notInstalled := func(err error) (bool, error) {
+		return false, fmt.Errorf("tldr page %s not installed: %w", tildePath(path), err)
+	}
 	ledgerPath, err := tldrLedgerPath()
 	if err != nil {
-		return false, err
+		return notInstalled(err)
 	}
 	unlock, err := lockPath(ledgerPath + ".lock")
 	if err != nil {
-		return false, err
+		return notInstalled(err)
 	}
 	defer unlock()
 	ledger := map[string]string{}
@@ -103,7 +106,7 @@ func placeTldr(path string, page []byte) (kept bool, err error) {
 			ledger = recorded
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, err
+		return notInstalled(err)
 	}
 	if info, err := os.Lstat(path); err == nil {
 		if !info.Mode().IsRegular() {
@@ -117,14 +120,17 @@ func placeTldr(path string, page []byte) (kept bool, err error) {
 		return true, nil
 	}
 	if err := publishReadable(path, page); err != nil {
-		return false, err
+		return notInstalled(err)
 	}
 	ledger[path] = pageHash(page)
 	b, err := json.MarshalIndent(ledger, "", "  ")
-	if err != nil {
-		return false, err
+	if err == nil {
+		err = writeAtomic(ledgerPath, string(b)+"\n")
 	}
-	return false, writeAtomic(ledgerPath, string(b)+"\n")
+	if err != nil {
+		return false, fmt.Errorf("tldr page %s is installed, but gap could not record it in %s, so a later run will keep it as a foreign page: %w", tildePath(path), tildePath(ledgerPath), err)
+	}
+	return false, nil
 }
 
 func tldrPagePath() string {
@@ -182,13 +188,15 @@ func installTldrFrom(out *report, exe string) {
 	var page bytes.Buffer
 	cmd := exec.Command(exe, "tldr")
 	cmd.Stdout = &page
-	err := cmd.Run()
 	kept := false
-	if err == nil {
+	err := cmd.Run()
+	if err != nil {
+		err = fmt.Errorf("tldr page %s not installed: %w", tildePath(path), err)
+	} else {
 		kept, err = placeTldr(path, page.Bytes())
 	}
 	if err != nil {
-		out.done(false, fmt.Sprintf("tldr page %s not installed: %v", tildePath(path), err))
+		out.done(false, err.Error())
 	} else if kept {
 		out.println(tldrKeptNote(path))
 	}

@@ -109,6 +109,27 @@ func TestTldrInstallKeepsForeignPage(t *testing.T) {
 	}
 }
 
+func TestTldrUnrecordedPageSaysInstalled(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores folder permissions")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := t.TempDir()
+	page := filepath.Join(dir, "gap.page.md")
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + " (env variable)\n"})
+	state := filepath.Join(home, ".gap")
+	write(t, filepath.Join(state, "tldr.json.lock"), "")
+	if err := os.Chmod(state, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(state, 0o755) })
+	_, _, err := installTldr([]byte("# gap v1\n"))
+	if err == nil || !strings.Contains(err.Error(), "is installed, but gap could not record it") || !strings.Contains(err.Error(), "keep it as a foreign page") || readString(t, page) != "# gap v1\n" {
+		t.Fatalf("an unrecorded page must be reported as installed: %v", err)
+	}
+}
+
 func TestInstallTldrFromSkipsWithoutClient(t *testing.T) {
 	stubTldr(t, nil)
 	out := new(bytes.Buffer)
