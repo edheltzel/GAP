@@ -25,6 +25,7 @@ function initMobileToc(root: HTMLElement): () => void {
   const controller = new AbortController();
 
   let suppress = false;
+  let jumped: HTMLElement | null = null;
   let suppressTimer: ReturnType<typeof setTimeout> | undefined;
 
   function setActive(slug: string) {
@@ -36,6 +37,7 @@ function initMobileToc(root: HTMLElement): () => void {
     "change",
     () => {
       const slug = select.value;
+      jumped = slug === "_top" ? null : document.getElementById(slug);
       suppress = true;
       clearTimeout(suppressTimer);
       suppressTimer = setTimeout(() => {
@@ -67,15 +69,17 @@ function initMobileToc(root: HTMLElement): () => void {
 
     const anchor = parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
     const bandBottom = Math.max(window.innerHeight * BAND_BOTTOM, anchor);
-    let anchored = "";
+    if (jumped && Math.abs(jumped.getBoundingClientRect().top - anchor) <= ANCHOR_TOLERANCE) {
+      setActive(jumped.id);
+      return;
+    }
+    jumped = null;
     let active = "_top";
     for (const { slug, el } of headings) {
-      const top = el.getBoundingClientRect().top;
-      if (top > bandBottom + SCROLL_EPSILON) break;
-      if (Math.abs(top - anchor) <= ANCHOR_TOLERANCE) anchored = slug;
+      if (el.getBoundingClientRect().top > bandBottom + SCROLL_EPSILON) break;
       active = slug;
     }
-    setActive(anchored || active);
+    setActive(active);
   }
 
   let frame = 0;

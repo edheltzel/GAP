@@ -77,6 +77,15 @@ try {
       await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForFunction(() => document.querySelector('[data-nb-mobile-toc-select]').value === '_top');
+      await page.evaluate(() => {
+        const policy = document.getElementById('policy');
+        const anchor = parseFloat(getComputedStyle(policy).scrollMarginTop);
+        window.scrollTo(0, scrollY + policy.getBoundingClientRect().top - anchor);
+      });
+      await page.waitForTimeout(200);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
     }
     console.log(`PASS TOC scrolling, restoration, resize and navigation ${viewport.width}x${viewport.height}`);
     await page.close();
