@@ -55,6 +55,7 @@ function initMobileToc(root: HTMLElement): () => void {
         return;
       }
       document.getElementById(slug)?.scrollIntoView({ behavior });
+      trackJump();
     },
     { signal: controller.signal },
   );
