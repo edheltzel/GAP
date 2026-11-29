@@ -51,10 +51,18 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let handFrom: number | null = null;
   let handTimer = 0;
+  let handViewport = "";
+
+  function viewportKey(): string {
+    return `${window.innerWidth}x${window.innerHeight}x${document.documentElement.scrollHeight}`;
+  }
 
   function releasePin() {
     if (pinned === null) return;
-    handFrom ??= window.scrollY;
+    if (handFrom === null) {
+      handFrom = window.scrollY;
+      handViewport = viewportKey();
+    }
     clearTimeout(handTimer);
     handTimer = window.setTimeout(() => {
       releaseOnHandScroll();
@@ -66,6 +74,11 @@ function initMobileToc(root: HTMLElement): () => void {
     if (handFrom === null) return;
     if (pinned === null) {
       handFrom = null;
+      return;
+    }
+    if (viewportKey() !== handViewport) {
+      handFrom = null;
+      clearTimeout(handTimer);
       return;
     }
     if (Math.abs(window.scrollY - handFrom) <= SCROLL_EPSILON) return;
@@ -163,15 +176,6 @@ function initMobileToc(root: HTMLElement): () => void {
       resolve();
     });
   }
-
-  window.addEventListener(
-    "resize",
-    () => {
-      handFrom = null;
-      clearTimeout(handTimer);
-    },
-    { signal: controller.signal },
-  );
 
   for (const event of ["scroll", "resize", "pageshow"]) {
     window.addEventListener(event, onScroll, {
