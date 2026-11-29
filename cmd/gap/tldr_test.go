@@ -128,8 +128,13 @@ func TestTldrSlowClientIsNotCalledOther(t *testing.T) {
 		t.Fatalf("a slow client must be reported as slow: %v", err)
 	}
 	exitCode = 0
-	if out, err := runGap(t, "tldr", "--install"); err != nil || exitCode != 1 || !strings.Contains(out, "did not answer within 2 s") {
-		t.Fatalf("a slow client must print on stdout and exit 1: %v exit %d\n%s", err, exitCode, out)
+	stdout, stderr := new(bytes.Buffer), new(bytes.Buffer)
+	cmd := rootCmd()
+	cmd.SetOut(stdout)
+	cmd.SetErr(stderr)
+	cmd.SetArgs([]string{"tldr", "--install"})
+	if err := cmd.Execute(); err != nil || exitCode != 1 || !strings.Contains(stdout.String(), "did not answer within 2 s") {
+		t.Fatalf("a slow client must print on stdout and exit 1: %v exit %d\nstdout: %s\nstderr: %s", err, exitCode, stdout, stderr)
 	}
 	exitCode = 0
 	tldrClient = func(args ...string) (string, error) {
