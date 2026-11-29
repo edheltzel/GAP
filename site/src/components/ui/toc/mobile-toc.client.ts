@@ -48,11 +48,24 @@ function initMobileToc(root: HTMLElement): () => void {
     else if (pinnedSeen) pinned = null;
   }
 
+  let handFrom: number | null = null;
+
   function releasePin() {
     if (pinned === null) return;
-    pinned = null;
-    resolve();
+    handFrom = window.scrollY;
   }
+
+  function releaseOnHandScroll() {
+    if (handFrom === null) return;
+    if (pinned === null) {
+      handFrom = null;
+      return;
+    }
+    if (Math.abs(window.scrollY - handFrom) <= SCROLL_EPSILON) return;
+    handFrom = null;
+    pinned = null;
+  }
+
 
   // select → page
   select.addEventListener(
@@ -60,6 +73,7 @@ function initMobileToc(root: HTMLElement): () => void {
     () => {
       const slug = select.value;
       pinned = slug;
+      handFrom = null;
       const el = slug === "_top" ? null : document.getElementById(slug);
       pinnedSeen = pinTargetVisible() === true;
 
@@ -131,6 +145,7 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let frame = 0;
   function onScroll() {
+    releaseOnHandScroll();
     releaseStalePin();
     if (frame) return;
     frame = requestAnimationFrame(() => {
