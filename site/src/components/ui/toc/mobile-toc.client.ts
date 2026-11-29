@@ -91,6 +91,24 @@ function initMobileToc(root: HTMLElement): () => void {
     });
   }
 
+  const releaseJump = () => {
+    jumped = null;
+  };
+  const NAV_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Spacebar"]);
+  for (const event of ["wheel", "touchmove"]) {
+    window.addEventListener(event, releaseJump, {
+      passive: true,
+      signal: controller.signal,
+    });
+  }
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (NAV_KEYS.has(e.key)) releaseJump();
+    },
+    { signal: controller.signal },
+  );
+
   for (const event of ["scroll", "resize", "pageshow"]) {
     window.addEventListener(event, onScroll, {
       passive: true,

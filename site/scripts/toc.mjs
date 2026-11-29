@@ -77,6 +77,14 @@ try {
       await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('gap');
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('policy');
+      await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
+      await page.mouse.move(200, 600);
+      await page.mouse.wheel(0, 40);
+      await page.mouse.wheel(0, -40);
+      await page.waitForTimeout(1100);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForFunction(() => document.querySelector('[data-nb-mobile-toc-select]').value === '_top');
       await page.evaluate(() => {
