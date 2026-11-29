@@ -26,6 +26,9 @@ var tldrClient = func(args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "tldr", args...)
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("tldr page not installed: tldr %s did not answer within 2 s: %w", strings.Join(args, " "), ctx.Err())
+	}
 	return string(out), err
 }
 
@@ -56,6 +59,9 @@ func tldrCmd() *cobra.Command {
 			}
 			if kept {
 				fmt.Fprintln(cmd.OutOrStdout(), tldrKeptNote(target.path))
+				if target.noCache {
+					fmt.Fprintln(cmd.OutOrStdout(), tldrNoCacheHint)
+				}
 				return nil
 			}
 			if target.noCache {
@@ -85,8 +91,10 @@ func installTldr(page []byte) (target tldrTarget, kept bool, err error) {
 	return target, kept, err
 }
 
+const tldrNoCacheHint = "tealdeer has no page cache yet: run tldr --update once, then tldr gap"
+
 func tldrNoCacheNote(path string) string {
-	return fmt.Sprintf("Installed the tldr page %s. tealdeer has no page cache yet: run tldr --update once, then tldr gap", tildePath(path))
+	return fmt.Sprintf("Installed the tldr page %s. %s", tildePath(path), tldrNoCacheHint)
 }
 
 func tldrKeptNote(path string) string {
@@ -157,6 +165,9 @@ func tldrPagePath() (tldrTarget, error) {
 	out, err := tldrClient("--show-paths")
 	if errors.Is(err, exec.ErrNotFound) {
 		return tldrTarget{}, nil
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return tldrTarget{}, err
 	}
 	dir := ""
 	if err == nil {
@@ -240,6 +251,9 @@ func installTldrFrom(out *report, exe string) {
 		out.done(false, err.Error())
 	} else if kept {
 		out.println(tldrKeptNote(path))
+		if target.noCache {
+			out.println(tldrNoCacheHint)
+		}
 	} else if target.noCache {
 		out.println(tldrNoCacheNote(path))
 	}

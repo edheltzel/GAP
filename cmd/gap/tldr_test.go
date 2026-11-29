@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,6 +108,24 @@ func TestTldrInstallMissingCache(t *testing.T) {
 	}
 	if out, err := runGap(t, "tldr", "--install"); err != nil || strings.Contains(out, "tldr --update") {
 		t.Fatalf("a filled cache needs no hint: %v\n%s", err, out)
+	}
+	if err := os.Remove(filepath.Join(dir, "cache")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "gap.page.md"), "# my gap notes\n")
+	if out, err := runGap(t, "tldr", "--install"); err != nil || !strings.Contains(out, "kept it") || !strings.Contains(out, "\n"+tldrNoCacheHint+"\n") {
+		t.Fatalf("a kept page must still get the update hint: %v\n%s", err, out)
+	}
+}
+
+func TestTldrSlowClientIsNotCalledOther(t *testing.T) {
+	old := tldrClient
+	tldrClient = func(args ...string) (string, error) {
+		return "", fmt.Errorf("tldr %s did not answer within 2 s: %w", strings.Join(args, " "), context.DeadlineExceeded)
+	}
+	t.Cleanup(func() { tldrClient = old })
+	if _, err := tldrPagePath(); errors.Is(err, errNoTealdeer) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a slow client must be reported as slow: %v", err)
 	}
 }
 
