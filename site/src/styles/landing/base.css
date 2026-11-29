@@ -8,6 +8,7 @@
     'DejaVu Sans Mono', monospace;
   --pad: max(24px, calc((100vw - 1136px) / 2));
   --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --nav-h: 48px;
 }
 
 * {
@@ -16,6 +17,8 @@
 
 html {
   background: var(--bg);
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--nav-h);
 }
 
 body {
@@ -52,10 +55,14 @@ body {
   font-family: var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.14em;
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
   color: var(--t2);
-  padding: 7px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
   border: 1px solid var(--b2);
   background: transparent;
 }

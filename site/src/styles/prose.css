@@ -91,12 +91,33 @@
   margin-top: 3rem;
 }
 
+.docs-content > :where(h2:not([class]):not(:first-child)) {
+  margin-top: 2.5rem;
+  padding-top: calc(2rem - 1px);
+  border-top: 1px solid var(--nb-border);
+}
+
 .docs-content :where(h3:not([class])) {
   font-size: var(--nb-h3-size);
   line-height: var(--nb-h3-leading);
   font-weight: var(--nb-h3-weight);
   letter-spacing: var(--nb-h3-tracking);
   margin-top: 2.25rem;
+}
+
+.docs-content > :where(h3:not([class]):not(:first-child)) {
+  position: relative;
+}
+
+.docs-content > :where(h3:not([class]):not(:first-child):not(:where(h1, h2, h3, h4) + *))::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: -0.75rem;
+  width: 1.5rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--nb-brand);
 }
 
 .docs-content :where(h4:not([class]), h5:not([class]), h6:not([class])) {
@@ -118,6 +139,16 @@
   .docs-content :where(h1:not([class]), h2:not([class]), h3:not([class]), h4:not([class])),
   .docs-content :where([data-footnote-ref][id], [data-footnotes] li[id]) {
     scroll-margin-top: calc(var(--nb-header-height) + 1.5rem);
+  }
+}
+
+.docs-content > :where(h2:not([class]):not(:first-child)) {
+  scroll-margin-top: calc(var(--nb-header-height) + 2.5rem);
+}
+
+@media (min-width: 80rem) {
+  .docs-content > :where(h2:not([class]):not(:first-child)) {
+    scroll-margin-top: calc(var(--nb-header-height) + 0.5rem);
   }
 }
 
