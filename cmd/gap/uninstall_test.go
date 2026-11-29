@@ -111,7 +111,7 @@ func TestUninstallRemovesOnlyGapRecords(t *testing.T) {
 		".claude/commands/hello.md", ".pi/agent/prompts/hello.md", ".omp/agent/commands/hello.md",
 		".claude/commands/util-cmd.md", ".agents/skills/util-skill", ".claude/skills/util-skill",
 		".agents/skills/do-todo", ".claude/skills/do-todo",
-		".gap/state.json", ".gap/published.json", ".gap/store",
+		".gap/state.json", ".gap/published.json", ".gap/store", ".gap/state",
 	} {
 		if _, err := os.Lstat(filepath.Join(e.home, rel)); !os.IsNotExist(err) {
 			t.Errorf("%s still exists: %v", rel, err)

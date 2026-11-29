@@ -87,7 +87,7 @@ func adoptSkill(home string, e manifestEntry, name string) error {
 		return fmt.Errorf("skills.sh lock %s: %w", skillLockPath(home), err)
 	}
 	locked, found := skills[name]
-	if !found || entryDriftCount(e, home, name) != 0 {
+	if !found || checkedDriftCount(e, home, name) != 0 {
 		return nil
 	}
 	lockPath := skillLockPath(home)
@@ -172,21 +172,42 @@ func verifiedStore(dir, commit string) bool {
 
 // entryDriftCount is the number of installed copies of name that differ from the entry's pinned store.
 func entryDriftCount(e manifestEntry, home, name string) int {
-	if entrySkillDir(e, name) == "" {
+	return driftCount(e, home, name, false, nil)
+}
+
+func checkedDriftCount(e manifestEntry, home, name string) int {
+	return driftCount(e, home, name, true, nil)
+}
+
+func driftCount(e manifestEntry, home, name string, record bool, git *gitInitCache) int {
+	src := realSkillDir(e, name)
+	if src == "" {
 		return 1
+	}
+	dests := entryDests(home, e, name)
+	var before map[string]string
+	if record {
+		before = destPrints(src, dests, git)
 	}
 	wants := map[bool]string{}
 	n := 0
-	for _, d := range entryDests(home, e, name) {
+	for _, d := range dests {
+		if !record && skillPrintMatches(e, src, name, d, git) {
+			continue
+		}
 		want, cached := wants[d.Eve]
 		if !cached {
 			var err error
-			if want, err = expectedTree(e, name, d.Eve); err != nil {
+			if want, err = sourceTree(e, src, name, d.Eve); err != nil {
 				return 1
 			}
 			wants[d.Eve] = want
 		}
-		if got, err := treeHash(d.Dir); err != nil || got != want {
+		check := treeHash
+		if record {
+			check = func(string) (string, error) { return checkedDestTree(e, src, name, d, before[d.Dir], want, git) }
+		}
+		if got, err := check(d.Dir); err != nil || got != want {
 			n++
 		}
 	}
@@ -201,7 +222,10 @@ func renamedTo(e manifestEntry, name string) string {
 }
 
 func renderExpected(e manifestEntry, name string, eve bool) (string, func(), error) {
-	src := entrySkillDir(e, name)
+	return renderFrom(e, entrySkillDir(e, name), name, eve)
+}
+
+func renderFrom(e manifestEntry, src, name string, eve bool) (string, func(), error) {
 	if src == "" {
 		return "", nil, fmt.Errorf("skill %s has no source in locked store %s", name, e.Path)
 	}
@@ -219,7 +243,11 @@ func renderExpected(e manifestEntry, name string, eve bool) (string, func(), err
 }
 
 func expectedTree(e manifestEntry, name string, eve bool) (string, error) {
-	dir, cleanup, err := renderExpected(e, name, eve)
+	return sourceTree(e, entrySkillDir(e, name), name, eve)
+}
+
+func sourceTree(e manifestEntry, src, name string, eve bool) (string, error) {
+	dir, cleanup, err := renderFrom(e, src, name, eve)
 	if err != nil {
 		return "", err
 	}
@@ -319,17 +347,19 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 		for _, name := range e.Skills {
 			n++
 			activeProgress.item(n, total, name)
-			if entrySkillDir(e, name) == "" {
+			src := realSkillDir(e, name)
+			if src == "" {
 				fmt.Fprintf(os.Stderr, "Skill baseline unavailable for %s: %s has no %s skill\n", name, e.Path, name)
 				ok = false
 				continue
 			}
 			dests := entryDests(target, e, name)
+			before := destPrints(src, dests, nil)
 			wants := map[bool]string{}
 			var wantErr error
 			for _, d := range dests {
 				if _, done := wants[d.Eve]; !done {
-					want, err := expectedTree(e, name, d.Eve)
+					want, err := sourceTree(e, src, name, d.Eve)
 					wants[d.Eve], wantErr = want, errors.Join(wantErr, err)
 				}
 			}
@@ -351,7 +381,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 					drifted = true
 					continue
 				}
-				got, err := treeHash(d.Dir)
+				got, err := checkedDestTree(e, src, name, d, before[d.Dir], wants[d.Eve], nil)
 				if err != nil {
 					return false, err
 				}

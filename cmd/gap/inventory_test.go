@@ -231,6 +231,9 @@ func TestInventoryUnpinnedCheckCount(t *testing.T) {
 func TestTUILoadVerifiesEachStoreOnce(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	addedUtility(t, e, addProjectArgs(e.remote, "--id", "util"))
+	if err := os.RemoveAll(filepath.Join(e.home, ".gap", "state")); err != nil {
+		t.Fatal(err)
+	}
 	for range 3 {
 		if err := recordProject(e.home, t.TempDir()); err != nil {
 			t.Fatal(err)

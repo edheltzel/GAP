@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -284,7 +285,7 @@ func TestUtilityCompleteCachedSubmodulesWorkOffline(t *testing.T) {
 }
 
 func TestUtilitySubmoduleDriftReportsRepair(t *testing.T) {
-	for _, mode := range []string{"uninitialized", "different-commit"} {
+	for _, mode := range []string{"uninitialized", "different-commit", "staged-commit"} {
 		t.Run(mode, func(t *testing.T) {
 			e := newUtilityEnv(t, "")
 			quietStdout(t)
@@ -300,11 +301,22 @@ func TestUtilitySubmoduleDriftReportsRepair(t *testing.T) {
 				t.Fatal(err)
 			}
 			dest := storePath(e.home, "util", commit)
-			if mode == "uninitialized" {
+			if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+				settle()
+				if !checkedStore(dest, tree) || !storePrintMatches(dest, tree) {
+					t.Fatal("a verified reuse must record the store fingerprint")
+				}
+			}
+			switch mode {
+			case "uninitialized":
 				if _, err := git(dest, "submodule", "deinit", "-f", "--", "deps/child"); err != nil {
 					t.Fatal(err)
 				}
-			} else {
+			case "staged-commit":
+				if _, err := git(dest, "update-index", "--cacheinfo", "160000,"+commit+",deps/child"); err != nil {
+					t.Fatal(err)
+				}
+			default:
 				write(t, filepath.Join(dest, "deps", "child", "data"), "changed\n")
 				commitAll(t, filepath.Join(dest, "deps", "child"))
 			}

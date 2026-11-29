@@ -438,7 +438,7 @@ func ensureStore(home string, c component, l lockEntryM1) (string, error) {
 		return "", fmt.Errorf("package %s: commit and tree must be 40 hex digits", c.ID)
 	}
 	dest := storePath(home, c.ID, l.Commit)
-	if tree, err := worktreeID(dest); err == nil && tree == l.Tree {
+	if checkedStore(dest, l.Tree) {
 		return dest, nil
 	}
 	tmp, err := fetchCommit(home, c, l)
@@ -548,6 +548,13 @@ const (
 // that is not there is missing; one whose files differ from the locked tree is
 // changed. ok means the checkout matches.
 func storeState(dir, tree string) (string, error) {
+	if storePrintMatches(dir, tree) {
+		return storeOK, nil
+	}
+	return fullStoreState(dir, tree)
+}
+
+func fullStoreState(dir, tree string) (string, error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return storeMissing, nil
 	} else if err != nil {
@@ -885,7 +892,7 @@ func restoreAll(id string) error {
 			target := entryHome(home, entry)
 			for _, name := range entry.Skills {
 				checked++
-				if entryDriftCount(entry, target, name) == 0 {
+				if checkedDriftCount(entry, target, name) == 0 {
 					continue
 				}
 				work.end()
