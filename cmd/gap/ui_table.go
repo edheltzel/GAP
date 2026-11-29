@@ -39,7 +39,7 @@ type statusRow struct {
 // statusSummary prints gap status on a terminal: one table of components, then the drifted
 // skills of each component with drift, then a count footer.
 func (r *report) statusSummary(rows []statusRow) {
-	r.title("gap status", "pins, stores, and skill drift")
+	r.title("gap status", "packages: locked versions, stores, and skill drift")
 	table := make([][]string, 0, len(rows))
 	drifted, broken := 0, 0
 	for _, row := range rows {
@@ -73,13 +73,13 @@ func (r *report) statusSummary(rows []statusRow) {
 				skills = append(skills, []string{s[0], strings.TrimPrefix(s[1], "drift=")})
 			}
 		}
-		r.printf("\n%s  %s\n", r.bold(row.id, colorAccent), r.tone("skills that differ from the pinned store", colorDim))
+		r.printf("\n%s  %s\n", r.bold(row.id, colorAccent), r.tone("skills that differ from the locked store", colorDim))
 		r.framed([]string{"skill", "copies drifted"}, skills)
 		if row.store == storeOK {
-			r.printf("  %s   %s\n", r.bold("gap restore "+row.id, colorAccent), r.tone("replace drifted copies from the pinned store", colorDim))
+			r.printf("  %s   %s\n", r.bold("gap restore "+row.id, colorAccent), r.tone("replace drifted copies from the locked store", colorDim))
 		}
 	}
-	r.footer(fmt.Sprintf("%s, %d with drift, %s", plural(len(rows), "component"), drifted, plural(broken, "store problem")))
+	r.footer(fmt.Sprintf("%s, %d with drift, %s", plural(len(rows), "package"), drifted, plural(broken, "store problem")))
 }
 
 func (r *report) harnessTable(states []harnessState) {

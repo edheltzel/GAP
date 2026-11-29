@@ -25,7 +25,7 @@ type utilityManifest struct {
 	MCP         []mcpServer
 }
 
-var errNotUtility = errors.New("not a GAP utility")
+var errNotUtility = errors.New("not a GAP package")
 
 func hasUtilityManifest(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, utilityManifestName))

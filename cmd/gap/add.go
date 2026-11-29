@@ -438,7 +438,7 @@ func resolveLocalSource(path string) (localSource, error) {
 	}
 	top, err := git(path, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return localSource{}, fmt.Errorf("%s is not inside a git repository; commit it to git first, since gap add pins a commit", path)
+		return localSource{}, fmt.Errorf("%s is not inside a git repository; commit it to git first, since gap add locks a commit", path)
 	}
 	real, err := filepath.EvalSymlinks(path)
 	if err != nil {
@@ -455,7 +455,7 @@ func resolveLocalSource(path string) (localSource, error) {
 		l.root = trimmed
 	}
 	if l.commit, err = git(top, "rev-parse", "HEAD"); err != nil {
-		return localSource{}, fmt.Errorf("%s has no commit yet; commit it to git first, since gap add pins a commit", path)
+		return localSource{}, fmt.Errorf("%s has no commit yet; commit it to git first, since gap add locks a commit", path)
 	}
 	if l.ref, err = git(top, "symbolic-ref", "--short", "HEAD"); err != nil {
 		l.ref = l.commit
@@ -694,7 +694,7 @@ func (r *addRun) resolve() error {
 	}
 	if reuse {
 		if r.prev.Ref != existing.Ref {
-			return fmt.Errorf("utility %s tracks %s but is pinned on %s; run gap update %s first", r.id, existing.Ref, r.prev.Ref, r.id)
+			return fmt.Errorf("package %s tracks %s but is locked on %s; run %s first", r.id, existing.Ref, r.prev.Ref, lockRepair(r.id, component{User: true}))
 		}
 		r.repo, r.ref, r.commit = existing.Repo, existing.Ref, r.prev.Commit
 		r.url, _ = cloneURL(existing.Repo)
@@ -729,7 +729,7 @@ func (r *addRun) checkExisting() error {
 	}
 	e := r.d.Components[r.id]
 	if !e.User {
-		return fmt.Errorf("%s is already a distro component; pass --id to add this repo under another id", r.id)
+		return fmt.Errorf("%s is already a distro package; pass --id to add this repo under another id", r.id)
 	}
 	existingScope := "global"
 	if e.ProjectOnly {
@@ -737,11 +737,11 @@ func (r *addRun) checkExisting() error {
 	}
 	switch {
 	case !sameRepo(e.Repo, r.repo):
-		return fmt.Errorf("utility %s is already added from %s; pass --id to add %s under another id", r.id, e.Repo, r.opts.Source)
+		return fmt.Errorf("package %s is already added from %s; pass --id to add %s under another id", r.id, e.Repo, r.opts.Source)
 	case e.SkillPath != cleanSubpath(r.src.Subpath):
-		return fmt.Errorf("utility %s is already added with path %s; pass --id to add another path", r.id, cmp.Or(e.SkillPath, "."))
+		return fmt.Errorf("package %s is already added with path %s; pass --id to add another path", r.id, cmp.Or(e.SkillPath, "."))
 	case r.explicitRef != "" && r.explicitRef != e.Ref:
-		return fmt.Errorf("utility %s tracks %s; run gap update %s, or pass --id to add %s separately", r.id, e.Ref, r.id, r.opts.Source)
+		return fmt.Errorf("package %s tracks %s; to track %s, set ref = %s for it in %s, remove or match any ref for it in a project's .gap/gap.toml, then run gap update %s (all projects share one lock), or pass --id to add %s separately with its own skill, command and MCP server names", r.id, e.Ref, r.explicitRef, tomlString(r.explicitRef), userConfigFile(r.home), cliArg(r.id), r.opts.Source)
 	case r.scope != "" && r.scope != existingScope:
 		return scopeMismatch(r.id, e.ProjectOnly)
 	}
@@ -755,9 +755,9 @@ func (r *addRun) checkExisting() error {
 
 func scopeMismatch(id string, projectOnly bool) error {
 	if projectOnly {
-		return fmt.Errorf("utility %s is added per project; pass --id to add it globally as well", id)
+		return fmt.Errorf("package %s is added per project; pass --id to add it globally as well", id)
 	}
-	return fmt.Errorf("utility %s is already added globally; pass --id to add it per project as well", id)
+	return fmt.Errorf("package %s is already added globally; pass --id to add it per project as well", id)
 }
 
 func (r *addRun) discover() error {

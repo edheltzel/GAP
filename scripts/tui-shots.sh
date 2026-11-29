@@ -144,7 +144,7 @@ echo "fetching formatter"
 sleep 1
 echo "comparing trees"
 sleep 1
-echo "writing the new pin"
+echo "writing the new lock"
 sleep 120
 EOF
 		chmod +x "$dir/slow-update.sh"
@@ -172,14 +172,15 @@ demo() {
 	# declares one. The checkout has to exist before the adds below, because
 	# they read it to record the pins.
 	mkdir -p "$home/.config/gap"
-	printf '[trust]\nrepos = ["%s", "%s"]\n' "$home/repos/docs-tools" "$home/repos/formatter" \
+	repos=$(cd "$home/repos" && pwd)
+	printf '[trust]\nrepos = ["%s", "%s"]\n' "$repos/docs-tools" "$repos/formatter" \
 		>"$home/.config/gap/gap.toml"
 
 	# docs-tools is the project utility. formatter is the global one, installed for
 	# claude-code only: its folder comes from CLAUDE_CONFIG_DIR, set inside the demo
 	# below, so nothing lands in the real home. --agent with -y skips the prompts.
-	gap add "$home/repos/docs-tools" --project -y --agent pi --skill check-links
-	gap add "$home/repos/formatter" --global -y --agent claude-code --skill format-go
+	gap add "$repos/docs-tools" --project -y --agent pi --skill check-links
+	gap add "$repos/formatter" --global -y --agent claude-code --skill format-go
 	# After the pin, so `u` has a commit to move to and formatter's update hook
 	# runs. A commit made before the add is what the pin records.
 	bump docs-tools check-links

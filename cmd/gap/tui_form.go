@@ -155,7 +155,7 @@ func (m *tuiModel) addForm(project string) tea.Cmd {
 	if project != "" {
 		fields = append(fields, huh.NewSelect[string]().Title("Install for").Options(m.scopeOptions(project)...).Value(&scope))
 	}
-	return m.openForm("Add a utility", func() tea.Cmd {
+	return m.openForm("Add a package", func() tea.Cmd {
 		args := []string{"add", strings.TrimSpace(spec), "--global"}
 		if id != "" {
 			args = append(args, "--id", id)
@@ -197,7 +197,7 @@ func (m *tuiModel) editForm(r itemRow) tea.Cmd {
 			Options(huh.NewOption("Keep as it is", ""), huh.NewOption("On", "on"), huh.NewOption("Off", "off")).Value(&enabled),
 		huh.NewConfirm().Title("Hold updates").Description("gap update skips it unless you name it.").Affirmative("Hold").Negative("Follow").Value(&hold))
 	if r.user() {
-		fields = append(fields, huh.NewInput().Title("Version").Description("A branch, tag, or commit, the same everywhere. A new one runs gap update now and is kept only if the pin moves.").Value(&ref).
+		fields = append(fields, huh.NewInput().Title("Version").Description("A branch, tag, or commit, the same everywhere. A new one runs gap update now and is kept only if the locked version moves.").Value(&ref).
 			Validate(func(s string) error {
 				if strings.ContainsAny(strings.TrimSpace(s), " @") {
 					return errors.New("enter a branch, tag, or commit")
@@ -271,7 +271,7 @@ func (m *tuiModel) restoreVersion(id, old, ref string) string {
 	if err := setComponentFields(userConfigFile(m.home), id, []configField{{"ref", old}}); err != nil {
 		return "Could not put " + id + " back on " + old + ": " + err.Error()
 	}
-	return id + " stays on " + old + ": the pin did not move to " + ref + "."
+	return id + " stays on " + old + ": the locked version did not move to " + ref + "."
 }
 
 // enabledNow says where the item is on or off today, for every scope the form can save to.

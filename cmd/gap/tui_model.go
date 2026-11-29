@@ -710,7 +710,7 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, m.keys.Mark):
 		if !r.user() {
-			m.note = r.ID + " is a distro component: it cannot be removed, x disables it."
+			m.note = r.ID + " is a distro package: it cannot be removed, x disables it."
 			return nil
 		}
 		m.marked[r.ID] = !m.marked[r.ID]
@@ -728,7 +728,7 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 		ids := m.markedIDs()
 		if len(ids) == 0 {
 			if !r.user() {
-				m.note = r.ID + " is a distro component: it cannot be removed, x disables it."
+				m.note = r.ID + " is a distro package: it cannot be removed, x disables it."
 				return nil
 			}
 			ids = []string{r.ID}
@@ -737,9 +737,9 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 		for _, id := range ids {
 			jobs = append(jobs, tuiJob{label: "remove " + id, name: id, color: m.groupColor(id), args: []string{"remove", "--", id}, removes: id})
 		}
-		m.confirmTitle = "Remove 1 utility?"
+		m.confirmTitle = "Remove 1 package?"
 		if len(ids) > 1 {
-			m.confirmTitle = fmt.Sprintf("Remove %d utilities?", len(ids))
+			m.confirmTitle = fmt.Sprintf("Remove %d packages?", len(ids))
 		}
 		m.confirmIDs, m.confirmTop = ids, 0
 		m.confirmNote = []string{"Each one runs its uninstall hook and its files move to ~/.gap/backups/."}
@@ -748,7 +748,7 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.editForm(r)
 	case key.Matches(msg, m.keys.Disable):
 		if r.user() {
-			m.note = r.ID + " is a utility: d removes it."
+			m.note = r.ID + " is a package you added: d removes it."
 			return nil
 		}
 		verb, enable := "Disable", false

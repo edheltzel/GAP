@@ -95,11 +95,11 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 		c, found := d.Components[id]
 		_, adds := table["repo"]
 		if adds && found && !c.User {
-			return distro{}, fmt.Errorf("%s: %s is already a distro component; pick another id, or change it with enabled, ref, or skills", path, id)
+			return distro{}, fmt.Errorf("%s: %s is already a distro package; pick another id, or change it with enabled, ref, or skills", path, id)
 		}
 		if adds && !found {
 			if !user {
-				return distro{}, fmt.Errorf("%s: only ~/.config/gap/gap.toml can add a utility (%s)", path, id)
+				return distro{}, fmt.Errorf("%s: only ~/.config/gap/gap.toml can add a package (%s)", path, id)
 			}
 			c, err = parseComponent(id, table)
 			if err != nil {
@@ -120,7 +120,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 				return distro{}, fmt.Errorf("%s: components.%s load must be \"global\" or \"project\"", path, id)
 			}
 			if !c.User {
-				return distro{}, fmt.Errorf("%s: components.%s load is only for utilities added with gap add; set load on each skill instead", path, id)
+				return distro{}, fmt.Errorf("%s: components.%s load is only for packages added with gap add; set load on each skill instead", path, id)
 			}
 			if user {
 				c.ProjectOnly = load == "project"
@@ -163,7 +163,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 					continue
 				}
 				if c.Named && !slices.Contains(c.Skills, name) {
-					return distro{}, fmt.Errorf("%s: skill %s is not in component %s", path, name, id)
+					return distro{}, fmt.Errorf("%s: skill %s is not in package %s", path, name, id)
 				}
 				spec, ok := value.(map[string]any)
 				if !ok {
@@ -212,7 +212,7 @@ func validateUtilityLoads(c component) error {
 	if c.User {
 		for name, spec := range c.SkillSet {
 			if spec.Load == "project" {
-				return fmt.Errorf("utility %s: skill %s cannot use project load; user utilities install under home", c.ID, name)
+				return fmt.Errorf("package %s: skill %s cannot use project load; packages you add install under home", c.ID, name)
 			}
 		}
 	}

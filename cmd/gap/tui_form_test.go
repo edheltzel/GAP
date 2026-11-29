@@ -137,7 +137,7 @@ func TestTUIAddFormHandsOverToGapAdd(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m.Update(loadedMsg{})
 	typeKeys(m, "a")
-	if m.mode != modeForm || !strings.Contains(ansi.Strip(m.render()), "Add a utility") {
+	if m.mode != modeForm || !strings.Contains(ansi.Strip(m.render()), "Add a package") {
 		t.Fatalf("a did not open the add form:\n%s", ansi.Strip(m.render()))
 	}
 	typeKeys(m, "enter")

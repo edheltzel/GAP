@@ -66,7 +66,7 @@ func pendingCommits(home string, c component, from string) (tip string, commits 
 	if _, err := spin("Checking "+c.ID+" @ "+c.Ref, func() (string, error) {
 		return git(cache, "fetch", "-q", "--filter=blob:none", url, c.Ref)
 	}); err != nil {
-		return "", nil, false, fmt.Errorf("component %s: fetch %s: %w", c.ID, c.Ref, err)
+		return "", nil, false, fmt.Errorf("package %s: fetch %s: %w", c.ID, c.Ref, err)
 	}
 	tip, err = git(cache, "rev-parse", "FETCH_HEAD^{commit}")
 	if err != nil {
@@ -126,7 +126,7 @@ func checkComponents(id string) error {
 		}
 	}
 	if id != "" && len(ids) == 0 {
-		return fmt.Errorf("component %s is not in gap.toml or added with gap add", id)
+		return fmt.Errorf("package %s is not in gap.toml or added with gap add", id)
 	}
 	checks, err := readChecks(home)
 	if err != nil {
@@ -149,10 +149,10 @@ func checkComponents(id string) error {
 		switch {
 		case pin.Commit == "":
 			rec.New = 1
-			out.done(true, fmt.Sprintf("%s is not pinned; %s @ %s is available", cid, tip[:7], c.Ref))
+			out.done(true, fmt.Sprintf("%s has no locked version; %s @ %s is available", cid, tip[:7], c.Ref))
 		case diverged:
 			rec.New = 1
-			out.done(true, fmt.Sprintf("%s @ %s moved to %s, which does not contain the pin %s", cid, c.Ref, tip[:7], short(pin.Commit)))
+			out.done(true, fmt.Sprintf("%s @ %s moved to %s, which does not contain the locked commit %s", cid, c.Ref, tip[:7], short(pin.Commit)))
 		case len(commits) == 0:
 			out.done(true, cid+" is up to date"+pinLabel(pin))
 		default:
@@ -170,7 +170,7 @@ func checkComponents(id string) error {
 		return err
 	}
 	if behind > 0 {
-		out.next("gap update    move the pins to the newest commits")
+		out.next("gap update    move the packages to the newest commits")
 	}
 	if failed {
 		return errSkipped
@@ -229,7 +229,7 @@ func updateDistro(id string) (int, error) {
 			checks[cid] = checkRecord{Pin: tip, Tip: tip, Checked: time.Now().UTC()}
 			continue
 		}
-		work.set("Pinning " + cid + " at " + short(tip))
+		work.set("Locking " + cid + " at " + short(tip))
 		pin, err := pinCommit(home, c, c.Ref, tip, prev)
 		work.end()
 		if err != nil {
@@ -244,7 +244,7 @@ func updateDistro(id string) (int, error) {
 		if pinned {
 			out.done(true, fmt.Sprintf("%s moved from %s to %s @ %s", cid, short(prev.Commit), tip[:7], c.Ref))
 		} else {
-			out.done(true, cid+" pinned"+pinLabel(pin))
+			out.done(true, cid+" locked"+pinLabel(pin))
 		}
 		for _, line := range commits {
 			out.println("    " + line)
@@ -255,7 +255,7 @@ func updateDistro(id string) (int, error) {
 	}
 	if moved > 0 {
 		out.next("commit gap.lock in "+repoRoot+" and merge it    gap sync installs a lock only from origin/HEAD",
-			"gap sync    install the new pins after the merge")
+			"gap sync    install the new locked versions after the merge")
 	}
 	return moved, nil
 }

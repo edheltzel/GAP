@@ -70,7 +70,7 @@ func TestSearchTerminalTable(t *testing.T) {
 	}
 	buf.Reset()
 	printSearch(ttyReport(&buf), "", append(rows, rows[0]))
-	if plain := ansi.Strip(buf.String()); !strings.Contains(plain, "utility catalog") || !strings.HasSuffix(plain, "2 matches\n") {
+	if plain := ansi.Strip(buf.String()); !strings.Contains(plain, "package catalog") || !strings.HasSuffix(plain, "2 matches\n") {
 		t.Fatalf("terminal search without a query = \n%s", plain)
 	}
 	buf.Reset()
@@ -90,7 +90,7 @@ func TestStatusTerminalSummary(t *testing.T) {
 	ttyReport(&buf).statusSummary(rows)
 	assertFramed(t, buf.String(), []string{"id", "ref", "commit", "store", "drift", "skill"})
 	plain := ansi.Strip(buf.String())
-	if !strings.HasPrefix(plain, "gap status") || !strings.HasSuffix(plain, "3 components, 1 with drift, 1 store problem\n") {
+	if !strings.HasPrefix(plain, "gap status") || !strings.HasSuffix(plain, "3 packages, 1 with drift, 1 store problem\n") {
 		t.Fatalf("terminal status = \n%s", plain)
 	}
 	if !strings.Contains(plain, "do-todo") || strings.Contains(plain, "do-commit") || strings.Contains(plain, "echo-voice") {

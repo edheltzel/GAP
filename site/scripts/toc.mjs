@@ -52,10 +52,10 @@ try {
       await page.waitForFunction(() => Math.abs(document.getElementById('manage-skills').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
       await expectSection('manage-skills');
-      await page.locator('[data-nb-mobile-toc-select]').selectOption('components');
-      await page.waitForFunction(() => Math.abs(document.getElementById('components').getBoundingClientRect().top) < 150);
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('packages');
+      await page.waitForFunction(() => Math.abs(document.getElementById('packages').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
-      await expectSection('components');
+      await expectSection('packages');
       await middleOfCommands();
       await page.locator('[data-nb-mobile-toc-select]').selectOption('_top');
       await page.waitForFunction(() => scrollY === 0);
@@ -86,16 +86,16 @@ try {
     if (viewport.height < 600) {
       await page.goto(base + '/docs/concepts/');
       await page.evaluate(() => document.fonts.ready);
-      await page.locator('[data-nb-mobile-toc-select]').selectOption('gap');
-      await page.waitForFunction(() => Math.abs(document.getElementById('gap').getBoundingClientRect().top) < 150);
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('policy-1');
+      await page.waitForFunction(() => Math.abs(document.getElementById('policy-1').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
-      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy-1');
       await page.setViewportSize({ width: viewport.width, height: 844 });
       await page.locator('[data-nb-mobile-toc-select]').selectOption('policy');
       await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
-      await page.locator('[data-nb-mobile-toc-select]').selectOption('gap');
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('policy-1');
       await page.locator('[data-nb-mobile-toc-select]').selectOption('policy');
       await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
       await page.evaluate(() => window.scrollBy(0, 40));
@@ -112,7 +112,7 @@ try {
       await page.mouse.move(200, 600);
       await page.mouse.wheel(0, -40);
       await page.waitForTimeout(300);
-      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy-1');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForFunction(() => document.querySelector('[data-nb-mobile-toc-select]').value === '_top');
       await page.evaluate(() => {
@@ -121,7 +121,7 @@ try {
         window.scrollTo(0, scrollY + policy.getBoundingClientRect().top - anchor);
       });
       await page.waitForTimeout(200);
-      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy-1');
     }
     console.log(`PASS TOC scrolling, restoration, resize and navigation ${viewport.width}x${viewport.height}`);
     await page.close();

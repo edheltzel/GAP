@@ -10,11 +10,11 @@ Any GitHub repo that ships a manifest can be added, updated, synced, listed, and
 
 These settle the requirements' open questions where they are implementation detail. Each can be revised before U1 starts.
 
-- Manifest: `gap-utility.toml` at the utility repo root, parsed by `cmd/gap/toml.go`. Fields follow [Publish a utility](../../README.md#publish-a-utility).
-- Component specs follow [Components](../../README.md#components), with skill selection under [Load levels](../../README.md#load-levels).
+- Manifest: `gap-utility.toml` at the utility repo root, parsed by `cmd/gap/toml.go`. Fields follow [Publish a utility](../../README.md#publish-a-package).
+- Component specs follow [Components](../../README.md#packages), with skill selection under [Load levels](../../README.md#load-levels).
 - User utilities: `~/.config/gap/gap.toml` may declare new `[components.<id>]` tables, and an id that collides with a distro id is an error. They are pinned in `~/.config/gap/gap.lock`, which uses the same schema as `gap.lock`.
 - Trust: a `[trust]` table in `~/.config/gap/gap.toml` with `repos = ["owner/repo", "owner/*"]`.
-- Approvals and ownership follow [Hooks and trust](../../README.md#hooks-and-trust) and [Add a utility](../../README.md#add-a-utility). State storage extends the existing ledger in `cmd/gap/doctor.go`.
+- Approvals and ownership follow [Hooks and trust](../../README.md#hooks-and-trust) and [Add a utility](../../README.md#add-a-package). State storage extends the existing ledger in `cmd/gap/doctor.go`.
 - `global/skills.json` stays as it is, out of scope here.
 - The author guide is a README section, so there is no new published page.
 
@@ -23,14 +23,14 @@ These settle the requirements' open questions where they are implementation deta
 ### U1. Manifest reader
 - Depends on: none
 - Files: `cmd/gap/manifest.go` (new), `cmd/gap/manifest_test.go` (new)
-- Change: `readUtilityManifest(dir)` parses the [utility manifest](../../README.md#publish-a-utility). It rejects an unknown schema, a missing or duplicate skill, a missing `skills/<name>/SKILL.md`, a command path outside the repo or not ending `.md`, and an unknown hook key. A repo with no manifest returns a clear "not a GAP utility" error.
+- Change: `readUtilityManifest(dir)` parses the [utility manifest](../../README.md#publish-a-package). It rejects an unknown schema, a missing or duplicate skill, a missing `skills/<name>/SKILL.md`, a command path outside the repo or not ending `.md`, and an unknown hook key. A repo with no manifest returns a clear "not a GAP utility" error.
 - Done when: valid, minimal, and malformed fixtures produce the expected struct or error.
 - Verify: `go test ./cmd/gap -run TestUtilityManifest`
 
 ### U2. Specs read from the pinned manifest
 - Depends on: U1
 - Files: `cmd/gap/components.go`, `cmd/gap/components_test.go`, `cmd/gap/selection.go`, `cmd/gap/provision.go`
-- Change: `readDistro` no longer requires `names`. After store verification (`ensureStore`), resolve skills, commands, and hooks under the [component contract](../../README.md#components). `componentEntries`, `syncGroups`, and `doctorAll` use the resolved component. Retain the spec fallback required by the [migration acceptance criteria](2026-11-11-gap-utilities-requirements.md#success).
+- Change: `readDistro` no longer requires `names`. After store verification (`ensureStore`), resolve skills, commands, and hooks under the [component contract](../../README.md#packages). `componentEntries`, `syncGroups`, and `doctorAll` use the resolved component. Retain the spec fallback required by the [migration acceptance criteria](2026-11-11-gap-utilities-requirements.md#success).
 - Done when: a fixture component whose manifest lists skills and hooks syncs and doctors without `names`, `install`, or `doctor` in `gap.toml`.
 - Verify: `go test ./cmd/gap -run 'TestComponent|TestDoctor|TestSyncSelection'`
 
@@ -44,7 +44,7 @@ These settle the requirements' open questions where they are implementation deta
 ### U4. Hook approval and trust
 - Depends on: U2, U3
 - Files: `cmd/gap/trust.go` (new), `cmd/gap/trust_test.go` (new), `cmd/gap/doctor.go`, `cmd/gap/components.go`
-- Change: gate hook execution in `trust.go` using the [Hooks and trust](../../README.md#hooks-and-trust) contract and hook timing from [Publish a utility](../../README.md#publish-a-utility).
+- Change: gate hook execution in `trust.go` using the [Hooks and trust](../../README.md#hooks-and-trust) contract and hook timing from [Publish a utility](../../README.md#publish-a-package).
 - Done when: untrusted plus changed prompts; with no TTY it skips and exits 1; `owner/*` never prompts; an unchanged pin runs no hook.
 - Verify: `go test ./cmd/gap -run TestHookTrust`
 
@@ -94,7 +94,7 @@ These settle the requirements' open questions where they are implementation deta
 - Depends on: U2, U10 for each component being migrated
 - Files: `gap.toml`, `gap.lock`, `profiles/*.toml` if they name fields that moved
 - Change: move the ready pins with `gap pin <id>@<ref>` and remove their migrated spec fields under the [migration acceptance criteria](2026-11-11-gap-utilities-requirements.md#success).
-- Done when: those criteria pass. Hook timing follows [Publish a utility](../../README.md#publish-a-utility).
+- Done when: those criteria pass. Hook timing follows [Publish a utility](../../README.md#publish-a-package).
 - Verify: `go run ./cmd/gap status`, `go run ./cmd/gap doctor`, `go test ./...`
 
 ### U12. User and author docs
@@ -108,7 +108,7 @@ These settle the requirements' open questions where they are implementation deta
 - Depends on: U12
 - Files: `cmd/gap/AGENTS.md`, `AGENTS.md`
 - Change: in `cmd/gap/AGENTS.md`, update Sync steps for manifest loading, the user lock, approvals, the ownership ledger, and remove. In the root `AGENTS.md`, update Publish and Edit wherever they describe components as hand-written in `gap.toml`. Leave `global/AGENTS.md` alone, since no shared rule changes.
-- Done when: contributor docs match the [component contract](../../README.md#components) and [migration acceptance criteria](2026-11-11-gap-utilities-requirements.md#success).
+- Done when: contributor docs match the [component contract](../../README.md#packages) and [migration acceptance criteria](2026-11-11-gap-utilities-requirements.md#success).
 - Verify: `rg -n 'names\s*=|install\s*=|doctor\s*=' AGENTS.md cmd/gap/AGENTS.md README.md` shows only manifest or example context
 
 ### U14. Website

@@ -2,7 +2,8 @@
 // first). Every same-site href and src in every page, and every destination in
 // dist/_redirects, must reach a built file; a #fragment must name an id on that
 // page. A link may go through a _redirects rule, as Cloudflare Pages applies
-// those before serving files. Cross-site links are not fetched.
+// those before serving files. Cross-site links are not fetched. Fragments
+// published before a heading rename must stay as ids on their page.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -45,6 +46,12 @@ function idsOf(file) {
   return ids.get(file);
 }
 
+const publishedFragments = {
+  '/': ['utilities'],
+  '/docs/': ['components', 'update-components', 'add-a-utility', 'publish-a-utility'],
+  '/docs/concepts/': ['utility', 'component', 'pin'],
+};
+
 const failures = [];
 let checked = 0;
 
@@ -72,6 +79,13 @@ for (const file of pages) {
   }
 }
 for (const [from, to] of redirects) if (to.startsWith('/')) check(to, `_redirects ${from}`);
+for (const [page, fragments] of Object.entries(publishedFragments)) {
+  const file = fileFor(page);
+  for (const id of fragments) {
+    checked++;
+    if (!file || !idsOf(file).has(id)) failures.push(`published fragment: no #${id} on ${page}`);
+  }
+}
 
 for (const f of failures) console.log(`FAIL ${f}`);
 console.log(`${pages.length} pages, ${checked} internal links, ${failures.length} broken`);

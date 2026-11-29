@@ -167,6 +167,13 @@ func TestLockRoundTrip(t *testing.T) {
 	if err != nil || back.Components["do-skills"].Commit != hex || back.Components["zeta"].Ref != "v1" {
 		t.Fatalf("read: %+v %v", back, err)
 	}
+	lk.Components["zeta"] = lockEntryM1{Ref: "release-\u200d\"x\"", Commit: hex2, Tree: hex2}
+	if err := writeLock(root, lk); err != nil {
+		t.Fatal(err)
+	}
+	if back, err := readLock(root); err != nil || back.Components["zeta"].Ref != lk.Components["zeta"].Ref {
+		t.Fatalf("unicode ref: %q %v", back.Components["zeta"].Ref, err)
+	}
 }
 
 func gitFixture(t *testing.T, dir, body string) (commit, tree string) {
@@ -505,6 +512,18 @@ func TestPinWritesLock(t *testing.T) {
 	if _, err := lockFor(distro{Components: map[string]component{"other": {ID: "other", Ref: "v1"}}}, back); err == nil || !strings.Contains(err.Error(), "gap pin other@v1") {
 		t.Fatalf("missing pin: %v", err)
 	}
+	g := exec.Command("git", "-c", "user.name=gap", "-c", "user.email=gap@example.com", "tag", "release@team")
+	g.Dir, g.Env = remote, gitEnv()
+	if out, err := g.CombinedOutput(); err != nil {
+		t.Fatalf("tag: %v\n%s", err, out)
+	}
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n[components.do-skills]\nrepo = \""+remote+"\"\nref = \"release@team\"\nnames = [\"do-todo\"]\n")
+	if code := run([]string{"pin", "do-skills@release@team"}); code != 0 {
+		t.Fatalf("pin release@team: %d", code)
+	}
+	if back, err = readLock(repo); err != nil || back.Components["do-skills"].Ref != "release@team" || back.Components["do-skills"].Commit != commit {
+		t.Fatalf("pin release@team lock: %+v %v", back.Components["do-skills"], err)
+	}
 }
 
 func TestManifestGateFiles(t *testing.T) {
@@ -831,4 +850,28 @@ func loadTestComponents(repoRoot, home, projectRoot string) ([]manifestEntry, er
 	}
 	entries, _, err := componentEntries(home, projectRoot, d, pins)
 	return entries, err
+}
+
+func TestLockRepair(t *testing.T) {
+	cases := []struct {
+		id   string
+		c    component
+		want string
+	}{
+		{"pkg", component{User: true}, "gap update pkg"},
+		{"--", component{User: true}, "gap update -- --"},
+		{"pkg", component{Ref: "v1.2.0"}, "gap pin pkg@v1.2.0"},
+		{"--", component{Ref: "main"}, "gap pin -- --@main"},
+		{"pkg", component{Ref: "release$CHANNEL"}, "gap pin 'pkg@release$CHANNEL'"},
+		{"--", component{Ref: "release$CHANNEL"}, "gap pin -- '--@release$CHANNEL'"},
+		{"pkg", component{Ref: "release@team"}, "gap pin pkg@release@team"},
+	}
+	for _, tc := range cases {
+		if got := lockRepair(tc.id, tc.c); got != tc.want {
+			t.Errorf("lockRepair(%q, %+v) = %q, want %q", tc.id, tc.c, got, tc.want)
+		}
+		if spec := strings.TrimPrefix(strings.TrimPrefix(tc.want, "gap pin "), "-- "); !tc.c.User && !strings.HasPrefix(spec, "'") && !validPinSpec(spec) {
+			t.Errorf("gap pin rejects its own hint %q", tc.want)
+		}
+	}
 }

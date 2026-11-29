@@ -159,7 +159,7 @@ func TestTUIEndToEndMassDelete(t *testing.T) {
 	g := startPTY(t, e.project, gapEnv(e.repo, "HOME="+e.home))
 	g.waitFor("ua-skill")
 	g.keys(" ", " ", "d")
-	g.waitFor("Remove 2 utilities?")
+	g.waitFor("Remove 2 packages?")
 	g.keys("\r")
 	g.waitFor("2 ok, 0 failed, 0 not run.")
 	g.keys("\r", "3")

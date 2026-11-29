@@ -62,7 +62,7 @@ func TestTUIVersionEditKeepsWorkingRefOnFailure(t *testing.T) {
 	if got := readString(t, cfg); !strings.Contains(got, "ref = \"main\"") {
 		t.Fatalf("a ref the pin never moved to was kept:\n%s", got)
 	}
-	if m.note != "-x stays on main: the pin did not move to nope." {
+	if m.note != "-x stays on main: the locked version did not move to nope." {
 		t.Fatalf("note %q", m.note)
 	}
 	write(t, filepath.Join(userConfigDir(m.home), "gap.lock"), "")

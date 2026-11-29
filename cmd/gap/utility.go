@@ -454,7 +454,7 @@ func updateUtilities(id string) (resultErr error) {
 			_, err := updateDistro(id)
 			return err
 		}
-		return fmt.Errorf("utility %s is not added; run gap add owner/repo", id)
+		return fmt.Errorf("package %s is not added; run gap add owner/repo", id)
 	}
 	totalSteps := 0
 	if len(ids) > 0 {
@@ -470,7 +470,7 @@ func updateUtilities(id string) (resultErr error) {
 	out := newReport(os.Stdout)
 	if len(ids) == 0 {
 		bar.step("", nil)
-		out.println("No utilities added; gap add owner/repo adds one.")
+		out.println("No packages added; gap add owner/repo adds one.")
 		return nil
 	}
 	checked, updated := 0, 0
@@ -479,9 +479,9 @@ func updateUtilities(id string) (resultErr error) {
 		for _, cid := range ids[checked:] {
 			out.done(false, cid+" was not checked; update stopped")
 		}
-		noun := "utilities"
+		noun := "packages"
 		if checked == 1 {
-			noun = "utility"
+			noun = "package"
 		}
 		summary := fmt.Sprintf("%d %s checked: %d updated, %d up to date", checked, noun, updated, checked-updated)
 		if checked < len(ids) {
@@ -543,7 +543,7 @@ func updateUtilities(id string) (resultErr error) {
 			if pinned {
 				out.done(true, fmt.Sprintf("%s moved from %s to %s @ %s", cid, prev.Commit[:min(7, len(prev.Commit))], commit[:7], c.Ref))
 			} else {
-				out.done(true, cid+" pinned"+pinLabel(pin))
+				out.done(true, cid+" locked"+pinLabel(pin))
 			}
 		}
 		checked++
@@ -596,7 +596,7 @@ func listUtilities() error {
 // printList writes gap list rows: tab-aligned columns when piped, a framed table with a total on a terminal.
 func printList(out *report, rows [][]string) error {
 	if out.tty {
-		out.title("gap list", "components and utilities")
+		out.title("gap list", "packages")
 		out.framed([]string{"id", "source", "repo", "ref", "commit", "hooks"}, rows)
 		out.footer(fmt.Sprintf("%d total", len(rows)))
 		return nil
@@ -658,9 +658,9 @@ func setComponentEnabled(home, repoRoot, id string, enabled bool) error {
 	c, ok := d.Components[id]
 	switch {
 	case !ok:
-		return fmt.Errorf("component %s is not in gap.toml", id)
+		return fmt.Errorf("package %s is not in gap.toml", id)
 	case c.User:
-		return fmt.Errorf("%s is a utility; run gap remove %s instead", id, id)
+		return fmt.Errorf("%s is a package you added; run gap remove %s instead", id, id)
 	}
 	config := userConfigFile(home)
 	text, err := readOptional(config)
@@ -782,9 +782,9 @@ func removeUtility(id string) error {
 	c, ok := d.Components[id]
 	if !ok || !c.User {
 		if ok {
-			return fmt.Errorf("%s is a distro component; set enabled = false under [components.%s] in %s to leave it out", id, id, userConfigFile(home))
+			return fmt.Errorf("%s is a distro package; set enabled = false under [components.%s] in %s to leave it out", id, id, userConfigFile(home))
 		}
-		return fmt.Errorf("utility %s is not added", id)
+		return fmt.Errorf("package %s is not added", id)
 	}
 	config := userConfigFile(home)
 	text, err := readOptional(config)
@@ -793,7 +793,7 @@ func removeUtility(id string) error {
 	}
 	next, found := removeTOMLComponent(text, id)
 	if !found {
-		return fmt.Errorf("utility %s: cannot remove its configuration; nothing removed", id)
+		return fmt.Errorf("package %s: cannot remove its configuration; nothing removed", id)
 	}
 	doc, err := parseTOML(next)
 	if err != nil {
@@ -801,7 +801,7 @@ func removeUtility(id string) error {
 	}
 	if components, ok := doc["components"].(map[string]any); ok {
 		if _, remains := components[id]; remains {
-			return fmt.Errorf("utility %s: configuration still declares it; nothing removed", id)
+			return fmt.Errorf("package %s: configuration still declares it; nothing removed", id)
 		}
 	}
 	if err := loadLocalManifests(home, d, lk, nil); err != nil {
@@ -939,7 +939,7 @@ func removeUtility(id string) error {
 					return err
 				}
 			}
-			fmt.Printf("Kept %s: another component also selects it\n", name)
+			fmt.Printf("Kept %s: another package also selects it\n", name)
 			continue
 		}
 		dirs := ownedDests(gate.state, id, home, name)
@@ -964,7 +964,7 @@ func removeUtility(id string) error {
 						return err
 					}
 				}
-				fmt.Printf("Kept %s in %s: another utility also installs it there\n", name, root)
+				fmt.Printf("Kept %s in %s: another package also installs it there\n", name, root)
 				continue
 			}
 			dirs := ownedDests(gate.state, id, root, name)

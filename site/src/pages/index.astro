@@ -12,7 +12,7 @@ import search from '../../../docs/images/tui-search.png';
 import removal from '../../../docs/images/tui-delete.png';
 
 const screens = [
-  { id: 'items', image: items, label: 'Items', detail: 'Pins, scope, and skill drift.' },
+  { id: 'items', image: items, label: 'Items', detail: 'Packages, locked versions, scope, and skill drift.' },
   { id: 'status', image: status, label: 'Status', detail: 'The output of gap status.' },
   { id: 'projects', image: projects, label: 'Projects', detail: 'Registered repos and their skills.' },
   { id: 'update', image: update, label: 'Update', detail: 'A live run with progress as each step finishes.' },
@@ -55,7 +55,7 @@ const around = (i: number) => ({
         <h1>One set of rules.<br /><span class="l2">Every coding</span><br /><span class="l3">agent.</span></h1>
         <p class="sub">
           Write your policy once. <code>gap sync</code> copies it into the file each agent already reads, then
-          installs pinned skills and registers MCP servers.
+          installs skills from locked packages and registers MCP servers.
         </p>
         <div class="tabs"><b>Install</b></div>
         <div class="cmd">
@@ -83,7 +83,7 @@ const around = (i: number) => ({
 
     <nav class="secnav" aria-label="Sections">
       <a href="#how">How</a>
-      <a href="#utilities">Utilities</a>
+      <a href="#packages">Packages</a>
       <a href="#terminal">Terminal</a>
       <a href="#safe">Guarantees</a>
       <a class="to-docs" href="/docs/">Docs</a>
@@ -95,8 +95,8 @@ const around = (i: number) => ({
         <h2 id="how-title">Write it once. <span>Every agent reads it.</span></h2>
         <p class="lead">
           One rules file, <code>global/AGENTS.md</code>. <code>gap sync</code> copies it into the file each agent
-          already reads, copies skills from pinned commits, and registers the MCP servers declared in pinned
-          utility manifests.
+          already reads, copies skills from each package's locked commit, and registers the MCP servers its
+          packages declare.
         </p>
         <div class="cards">
           <article class="card">
@@ -111,7 +111,7 @@ const around = (i: number) => ({
             <div class="n"><span>Step</span><i>02</i></div>
             <h3>Run gap sync</h3>
             <p>
-              Copies your rules into every agent's file, copies pinned skills straight from git with no Node, and
+              Copies your rules into every agent's file, copies skills from locked packages straight from git with no Node, and
               registers MCP servers through the Claude, Codex, and Pi CLIs.
             </p>
           </article>
@@ -119,18 +119,19 @@ const around = (i: number) => ({
             <div class="n"><span>Step</span><i>03</i></div>
             <h3>Check status</h3>
             <p>
-              <code>gap status</code> reports each component's pin and any skill drift. It writes nothing and
+              <code>gap status</code> reports each package's locked version and any skill drift. It writes nothing and
               exits 1 on drift. <code>gap check</code> lists commits waiting on each ref. <code>gap doctor</code>
               checks the install.
             </p>
           </article>
         </div>
       </section>
-      <section id="utilities" aria-labelledby="utilities-title">
-        <div class="sec-eye"><b aria-hidden="true"></b> Utilities</div>
-        <h2 id="utilities-title">Add any skill repo. <span>Straight from git.</span></h2>
+      <section id="packages" aria-labelledby="packages-title">
+        <a id="utilities"></a>
+        <div class="sec-eye"><b aria-hidden="true"></b> Packages</div>
+        <h2 id="packages-title">Add any skill repo. <span>Straight from git.</span></h2>
         <p class="lead">
-          Any git repo with skill folders is a utility; a <code>gap-utility.toml</code> adds commands, hooks, and MCP
+          Any git repo with skill folders is a package; a <code>gap-utility.toml</code> adds commands, hooks, and MCP
           servers. Add it the way you add a lazy.nvim plugin: <code>gap add owner/repo</code>.
         </p>
         <div class="cards">
@@ -138,13 +139,13 @@ const around = (i: number) => ({
             <div class="n"><span>Add</span><i>01</i></div>
             <h3>gap add owner/repo</h3>
             <p>
-              Takes the flags of <code>npx skills add</code>. Pins the repo in your own lock and installs its skills for the agents you pick. It asks whether to install in this project or globally; <code>-y</code> picks this project and <code>-g</code> picks global. A manifest's commands, MCP servers, and install hook come with it. <code>gap search</code> finds one.
+              Takes the flags of <code>npx skills add</code>. Locks the repo in your own lock file and installs its skills for the agents you pick. It asks whether to install in this project or globally; <code>-y</code> picks this project and <code>-g</code> picks global. A manifest's commands, MCP servers, and install hook come with it. <code>gap search</code> finds one.
             </p>
           </article>
           <article class="card">
             <div class="n"><span>Update</span><i>02</i></div>
             <h3>gap update</h3>
-            <p>Moves each pin to the newest commit and keeps any skill you edited. <code>gap sync</code> never moves one.</p>
+            <p>Moves each package to its newest commit and keeps any skill you edited. <code>gap sync</code> never moves one. It does not update gap itself; that is <code>gap self-update</code>.</p>
           </article>
           <article class="card">
             <div class="n"><span>Remove</span><i>03</i></div>
@@ -153,14 +154,14 @@ const around = (i: number) => ({
           </article>
         </div>
         <div class="cta">
-          <a class="btn" href="/docs/#add-a-utility">Add a utility</a>
-          <a class="ghost" href="/docs/#publish-a-utility">Publish your own</a>
+          <a class="btn" href="/docs/#add-a-package">Add a package</a>
+          <a class="ghost" href="/docs/#publish-a-package">Publish your own</a>
         </div>
       </section>
       <section id="terminal" aria-labelledby="terminal-title">
         <div class="sec-eye"><b aria-hidden="true"></b> Terminal UI</div>
         <h2 id="terminal-title">Your installs. <span>In one terminal.</span></h2>
-        <p class="lead">Run <code>gap tui</code> to inspect pins, check drift, search and add a skill, update an item, or review a removal before it runs.</p>
+        <p class="lead">Run <code>gap tui</code> to inspect packages, check drift, search and add a skill, update an item, or review a removal before it runs.</p>
         <div class="tui-gallery">
           {screens.map(({ id, image, label, detail }, i) => (
             <figure>
@@ -229,24 +230,25 @@ const around = (i: number) => ({
             </div>
           );
         })}
-        <p class="lead">Real TUI captures in an isolated demo home, using local example utilities. <a href="/docs/#terminal-ui">Keys and commands</a>.</p>
+        <p class="lead">Real TUI captures in an isolated demo home, using local example packages. <a href="/docs/#terminal-ui">Keys and commands</a>.</p>
       </section>
       <section id="safe" aria-labelledby="safe-title">
         <div class="sec-eye"><b aria-hidden="true"></b> Guarantees</div>
         <h2 id="safe-title">Quiet by default. <span>Nothing moves on its own.</span></h2>
         <div class="rows">
           <div>
-            <span>Pins</span>
+            <span>Locks</span>
             <p>
-              <b>Sync never moves a skill pin.</b> Only <code>gap pin &lt;id&gt;@&lt;ref&gt;</code> changes the distro's
-              <code>gap.lock</code>.
+              <b>Sync never moves a lock.</b> It installs the commits the locks record. Locks change when you run
+              <code>gap pin</code>, <code>gap update</code>, <code>gap add</code>, or <code>gap remove</code>, or when
+              <code>gap self-update</code> brings in a newer distro <code>gap.lock</code>.
             </p>
           </div>
           <div>
             <span>Hooks</span>
             <p>
-              <b>A utility's hook asks before it runs.</b> List a repo or <code>owner/*</code> under
-              <code>[trust]</code> to stop the questions.
+              <b>A hook from a package you add asks before it runs.</b> List a repo or <code>owner/*</code> under
+              <code>[trust]</code> to stop the questions. Distro package hooks run without asking.
             </p>
           </div>
           <div>

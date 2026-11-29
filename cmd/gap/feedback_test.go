@@ -32,7 +32,7 @@ func TestUpdateFeedbackNoUtilities(t *testing.T) {
 		t.Fatal(err)
 	}
 	pin := lk.Components["tools"]
-	wantLines(t, "update", stdout, "tools pinned @ master ("+pin.Commit[:7]+")", "commit gap.lock", "No utilities added", "gap add owner/repo")
+	wantLines(t, "update", stdout, "tools locked @ master ("+pin.Commit[:7]+")", "commit gap.lock", "No packages added", "gap add owner/repo")
 }
 
 func TestUpdateFeedbackPerUtility(t *testing.T) {
@@ -48,7 +48,7 @@ func TestUpdateFeedbackPerUtility(t *testing.T) {
 			t.Errorf("update exit %d", code)
 		}
 	})
-	wantLines(t, "update", stdout, "util is up to date @ master ("+first.Components["util"].Commit[:7]+")", "1 utility checked: 0 updated, 1 up to date")
+	wantLines(t, "update", stdout, "util is up to date @ master ("+first.Components["util"].Commit[:7]+")", "1 package checked: 0 updated, 1 up to date")
 	write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), "---\nname: util-skill\ndescription: v2\n---\n")
 	commit, _ := commitAll(t, e.remote)
 	stdout, _ = captureStd(t, func() {
@@ -56,7 +56,7 @@ func TestUpdateFeedbackPerUtility(t *testing.T) {
 			t.Errorf("update exit %d", code)
 		}
 	})
-	wantLines(t, "update", stdout, "util moved from "+first.Components["util"].Commit[:7]+" to "+commit[:7]+" @ master", "1 utility checked: 1 updated, 0 up to date")
+	wantLines(t, "update", stdout, "util moved from "+first.Components["util"].Commit[:7]+" to "+commit[:7]+" @ master", "1 package checked: 1 updated, 0 up to date")
 }
 
 func TestUpdateFeedbackFailureBeforeInstall(t *testing.T) {
@@ -106,10 +106,10 @@ func TestUpdateFeedbackFailureBeforeInstall(t *testing.T) {
 				t.Fatal("failed update omitted the error")
 			}
 			unchecked := []string{"a", "b", "c"}
-			summary := "0 utilities checked: 0 updated, 0 up to date; 3 not checked; update failed"
+			summary := "0 packages checked: 0 updated, 0 up to date; 3 not checked; update failed"
 			if failure == "later ref" {
 				unchecked = []string{"b", "c"}
-				summary = "1 utility checked: 1 updated, 0 up to date; 2 not checked; update failed"
+				summary = "1 package checked: 1 updated, 0 up to date; 2 not checked; update failed"
 				wantLines(t, "partial update", stdout, "a moved from "+commit[:7])
 				got, err := readLock(userConfigDir(e.home))
 				if err != nil || got.Components["a"].Commit == commit || got.Components["b"].Commit != commit || got.Components["c"].Commit != commit {
@@ -138,8 +138,8 @@ func TestUpdateFeedbackHookFailure(t *testing.T) {
 			t.Errorf("failed update exit %d, want 1", code)
 		}
 	})
-	wantLines(t, "failed hook", stdout, "util moved from ", " to "+commit[:7], "1 utility checked: 1 updated, 0 up to date; update failed")
-	wantLines(t, "failed hook error", stderr, "component util update")
+	wantLines(t, "failed hook", stdout, "util moved from ", " to "+commit[:7], "1 package checked: 1 updated, 0 up to date; update failed")
+	wantLines(t, "failed hook error", stderr, "package util update")
 }
 
 func TestAddRemoveFeedback(t *testing.T) {
@@ -178,8 +178,8 @@ func TestPinFeedback(t *testing.T) {
 		})
 		return stdout
 	}
-	wantLines(t, "pin", pin(), "do-skills pinned @ master ("+commit[:7]+") in gap.lock; run gap sync to install it")
-	wantLines(t, "second pin", pin(), "do-skills is already pinned @ master ("+commit[:7]+"); gap.lock unchanged")
+	wantLines(t, "pin", pin(), "do-skills locked @ master ("+commit[:7]+") in gap.lock; run gap sync to install it")
+	wantLines(t, "second pin", pin(), "do-skills is already locked @ master ("+commit[:7]+"); gap.lock unchanged")
 }
 
 func TestRestoreFeedback(t *testing.T) {
@@ -212,7 +212,7 @@ func TestRestoreFeedback(t *testing.T) {
 		})
 		return stdout
 	}
-	wantLines(t, "clean restore", restore(), "Nothing to restore: checked 1 selected skill; each matches its pin.")
+	wantLines(t, "clean restore", restore(), "Nothing to restore: checked 1 selected skill; each matches its locked version.")
 	write(t, filepath.Join(home, ".agents", "skills", "do-todo", "SKILL.md"), "edited\n")
 	wantLines(t, "drift restore", restore(), "restored do-todo", "from do-skills @ master ("+commit[:7]+")", "Restored 1 skill.")
 }
@@ -246,9 +246,9 @@ func TestRestoreFeedbackScope(t *testing.T) {
 					t.Errorf("restore exit %d", code)
 				}
 			})
-			want := "Nothing to restore: checked 1 selected skill for clean; each matches its pin."
+			want := "Nothing to restore: checked 1 selected skill for clean; each matches its locked version."
 			if load == "off" || load == "command" || load == "project unmatched" {
-				want = "Nothing to restore: no component skills selected for clean."
+				want = "Nothing to restore: no package skills selected for clean."
 			}
 			wantLines(t, "scoped restore", stdout, want)
 			for _, dest := range skillDirs(e.home, "other-skill") {

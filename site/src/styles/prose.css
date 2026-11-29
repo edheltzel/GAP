@@ -146,6 +146,20 @@
   }
 }
 
+.docs-content > p:has(> a[id]:empty) {
+  margin: 0;
+}
+
+.docs-content a[id]:empty {
+  scroll-margin-top: calc(var(--nb-header-height) + 4.5rem);
+}
+
+@media (min-width: 80rem) {
+  .docs-content a[id]:empty {
+    scroll-margin-top: calc(var(--nb-header-height) + 1.5rem);
+  }
+}
+
 /* Typographic wrapping — balance multi-line headings (no orphan words),
    pretty-wrap body copy (no single-word last lines). Progressive
    enhancement; unsupported browsers ignore both. */

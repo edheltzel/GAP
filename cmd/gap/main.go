@@ -63,7 +63,7 @@ func syncAll(opts syncOptions) error {
 	if err != nil {
 		return err
 	}
-	stopWorking := startWorking("Checking components and stores")
+	stopWorking := startWorking("Checking packages and stores")
 	defer stopWorking()
 	d, lk, err := effectivePins(repoRoot, home, projectRoot, opts.Profile)
 	if err != nil {
@@ -268,7 +268,7 @@ func syncAll(opts syncOptions) error {
 		out.printf("  %s %s\n", out.tone("○", colorDim), out.tone("skipped this run: "+strings.Join(left, ", "), colorDim))
 		out.printf("    %s\n", out.tone("set enabled = false under [components.<id>] in ~/.config/gap/gap.toml to skip it every time", colorDim))
 	} else if len(left) > 0 {
-		fmt.Printf("Skipped this run: %s. To leave a component out of every sync, set enabled = false under [components.<id>] in ~/.config/gap/gap.toml.\n", strings.Join(left, ", "))
+		fmt.Printf("Skipped this run: %s. To leave a package out of every sync, set enabled = false under [components.<id>] in ~/.config/gap/gap.toml.\n", strings.Join(left, ", "))
 	}
 	if !ok || skipped || !skillsOK || !driftOK {
 		if out.tty {
@@ -456,7 +456,7 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 		for _, rel := range d.Components[id].Commands {
 			name := filepath.Base(rel)
 			if seen[name] {
-				return fmt.Errorf("component %s publishes command %s twice", id, name)
+				return fmt.Errorf("package %s publishes command %s twice", id, name)
 			}
 			seen[name] = true
 			if err := claim(name, id); err != nil {

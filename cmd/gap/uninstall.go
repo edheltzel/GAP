@@ -269,7 +269,7 @@ func (p *uninstallPlan) preview(out *report) {
 	leave := func(text string) { out.printf("  %s %s\n", out.tone("○", colorDim), text) }
 	out.heading("gap uninstall will remove")
 	if len(p.utilities) > 0 {
-		out.println(out.bold("Utilities", colorAccent))
+		out.println(out.bold("Packages you added", colorAccent))
 		for _, id := range p.utilities {
 			e := p.state.Components[id]
 			item(fmt.Sprintf("%s: uninstall hook, %d skills, %d commands, %d mcp servers", id, len(e.Skills), len(e.Commands), len(e.MCP)))
@@ -289,7 +289,7 @@ func (p *uninstallPlan) preview(out *report) {
 		}
 	}
 	if len(records) > 0 {
-		out.println(out.bold("Component records", colorAccent))
+		out.println(out.bold("Recorded MCP servers and commands", colorAccent))
 		for _, r := range records {
 			item(r)
 		}
@@ -458,7 +458,7 @@ func uninstallAll(opts uninstallOptions) error {
 		return err
 	}
 	if failed {
-		return errors.New("gap uninstall did not finish removing utilities; records were kept for a retry")
+		return errors.New("gap uninstall did not finish removing packages; records were kept for a retry")
 	}
 	for _, id := range slices.Sorted(maps.Keys(state.Components)) {
 		entry := state.Components[id]

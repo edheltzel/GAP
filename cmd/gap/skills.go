@@ -203,7 +203,7 @@ func renamedTo(e manifestEntry, name string) string {
 func renderExpected(e manifestEntry, name string, eve bool) (string, func(), error) {
 	src := entrySkillDir(e, name)
 	if src == "" {
-		return "", nil, fmt.Errorf("skill %s has no source in pinned store %s", name, e.Path)
+		return "", nil, fmt.Errorf("skill %s has no source in locked store %s", name, e.Path)
 	}
 	tmp, err := os.MkdirTemp("", "gap-render-")
 	if err != nil {
@@ -432,7 +432,7 @@ func categoryConflictError(path string, skills []string) error {
 func replaceSkill(home string, e manifestEntry, name string) ([]destResult, error) {
 	src := entrySkillDir(e, name)
 	if src == "" {
-		return nil, fmt.Errorf("skill %s has no source in pinned store %s", name, e.Path)
+		return nil, fmt.Errorf("skill %s has no source in locked store %s", name, e.Path)
 	}
 	dests := entryDests(home, e, name)
 	if len(dests) == 0 {

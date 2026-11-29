@@ -134,7 +134,7 @@ func fitLabel(inner int, lead, label, suffix string) string {
 
 func (m *tuiModel) header() string {
 	name := m.st.title.Render(" gap ")
-	title := name + " " + m.st.faint.Render("components, utilities, projects")
+	title := name + " " + m.st.faint.Render("packages and projects")
 	stat := fmt.Sprintf("%d items  %d marked  %d projects", len(m.items), len(m.marked), len(m.projects))
 	if m.bannerOn() {
 		art := banner(m.st.banner, m.st.faint.Render("global agent policy"), m.frame)
@@ -433,7 +433,7 @@ func (m *tuiModel) itemList() string {
 		return m.paneOf(w, m.loadingLine("Reading gap.toml, locks, and stores"))
 	}
 	if len(m.items) == 0 {
-		return m.paneOf(w, []string{m.st.faint.Render("Nothing installed. gap add owner/repo adds a utility.")})
+		return m.paneOf(w, []string{m.st.faint.Render("Nothing installed. gap add owner/repo adds a package.")})
 	}
 	rows := m.rows(tabItems)
 	if len(rows) == 0 {
@@ -545,9 +545,9 @@ func (m *tuiModel) itemDetailLines() []string {
 	}
 	lines = append(lines, "")
 	if r.user() {
-		lines = append(lines, m.st.faint.Render("u updates and installs it. d removes it, or every marked utility."))
+		lines = append(lines, m.st.faint.Render("u updates and installs it. d removes it, or every marked package."))
 	} else {
-		lines = append(lines, m.st.faint.Render("Distro component: locked, it cannot be removed."), m.st.faint.Render("u moves its pin in gap.lock. x disables or enables it."))
+		lines = append(lines, m.st.faint.Render("Distro package: it cannot be removed."), m.st.faint.Render("u moves its locked version. x disables or enables it."))
 	}
 	return lines
 }
