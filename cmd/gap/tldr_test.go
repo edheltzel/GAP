@@ -104,7 +104,7 @@ func TestTldrInstallKeepsForeignPage(t *testing.T) {
 	}
 	write(t, page, "# my gap notes\n")
 	out, err := runGap(t, "tldr", "--install")
-	if err != nil || readString(t, page) != "# my gap notes\n" || !strings.Contains(out, "was not written by gap; kept it") {
+	if err != nil || readString(t, page) != "# my gap notes\n" || !strings.Contains(out, "is not one gap has a record of writing; kept it") {
 		t.Fatalf("a hand-edited page must stay: %v %q\n%s", err, readString(t, page), out)
 	}
 }

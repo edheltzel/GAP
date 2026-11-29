@@ -70,7 +70,7 @@ func installTldr(page []byte) (path string, kept bool, err error) {
 }
 
 func tldrKeptNote(path string) string {
-	return fmt.Sprintf("tldr page %s was not written by gap; kept it. Remove it, then run gap tldr --install to replace it.", tildePath(path))
+	return fmt.Sprintf("tldr page %s is not one gap has a record of writing; kept it. Remove it, then run gap tldr --install to replace it.", tildePath(path))
 }
 
 func tldrLedgerPath() (string, error) {
