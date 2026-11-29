@@ -723,13 +723,15 @@ h1 .l3 {
     env(safe-area-inset-left, 0px);
   width: fit-content;
   height: fit-content;
+  min-width: min(calc(100dvw - var(--lb-safe-x)), 320px);
   max-width: calc(100dvw - var(--lb-safe-x));
   max-height: calc(100dvh - var(--lb-safe-y));
   margin: auto;
   padding: var(--lb-pad);
   border: 1px solid var(--b2);
   border-radius: calc(var(--lb-radius) + 4px);
-  overflow: hidden;
+  overflow: auto;
+  overscroll-behavior: contain;
   background: var(--lb-bg);
   color: var(--text);
   grid-template-rows: auto minmax(0, 1fr) auto;

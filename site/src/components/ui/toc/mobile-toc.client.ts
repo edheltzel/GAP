@@ -1,10 +1,7 @@
 import { mount } from "@cloudflare/nimbus-docs/client";
 
 const BAND_BOTTOM = 0.3;
-const SUPPRESS_MS = 1000;
-const SETTLE_MS = 150;
 const SCROLL_EPSILON = 1;
-const ANCHOR_TOLERANCE = 2;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -25,22 +22,29 @@ function initMobileToc(root: HTMLElement): () => void {
 
   const controller = new AbortController();
 
-  let suppress = false;
-  let jumped: HTMLElement | null = null;
-  let jumpLanded = false;
-  let suppressTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastScroll = 0;
+  let pinned: string | null = null;
+  let pinnedSeen = false;
 
   function setActive(slug: string) {
     if (select!.value !== slug) select!.value = slug;
   }
 
-  function endSuppress() {
-    if (jumped && !jumpLanded && performance.now() - lastScroll < SETTLE_MS) {
-      suppressTimer = setTimeout(endSuppress, SETTLE_MS);
-      return;
-    }
-    suppress = false;
+  function inViewport(el: HTMLElement): boolean {
+    const rect = el.getBoundingClientRect();
+    return rect.bottom >= 0 && rect.top <= window.innerHeight;
+  }
+
+  function releaseStalePin() {
+    if (pinned === null || pinned === "_top") return;
+    const el = document.getElementById(pinned);
+    if (!el) return;
+    if (inViewport(el)) pinnedSeen = true;
+    else if (pinnedSeen) pinned = null;
+  }
+
+  function releasePin() {
+    if (pinned === null) return;
+    pinned = null;
     resolve();
   }
 
@@ -49,11 +53,9 @@ function initMobileToc(root: HTMLElement): () => void {
     "change",
     () => {
       const slug = select.value;
-      jumped = slug === "_top" ? null : document.getElementById(slug);
-      jumpLanded = false;
-      suppress = true;
-      clearTimeout(suppressTimer);
-      suppressTimer = setTimeout(endSuppress, SUPPRESS_MS);
+      pinned = slug;
+      const el = slug === "_top" ? null : document.getElementById(slug);
+      pinnedSeen = !!el && inViewport(el);
 
       const behavior: ScrollBehavior = prefersReducedMotion()
         ? "auto"
@@ -62,47 +64,48 @@ function initMobileToc(root: HTMLElement): () => void {
         window.scrollTo({ top: 0, behavior });
         return;
       }
-      document.getElementById(slug)?.scrollIntoView({ behavior });
-      trackJump();
+      el?.scrollIntoView({ behavior });
+    },
+    { signal: controller.signal },
+  );
+
+  const NAV_KEYS = new Set([
+    "ArrowUp",
+    "ArrowDown",
+    "PageUp",
+    "PageDown",
+    "Home",
+    "End",
+    " ",
+    "Spacebar",
+  ]);
+  for (const event of ["wheel", "touchmove"]) {
+    window.addEventListener(event, releasePin, {
+      passive: true,
+      signal: controller.signal,
+    });
+  }
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.target !== select && NAV_KEYS.has(e.key)) releasePin();
     },
     { signal: controller.signal },
   );
 
   if (headings.length === 0) {
-    return () => {
-      controller.abort();
-      clearTimeout(suppressTimer);
-    };
-  }
-
-  function anchorOffset(): number {
-    return parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
-  }
-
-  function trackJump() {
-    if (!jumped) return;
-    const top = jumped.getBoundingClientRect().top;
-    const atAnchor = Math.abs(top - anchorOffset()) <= ANCHOR_TOLERANCE;
-    const atEnd =
-      window.scrollY >=
-        document.documentElement.scrollHeight - window.innerHeight - SCROLL_EPSILON &&
-      top >= 0 &&
-      top < window.innerHeight;
-    if (atAnchor || atEnd) jumpLanded = true;
-    else if (jumpLanded) jumped = null;
+    return () => controller.abort();
   }
 
   function resolve() {
-    trackJump();
-    if (suppress) return;
-
-    const anchor = anchorOffset();
-    const bandBottom = Math.max(window.innerHeight * BAND_BOTTOM, anchor);
-    if (jumped && jumpLanded) {
-      setActive(jumped.id);
+    releaseStalePin();
+    if (pinned !== null) {
+      setActive(pinned);
       return;
     }
-    jumped = null;
+
+    const anchor = parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
+    const bandBottom = Math.max(window.innerHeight * BAND_BOTTOM, anchor);
     let active = "_top";
     for (const { slug, el } of headings) {
       if (el.getBoundingClientRect().top > bandBottom + SCROLL_EPSILON) break;
@@ -113,8 +116,6 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let frame = 0;
   function onScroll() {
-    lastScroll = performance.now();
-    trackJump();
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
@@ -133,7 +134,6 @@ function initMobileToc(root: HTMLElement): () => void {
   return () => {
     controller.abort();
     cancelAnimationFrame(frame);
-    clearTimeout(suppressTimer);
   };
 }
 

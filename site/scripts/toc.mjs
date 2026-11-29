@@ -76,7 +76,8 @@ try {
       }, last);
       await page.waitForTimeout(1100);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), last);
-      await page.evaluate(() => window.scrollBy(0, -innerHeight));
+      await page.mouse.move(200, 600);
+      await page.mouse.wheel(0, -900);
       await page.waitForFunction((slug) => document.querySelector('[data-nb-mobile-toc-select]').value !== slug, last);
     }
     if (viewport.height < 600) {
@@ -94,14 +95,12 @@ try {
       await page.locator('[data-nb-mobile-toc-select]').selectOption('gap');
       await page.locator('[data-nb-mobile-toc-select]').selectOption('policy');
       await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      const landed = await page.evaluate(() => scrollY);
       await page.evaluate(() => window.scrollBy(0, 40));
-      await page.waitForFunction((y) => scrollY === y + 40, landed);
-      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-      await page.evaluate(() => window.scrollBy(0, -40));
-      await page.waitForFunction((y) => scrollY === y, landed);
-      await page.waitForTimeout(1100);
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
+      await page.mouse.move(200, 600);
+      await page.mouse.wheel(0, -40);
+      await page.waitForTimeout(300);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForFunction(() => document.querySelector('[data-nb-mobile-toc-select]').value === '_top');
