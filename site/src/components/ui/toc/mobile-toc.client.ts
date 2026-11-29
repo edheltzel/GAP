@@ -1,6 +1,5 @@
 import { mount } from "@cloudflare/nimbus-docs/client";
 
-const BAND_TOP = 0.1;
 const BAND_BOTTOM = 0.3;
 const SUPPRESS_MS = 1000;
 const SCROLL_EPSILON = 1;
@@ -65,17 +64,14 @@ function initMobileToc(root: HTMLElement): () => void {
   function resolve() {
     if (suppress) return;
 
-    const bandTop = window.innerHeight * BAND_TOP;
     const bandBottom = Math.max(
       window.innerHeight * BAND_BOTTOM,
       parseFloat(getComputedStyle(headings[0].el).scrollMarginTop),
     );
     let active = "_top";
     for (const { slug, el } of headings) {
-      const rect = el.getBoundingClientRect();
-      if (rect.top > bandBottom + SCROLL_EPSILON) break;
+      if (el.getBoundingClientRect().top > bandBottom + SCROLL_EPSILON) break;
       active = slug;
-      if (rect.bottom >= bandTop) break;
     }
     setActive(active);
   }

@@ -65,6 +65,14 @@ try {
       await page.mouse.wheel(0, -100);
       await middleOfCommands();
     }
+    if (viewport.height < 600) {
+      await page.goto(base + '/docs/concepts/');
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('gap');
+      await page.waitForFunction(() => Math.abs(document.getElementById('gap').getBoundingClientRect().top) < 150);
+      await page.waitForTimeout(1100);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
+    }
     console.log(`PASS TOC scrolling, restoration, resize and navigation ${viewport.width}x${viewport.height}`);
     await page.close();
   }

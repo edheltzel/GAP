@@ -761,7 +761,6 @@ h1 .l3 {
 
 @starting-style {
   .lb:popover-open {
-    opacity: 0;
     scale: 0.98;
   }
 }
@@ -854,7 +853,6 @@ h1 .l3 {
 
 body:has(.lb:popover-open) {
   visibility: hidden;
-  transition: visibility 0s linear 0.24s;
 }
 
 .lb:popover-open {
@@ -867,17 +865,11 @@ body:has(.lb:popover-open) {
 
 @supports not selector(:popover-open) {
   .lb,
-  .shot-x {
+  button.shot {
     display: none;
   }
-  .shot {
-    cursor: default;
-  }
   .shot-full {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    color: var(--acc);
+    display: block;
   }
 }
 
@@ -929,8 +921,7 @@ body:has(.lb:popover-open) {
     animation: none;
   }
   .lb,
-  .lb::backdrop,
-  body:has(.lb:popover-open) {
+  .lb::backdrop {
     transition: none;
   }
 }

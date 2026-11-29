@@ -22,6 +22,10 @@ const screens = [
 const total = String(screens.length).padStart(2, '0');
 const fit = (image: { width: number }, wanted: number[]) =>
   [...new Set([...wanted.filter((w) => w < image.width), image.width])];
+const thumbSizes = (i: number) =>
+  i === 0
+    ? '(min-width: 1184px) 1136px, calc(100vw - 48px)'
+    : '(min-width: 1184px) 556px, (min-width: 920px) calc(50vw - 36px), calc(100vw - 48px)';
 const around = (i: number) => ({
   prev: screens[(i + screens.length - 1) % screens.length],
   next: screens[(i + 1) % screens.length],
@@ -171,14 +175,23 @@ const around = (i: number) => ({
                   src={image}
                   alt={`${label}: ${detail}`}
                   widths={fit(image, [480, 720, 1136])}
-                  sizes={i === 0 ? '(min-width: 1184px) 1136px, calc(100vw - 48px)' : '(min-width: 1184px) 556px, (min-width: 920px) calc(50vw - 36px), calc(100vw - 48px)'}
+                  sizes={thumbSizes(i)}
                   loading="lazy"
                 />
                 <span class="shot-x" aria-hidden="true">Expand</span>
               </button>
+              <a class="shot shot-full" href={image.src} aria-label={`Full size ${label} screenshot`}>
+                <Image
+                  src={image}
+                  alt=""
+                  widths={fit(image, [480, 720, 1136])}
+                  sizes={thumbSizes(i)}
+                  loading="lazy"
+                />
+                <span class="shot-x" aria-hidden="true">Full size</span>
+              </a>
               <figcaption>
                 <b>{label}</b> {detail}
-                <a class="shot-full" href={image.src} aria-label={`Full size ${label} screenshot`}>Full size</a>
               </figcaption>
             </figure>
           ))}
