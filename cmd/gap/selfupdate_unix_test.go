@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,7 +122,11 @@ func TestPlaceTldrKeepsUntrackedPaths(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "gone.md"), dangling); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{same, link, dangling} {
+	folder := filepath.Join(dir, "folder.md")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{same, link, dangling, folder} {
 		before, _ := os.Readlink(path)
 		if kept, err := placeTldr(path, []byte("# gap\n")); err != nil || !kept {
 			t.Fatalf("%s must be kept: kept=%v %v", path, kept, err)
@@ -135,118 +138,8 @@ func TestPlaceTldrKeepsUntrackedPaths(t *testing.T) {
 	if readString(t, same) != "# gap\n" {
 		t.Fatalf("untracked page rewritten: %q", readString(t, same))
 	}
-}
-
-func TestSwapTldrRestoresPageChangedAfterCheck(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "gap.page.md")
-	write(t, path, "# edited meanwhile\n")
-	kept, err := swapTldr(path, []byte("# gap\n"), []string{pageHash([]byte("# gap old\n"))}, true)
-	if err != nil || !kept || readString(t, path) != "# edited meanwhile\n" {
-		t.Fatalf("an edit after the ownership check must survive: kept=%v %v %q", kept, err, readString(t, path))
-	}
-	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(path), ".gap.page.md.*")); len(left) != 0 {
-		t.Fatalf("staging files left behind: %v", left)
-	}
-}
-
-func saveTldrLedger(t *testing.T) string {
-	t.Helper()
-	ledger, err := tldrLedgerPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	old, readErr := os.ReadFile(ledger)
-	t.Cleanup(func() {
-		if readErr == nil {
-			os.WriteFile(ledger, old, 0o644)
-		} else {
-			os.Remove(ledger)
-		}
-	})
-	return ledger
-}
-
-func TestPlaceTldrReadsOlderLedgers(t *testing.T) {
-	ledger := saveTldrLedger(t)
-	write(t, ledger, "null\n")
-	path := filepath.Join(t.TempDir(), "gap.page.md")
-	if kept, err := placeTldr(path, []byte("# gap\n")); err != nil || kept || readString(t, path) != "# gap\n" {
-		t.Fatalf("a null ledger must still record a new page: kept=%v %v", kept, err)
-	}
-	b, err := json.Marshal(map[string]string{path: pageHash([]byte("# gap\n"))})
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, ledger, string(b))
-	if kept, err := placeTldr(path, []byte("# gap v2\n")); err != nil || kept || readString(t, path) != "# gap v2\n" {
-		t.Fatalf("a single-hash ledger must still refresh gap's page: kept=%v %v", kept, err)
-	}
-}
-
-func TestPlaceTldrFailureDropsPendingHash(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "gap.page.md")
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
-	if _, err := placeTldr(path, []byte("# gap\n")); err == nil {
-		t.Fatal("a read-only pages folder must fail the install")
-	}
-	ledger, err := tldrLedgerPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := readTldrLedger(ledger); err != nil || got[path] != nil {
-		t.Fatalf("a failed install must not record the page: %v %v", got[path], err)
-	}
-	if err := os.Chmod(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	write(t, path, "# gap\n")
-	if kept, err := placeTldr(path, []byte("# gap v2\n")); err != nil || !kept {
-		t.Fatalf("a page the user saved after a failed install must stay: kept=%v %v", kept, err)
-	}
-}
-
-func TestPlaceTldrLedgerFailureKeepsPage(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions")
-	}
-	path := filepath.Join(t.TempDir(), "gap.page.md")
-	if kept, err := placeTldr(path, []byte("# gap v1\n")); err != nil || kept {
-		t.Fatalf("first install: kept=%v %v", kept, err)
-	}
-	ledger, err := tldrLedgerPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	gapDir := filepath.Dir(ledger)
-	if err := os.Chmod(gapDir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.Chmod(gapDir, 0o755) })
-	if _, err := placeTldr(path, []byte("# gap v2\n")); err == nil || readString(t, path) != "# gap v1\n" {
-		t.Fatalf("a ledger that cannot be saved must leave the page alone: %v %q", err, readString(t, path))
-	}
-	if err := os.Chmod(gapDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if kept, err := placeTldr(path, []byte("# gap v3\n")); err != nil || kept || readString(t, path) != "# gap v3\n" {
-		t.Fatalf("gap's page must still be recognized after a failed save: kept=%v %v", kept, err)
-	}
-	found := false
-	filepath.WalkDir(filepath.Join(gapDir, "backups"), func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(p, filepath.Base(path)) && readString(t, p) == "# gap v1\n" {
-			found = true
-		}
-		return nil
-	})
-	if !found {
-		t.Fatalf("the replaced page must stay recoverable under %s", filepath.Join(gapDir, "backups"))
+	if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
+		t.Fatalf("folder replaced: %v %v", info, err)
 	}
 }
 

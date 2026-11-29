@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -87,50 +86,6 @@ func pageHash(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func readTldrLedger(path string) (map[string][]string, error) {
-	ledger := map[string][]string{}
-	b, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return ledger, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(b, &raw); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	for page, v := range raw {
-		var hashes []string
-		if err := json.Unmarshal(v, &hashes); err == nil {
-			ledger[page] = hashes
-			continue
-		}
-		var hash string
-		if err := json.Unmarshal(v, &hash); err != nil {
-			return nil, fmt.Errorf("%s: %s: %w", path, page, err)
-		}
-		ledger[page] = []string{hash}
-	}
-	return ledger, nil
-}
-
-func writeTldrLedger(path string, ledger map[string][]string) error {
-	b, err := json.MarshalIndent(ledger, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(path, string(b)+"\n")
-}
-
-func setTldrHashes(ledger map[string][]string, path string, hashes []string) {
-	if len(hashes) == 0 {
-		delete(ledger, path)
-		return
-	}
-	ledger[path] = hashes
-}
-
 func placeTldr(path string, page []byte) (kept bool, err error) {
 	ledgerPath, err := tldrLedgerPath()
 	if err != nil {
@@ -141,135 +96,37 @@ func placeTldr(path string, page []byte) (kept bool, err error) {
 		return false, err
 	}
 	defer unlock()
-	ledger, err := readTldrLedger(ledgerPath)
-	if err != nil {
-		return false, err
-	}
-	known := ledger[path]
-	exists := false
-	if _, err := os.Lstat(path); err == nil {
-		if !ownedTldr(path, known) {
-			return true, nil
+	ledger := map[string]string{}
+	if b, err := os.ReadFile(ledgerPath); err == nil {
+		if err := json.Unmarshal(b, &ledger); err != nil {
+			return false, fmt.Errorf("%s: %w", ledgerPath, err)
 		}
-		exists = true
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	want := pageHash(page)
-	pending := !slices.Contains(known, want)
-	if pending {
-		ledger[path] = append(slices.Clone(known), want)
-		if err := writeTldrLedger(ledgerPath, ledger); err != nil {
-			return false, err
+	if ledger == nil {
+		ledger = map[string]string{}
+	}
+	if info, err := os.Lstat(path); err == nil {
+		if !info.Mode().IsRegular() {
+			return true, nil
 		}
-	}
-	if kept, err = swapTldr(path, page, known, exists); err != nil {
-		if pending {
-			setTldrHashes(ledger, path, known)
-			writeTldrLedger(ledgerPath, ledger)
+		cur, err := os.ReadFile(path)
+		if err != nil || ledger[path] != pageHash(cur) {
+			return true, nil
 		}
-		return false, err
-	}
-	if kept {
-		setTldrHashes(ledger, path, known)
-	} else {
-		setTldrHashes(ledger, path, []string{want})
-	}
-	return kept, writeTldrLedger(ledgerPath, ledger)
-}
-
-func ownedTldr(path string, known []string) bool {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return false
-	}
-	b, err := os.ReadFile(path)
-	return err == nil && slices.Contains(known, pageHash(b))
-}
-
-func swapTldr(path string, page []byte, known []string, exists bool) (kept bool, err error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return false, err
-	}
-	staged, err := stageReadable(path, page)
-	if err != nil {
-		return false, err
-	}
-	defer os.Remove(staged)
-	aside := ""
-	if exists {
-		if aside, err = moveAside(path); err != nil {
-			return false, err
-		}
-	}
-	if aside != "" && !ownedTldr(aside, known) {
-		if err := restoreAside(aside, path); err != nil {
-			return false, fmt.Errorf("%s changed while gap installed its tldr page; the earlier page is at %s: %w", tildePath(path), tildePath(aside), err)
-		}
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return true, nil
 	}
-	err = os.Link(staged, path)
-	switch {
-	case err == nil:
-		return false, nil
-	case errors.Is(err, os.ErrExist):
-		return true, nil
-	case aside != "":
-		if rerr := restoreAside(aside, path); rerr != nil {
-			return false, fmt.Errorf("%w; the earlier page is at %s", err, tildePath(aside))
-		}
+	if err := publishReadable(path, page); err != nil {
+		return false, err
 	}
-	return false, err
-}
-
-func moveAside(path string) (string, error) {
-	home, err := os.UserHomeDir()
+	ledger[path] = pageHash(page)
+	b, err := json.MarshalIndent(ledger, "", "  ")
 	if err != nil {
-		return "", err
+		return false, err
 	}
-	aside := backupPath(path, home)
-	if err := os.MkdirAll(filepath.Dir(aside), 0o755); err != nil {
-		return "", err
-	}
-	err = os.Rename(path, aside)
-	if err != nil && isCrossDevice(err) {
-		f, ferr := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".gap-backup-")
-		if ferr != nil {
-			return "", ferr
-		}
-		aside = f.Name()
-		f.Close()
-		if err = os.Rename(path, aside); err != nil {
-			os.Remove(aside)
-		}
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return aside, nil
-}
-
-func restoreAside(aside, path string) error {
-	info, err := os.Lstat(aside)
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		target, err := os.Readlink(aside)
-		if err != nil {
-			return err
-		}
-		err = os.Symlink(target, path)
-	} else {
-		err = os.Link(aside, path)
-	}
-	if err == nil {
-		os.Remove(aside)
-	}
-	return err
+	return false, writeAtomic(ledgerPath, string(b)+"\n")
 }
 
 func tldrPagePath() string {
