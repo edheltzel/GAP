@@ -164,6 +164,15 @@ function initMobileToc(root: HTMLElement): () => void {
     });
   }
 
+  window.addEventListener(
+    "resize",
+    () => {
+      handFrom = null;
+      clearTimeout(handTimer);
+    },
+    { signal: controller.signal },
+  );
+
   for (const event of ["scroll", "resize", "pageshow"]) {
     window.addEventListener(event, onScroll, {
       passive: true,
