@@ -92,6 +92,23 @@ func TestTldrPrintsEmbeddedPage(t *testing.T) {
 	}
 }
 
+func TestTldrInstallKeepsForeignPage(t *testing.T) {
+	dir := t.TempDir()
+	page := filepath.Join(dir, "gap.page.md")
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + " (env variable)\n"})
+	if _, kept, err := installTldr([]byte("# gap v1\n")); err != nil || kept || readString(t, page) != "# gap v1\n" {
+		t.Fatalf("a missing page must be written: kept=%v %v", kept, err)
+	}
+	if _, kept, err := installTldr([]byte("# gap v2\n")); err != nil || kept || readString(t, page) != "# gap v2\n" {
+		t.Fatalf("a page gap wrote must be refreshed: kept=%v %v", kept, err)
+	}
+	write(t, page, "# my gap notes\n")
+	out, err := runGap(t, "tldr", "--install")
+	if err != nil || readString(t, page) != "# my gap notes\n" || !strings.Contains(out, "was not written by gap; kept it") {
+		t.Fatalf("a hand-edited page must stay: %v %q\n%s", err, readString(t, page), out)
+	}
+}
+
 func TestInstallTldrFromSkipsWithoutClient(t *testing.T) {
 	stubTldr(t, nil)
 	out := new(bytes.Buffer)

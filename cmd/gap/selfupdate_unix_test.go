@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -87,12 +88,109 @@ func TestManInstallWritesBesideBinary(t *testing.T) {
 	}
 }
 
+func TestInstallTldrFromKeepsForeignPage(t *testing.T) {
+	exe, _ := fakeGap(t, "#!/bin/sh\necho '# gap new'\n")
+	dir := t.TempDir()
+	page := filepath.Join(dir, "gap.page.md")
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + " (env variable)\n"})
+	write(t, page, "# my gap notes\n")
+	out := new(bytes.Buffer)
+	installTldrFrom(newReport(out), exe)
+	if readString(t, page) != "# my gap notes\n" || !strings.Contains(out.String(), "kept it") {
+		t.Fatalf("self-update must keep a hand-edited page and say so: %q\n%s", readString(t, page), out)
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	installTldrFrom(newReport(out), exe)
+	if readString(t, page) != "# gap new\n" {
+		t.Fatalf("a removed page must be written again: %q\n%s", readString(t, page), out)
+	}
+}
+
+func fakeMan(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "man"), script)
+	if err := os.Chmod(filepath.Join(dir, "man"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestManpathHint(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "it's $HOME")
+	pages := filepath.Join(root, "pages")
+	share := filepath.Join(root, "prefix", "share", "man")
+	if err := os.MkdirAll(pages, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(share, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(pages, filepath.Join(share, "man1")); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(share, "man1", "gap.1")
+	write(t, page, ".TH GAP 1\n")
+	realShare, err := filepath.EvalSymlinks(share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MAN_FOUND", page)
+	fakeMan(t, "#!/bin/sh\necho \"$MAN_FOUND\"\n")
+	if hint := manpathHint(page); hint != "" {
+		t.Fatalf("man finding the page must print no hint: %s", hint)
+	}
+	t.Setenv("MAN_FOUND", "/usr/share/man/man1/other.1")
+	t.Setenv("MANPATH", "")
+	_, line, ok := strings.Cut(manpathHint(page), "export ")
+	if !ok || line != "MANPATH="+shellQuote(realShare)+`:"$MANPATH"` {
+		t.Fatalf("hint must name the share/man folder holding man1, quoted: %s", line)
+	}
+	got, err := exec.Command("/bin/sh", "-c", line+`; printf %s "$MANPATH"`).Output()
+	if err != nil || string(got) != realShare+":" {
+		t.Fatalf("hint must survive the shell: %q %v", got, err)
+	}
+}
+
+func TestManpathHintUsesCallerPath(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\necho .TH GAP 1\n")
+	write(t, page, ".TH GAP 1\n")
+	t.Setenv("MAN_FOUND", page)
+	t.Setenv("GAP_BIN", filepath.Dir(exe))
+	fakeMan(t, "#!/bin/sh\ncase \":$PATH:\" in *\":$GAP_BIN:\"*) echo \"$MAN_FOUND\" ;; esac\n")
+	if hint := manpathHint(page); !strings.Contains(hint, "export MANPATH=") {
+		t.Fatalf("a bin folder off PATH must not hide the hint: %q", hint)
+	}
+}
+
+func TestSelfUpdateInstallsNewBinaryPages(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	e.advanceOrigin(t)
+	dir := t.TempDir()
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + " (OS convention)\n"})
+	buildGap = func(root, source, out string) error {
+		return os.WriteFile(out, []byte("#!/bin/sh\ncase \"$1\" in man) echo .TH NEW ;; tldr) echo '# new gap' ;; esac\n"), 0o755)
+	}
+	if code, out := selfUpdateRun(t); code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	man := filepath.Join(filepath.Dir(filepath.Dir(e.exe)), "share", "man", "man1", "gap.1")
+	if got := readString(t, man); got != ".TH NEW\n" {
+		t.Fatalf("manual %q, want the new binary's", got)
+	}
+	if got := readString(t, filepath.Join(dir, "gap.page.md")); got != "# new gap\n" {
+		t.Fatalf("tldr page %q, want the new binary's", got)
+	}
+}
+
 func TestInstallTldrPublishesReadablePage(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "custom pages")
 	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + "/ (OS convention)\n"})
 	var path string
 	var err error
-	withUmask(0o077, func() { path, err = installTldr([]byte("# gap\n")) })
+	withUmask(0o077, func() { path, _, err = installTldr([]byte("# gap\n")) })
 	info, statErr := os.Stat(path)
 	if err != nil || statErr != nil || path != filepath.Join(dir, "gap.page.md") || info.Mode().Perm() != 0o644 || readString(t, path) != "# gap\n" {
 		t.Fatalf("tldr page must land in tealdeer's custom dir, world readable: %q %v %v %v", path, err, statErr, info)

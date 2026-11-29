@@ -3,7 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -36,12 +41,16 @@ func tldrCmd() *cobra.Command {
 				_, err := fmt.Fprint(cmd.OutOrStdout(), tldr.Page)
 				return err
 			}
-			path, err := installTldr([]byte(tldr.Page))
+			path, kept, err := installTldr([]byte(tldr.Page))
 			if err != nil {
 				return err
 			}
 			if path == "" {
 				fmt.Fprintln(cmd.ErrOrStderr(), "no tealdeer or tlrc tldr client found; tldr page not installed")
+				return nil
+			}
+			if kept {
+				fmt.Fprintln(cmd.ErrOrStderr(), tldrKeptNote(path))
 				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Installed the tldr page %s: tldr gap\n", tildePath(path))
@@ -52,12 +61,62 @@ func tldrCmd() *cobra.Command {
 	return cmd
 }
 
-func installTldr(page []byte) (string, error) {
-	path := tldrPagePath()
-	if path == "" {
-		return "", nil
+func installTldr(page []byte) (path string, kept bool, err error) {
+	if path = tldrPagePath(); path == "" {
+		return "", false, nil
 	}
-	return path, publishReadable(path, page)
+	kept, err = placeTldr(path, page)
+	return path, kept, err
+}
+
+func tldrKeptNote(path string) string {
+	return fmt.Sprintf("tldr page %s was not written by gap; kept it. Remove it, then run gap tldr --install to replace it.", tildePath(path))
+}
+
+func tldrLedgerPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".gap", "tldr.json"), nil
+}
+
+func pageHash(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func placeTldr(path string, page []byte) (kept bool, err error) {
+	ledgerPath, err := tldrLedgerPath()
+	if err != nil {
+		return false, err
+	}
+	ledger := map[string]string{}
+	if b, err := os.ReadFile(ledgerPath); err == nil {
+		if err := json.Unmarshal(b, &ledger); err != nil {
+			return false, fmt.Errorf("%s: %w", ledgerPath, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	cur, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		if !bytes.Equal(cur, page) && ledger[path] != pageHash(cur) {
+			return true, nil
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return false, err
+	}
+	if err := publishReadable(path, page); err != nil {
+		return false, err
+	}
+	ledger[path] = pageHash(page)
+	b, err := json.MarshalIndent(ledger, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	return false, writeAtomic(ledgerPath, string(b)+"\n")
 }
 
 func tldrPagePath() string {
@@ -116,10 +175,13 @@ func installTldrFrom(out *report, exe string) {
 	cmd := exec.Command(exe, "tldr")
 	cmd.Stdout = &page
 	err := cmd.Run()
+	kept := false
 	if err == nil {
-		err = publishReadable(path, page.Bytes())
+		kept, err = placeTldr(path, page.Bytes())
 	}
 	if err != nil {
 		out.done(false, fmt.Sprintf("tldr page %s not installed: %v", tildePath(path), err))
+	} else if kept {
+		out.println(tldrKeptNote(path))
 	}
 }

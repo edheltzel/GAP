@@ -84,9 +84,12 @@ func TestManCoversEveryCommand(t *testing.T) {
 		}
 	}
 	for _, c := range rootCmd().Commands() {
-		if c.IsAvailableCommand() && !strings.Contains(out, `.TP`+"\n"+`\fBgap `+roffLiteral(c.Name())+`\fR`) {
+		if manShown(c) && !strings.Contains(out, `.TP`+"\n"+`\fBgap `+roffLiteral(c.Name())+`\fR`) {
 			t.Errorf("man page does not list gap %s", c.Name())
 		}
+	}
+	if !strings.Contains(out, "gap help sync\n") {
+		t.Error("man page does not show the help command's examples")
 	}
 	if strings.Contains(out, "\n\n") {
 		t.Error("man page has a blank line")

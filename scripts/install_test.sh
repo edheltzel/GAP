@@ -79,7 +79,8 @@ chmod 755 "$tools/curl"
 
 mkdir -p "$work/tmp"
 run_install() {
-	env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" \
+	env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh \
+		XDG_DATA_HOME="$work/home/.local/share" XDG_CONFIG_HOME="$work/home/.config" \
 		GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$src.insteadOf" \
 		GIT_CONFIG_VALUE_0="$release_repo" PATH="$tools" \
 		sh "$installer" > "$work/out" 2>&1
@@ -138,7 +139,7 @@ chmod 755 "$tools/man"
 export MAN_FOUND="$work/pages/gap.1"
 if run_install && [ -f "$work/pages/gap.1" ] && ! grep -q MANPATH "$work/out"; then pass "man finding the page prints no hint"; else fail "man finding the page prints no hint"; cat "$work/out"; fi
 export MAN_FOUND="/usr/share/man/man1/other.1"
-if run_install && grep -q "export MANPATH=\"$(cd -P "$work/home/.local/share/man" && pwd -P):" "$work/out"; then pass "man missing the page prints the hint"; else fail "man missing the page prints the hint"; cat "$work/out"; fi
+if run_install && grep -qF "export MANPATH='$(cd -P "$work/home/.local/share/man" && pwd -P)':\"\$MANPATH\"" "$work/out"; then pass "man missing the page prints the hint"; else fail "man missing the page prints the hint"; cat "$work/out"; fi
 unset MAN_FOUND
 rm -f "$tools/man"
 

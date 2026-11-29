@@ -60,6 +60,7 @@ var manFiles = [][2]string{
 	{"~/.gap/recovery/", "Earlier versions of published policy files, newest three kept."},
 	{"~/.gap/state.json", "What gap installed, per component."},
 	{"~/.gap/published.json", "The ledger of every destination gap publishes to."},
+	{"~/.gap/tldr.json", "The tldr pages gap wrote, so it replaces only its own."},
 	{"~/.gap/checkout", "The source checkout a release build reads."},
 }
 
@@ -75,7 +76,7 @@ var manEnv = [][2]string{
 var manExit = [][2]string{
 	{"0", "Success, including drift kept with every destination complete."},
 	{"1", "An unknown command or extra arguments, a skipped destination, a failed step, or a refused change."},
-	{"2", "gap without a command, or gap tui, when stdin or stdout is not a terminal."},
+	{"2", "gap without a command, or gap tui, when stdin or stdout is not a terminal, NO_COLOR is set, or TERM is dumb."},
 }
 
 func manPage(root *cobra.Command) string {
@@ -103,7 +104,7 @@ func manPage(root *cobra.Command) string {
 	for _, g := range root.Groups() {
 		var cmds []*cobra.Command
 		for _, c := range root.Commands() {
-			if c.GroupID == g.ID && c.IsAvailableCommand() {
+			if c.GroupID == g.ID && manShown(c) {
 				cmds = append(cmds, c)
 			}
 		}
@@ -117,7 +118,7 @@ func manPage(root *cobra.Command) string {
 		}
 	}
 	for _, c := range root.Commands() {
-		if c.IsAvailableCommand() && !listed[c] {
+		if manShown(c) && !listed[c] {
 			manCommand(&b, c)
 		}
 	}
@@ -127,7 +128,7 @@ func manPage(root *cobra.Command) string {
 	manFlags(&b, root.NonInheritedFlags())
 	line(".SH EXAMPLES")
 	for _, c := range root.Commands() {
-		if c.GroupID != "start" || !c.IsAvailableCommand() || c.Example == "" {
+		if c.GroupID != "start" || !manShown(c) || c.Example == "" {
 			continue
 		}
 		if !strings.HasSuffix(b.String(), ".SH EXAMPLES\n") {
@@ -155,6 +156,13 @@ func manPage(root *cobra.Command) string {
 	return b.String()
 }
 
+func manShown(c *cobra.Command) bool {
+	if c.IsAvailableCommand() {
+		return true
+	}
+	return c.HasParent() && c.Name() == "help" && !c.Hidden && c.Deprecated == ""
+}
+
 func manCommand(b *strings.Builder, c *cobra.Command) {
 	b.WriteString(".TP\n" + commandTag(c) + "\n")
 	text := c.Long
@@ -180,7 +188,7 @@ func manCommand(b *strings.Builder, c *cobra.Command) {
 		roffExample(b, strings.Trim(c.Example, "\n"))
 	}
 	for _, sub := range c.Commands() {
-		if sub.IsAvailableCommand() {
+		if manShown(sub) {
 			manCommand(b, sub)
 		}
 	}
@@ -400,7 +408,7 @@ func manualBeside(exe string) (page, hint string, err error) {
 	if err := writeManual(exe, page); err != nil {
 		return page, "", err
 	}
-	return page, manpathHint(exe, page), nil
+	return page, manpathHint(page), nil
 }
 
 func writeManual(exe, page string) error {
@@ -411,7 +419,7 @@ func writeManual(exe, page string) error {
 	return publishReadable(page, text)
 }
 
-func manpathHint(exe, page string) string {
+func manpathHint(page string) string {
 	if _, err := exec.LookPath("man"); err != nil {
 		return ""
 	}
@@ -419,13 +427,15 @@ func manpathHint(exe, page string) string {
 	if err != nil {
 		return ""
 	}
-	cmd := exec.Command("man", "-w", "gap")
-	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	found, _ := cmd.Output()
+	found, _ := exec.Command("man", "-w", "gap").Output()
 	if got, err := filepath.EvalSymlinks(strings.TrimSpace(string(found))); err == nil && got == want {
 		return ""
 	}
-	return fmt.Sprintf("man cannot find %s yet; add this line to your shell config: export MANPATH=\"%s:$MANPATH\"", tildePath(want), filepath.Dir(filepath.Dir(want)))
+	root := filepath.Dir(filepath.Dir(page))
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	return fmt.Sprintf("man cannot find %s yet; add this line to your shell config: export MANPATH=%s:\"$MANPATH\"", tildePath(page), shellQuote(root))
 }
 
 func publishReadable(path string, data []byte) error {
