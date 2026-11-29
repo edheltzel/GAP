@@ -76,7 +76,7 @@ function initMobileToc(root: HTMLElement): () => void {
   );
 
   const FIELDS = "select, input, textarea, [contenteditable], [role=listbox], [role=combobox], [role=menu]";
-  const ACTIVATORS = "button, summary, a, [role=button], [role=menuitem], [role=option], [role=tab]";
+  const ACTIVATORS = "button, summary, [role=button], [role=menuitem], [role=option], [role=tab]";
   const ACTIVATION_KEYS = new Set([" ", "Spacebar", "Enter"]);
   const NAV_KEYS = new Set([
     "ArrowUp",

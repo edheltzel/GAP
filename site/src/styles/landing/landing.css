@@ -809,7 +809,7 @@ h1 .l3 {
   border: 1px solid var(--b2);
   border-radius: var(--lb-radius);
   background: var(--s1);
-  touch-action: pinch-zoom;
+  touch-action: pan-x pan-y pinch-zoom;
 }
 
 .lb-cap {
