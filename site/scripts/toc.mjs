@@ -72,6 +72,11 @@ try {
       await page.waitForFunction(() => Math.abs(document.getElementById('gap').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
+      await page.setViewportSize({ width: viewport.width, height: 844 });
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('policy');
+      await page.waitForFunction(() => Math.abs(document.getElementById('policy').getBoundingClientRect().top) < 150);
+      await page.waitForTimeout(1100);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
     }
     console.log(`PASS TOC scrolling, restoration, resize and navigation ${viewport.width}x${viewport.height}`);
     await page.close();

@@ -3,6 +3,7 @@ import { mount } from "@cloudflare/nimbus-docs/client";
 const BAND_BOTTOM = 0.3;
 const SUPPRESS_MS = 1000;
 const SCROLL_EPSILON = 1;
+const ANCHOR_TOLERANCE = 2;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -64,16 +65,17 @@ function initMobileToc(root: HTMLElement): () => void {
   function resolve() {
     if (suppress) return;
 
-    const bandBottom = Math.max(
-      window.innerHeight * BAND_BOTTOM,
-      parseFloat(getComputedStyle(headings[0].el).scrollMarginTop),
-    );
+    const anchor = parseFloat(getComputedStyle(headings[0].el).scrollMarginTop);
+    const bandBottom = Math.max(window.innerHeight * BAND_BOTTOM, anchor);
+    let anchored = "";
     let active = "_top";
     for (const { slug, el } of headings) {
-      if (el.getBoundingClientRect().top > bandBottom + SCROLL_EPSILON) break;
+      const top = el.getBoundingClientRect().top;
+      if (top > bandBottom + SCROLL_EPSILON) break;
+      if (Math.abs(top - anchor) <= ANCHOR_TOLERANCE) anchored = slug;
       active = slug;
     }
-    setActive(active);
+    setActive(anchored || active);
   }
 
   let frame = 0;
