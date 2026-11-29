@@ -52,6 +52,10 @@ try {
       await page.waitForFunction(() => Math.abs(document.getElementById('manage-skills').getBoundingClientRect().top) < 150);
       await page.waitForTimeout(1100);
       await expectSection('manage-skills');
+      await page.locator('[data-nb-mobile-toc-select]').selectOption('components');
+      await page.waitForFunction(() => Math.abs(document.getElementById('components').getBoundingClientRect().top) < 150);
+      await page.waitForTimeout(1100);
+      await expectSection('components');
       await middleOfCommands();
       await page.locator('[data-nb-mobile-toc-select]').selectOption('_top');
       await page.waitForFunction(() => scrollY === 0);

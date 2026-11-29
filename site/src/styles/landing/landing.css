@@ -586,7 +586,10 @@ h1 .l3 {
 .base a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 44px;
+  min-inline-size: 44px;
+  text-align: center;
   color: inherit;
   text-decoration: none;
 }
@@ -849,6 +852,35 @@ h1 .l3 {
   border-color: var(--b4);
 }
 
+body:has(.lb:popover-open) {
+  visibility: hidden;
+  transition: visibility 0s linear 0.24s;
+}
+
+.lb:popover-open {
+  visibility: visible;
+}
+
+.shot-full {
+  display: none;
+}
+
+@supports not selector(:popover-open) {
+  .lb,
+  .shot-x {
+    display: none;
+  }
+  .shot {
+    cursor: default;
+  }
+  .shot-full {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--acc);
+  }
+}
+
 @media (max-width: 860px) {
   .spark { display: none; }
   /* The narrow disc sits under the install note. Keep that copy off the glyphs. */
@@ -897,7 +929,8 @@ h1 .l3 {
     animation: none;
   }
   .lb,
-  .lb::backdrop {
+  .lb::backdrop,
+  body:has(.lb:popover-open) {
     transition: none;
   }
 }

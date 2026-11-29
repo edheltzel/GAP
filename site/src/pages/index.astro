@@ -176,7 +176,10 @@ const around = (i: number) => ({
                 />
                 <span class="shot-x" aria-hidden="true">Expand</span>
               </button>
-              <figcaption><b>{label}</b> {detail}</figcaption>
+              <figcaption>
+                <b>{label}</b> {detail}
+                <a class="shot-full" href={image.src} aria-label={`Full size ${label} screenshot`}>Full size</a>
+              </figcaption>
             </figure>
           ))}
         </div>
