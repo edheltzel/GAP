@@ -204,9 +204,9 @@ distro packages, ~/.config/gap/gap.lock for packages you add. The store
 (~/.gap/store/<id>/<commit>) holds each locked commit; skills install from it without Node.
 A harness is a coding agent (Claude, Codex, Cursor, Pi, ...) whose files gap writes.
 
-sync never changes the lock; it installs what the lock records. pin locks a ref you name,
-and update moves a package to the newest commit of its configured ref. self-update updates
-the gap program itself and moves no package.
+gap sync never changes the lock; it installs what the lock records. gap pin locks a ref you
+name, and gap update moves a package to the newest commit of its configured ref. gap
+self-update updates the gap program itself and moves no package.
 
 Global vs project:
   global   ~/.config/gap/gap.toml. Distro skills go to ~/.agents/skills and ~/.claude/skills.

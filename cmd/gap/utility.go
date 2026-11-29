@@ -470,6 +470,10 @@ func updateUtilities(id string) (resultErr error) {
 	out := newReport(os.Stdout)
 	if len(ids) == 0 {
 		bar.step("", nil)
+		if slices.ContainsFunc(sortedIDs(d.Components), func(cid string) bool { return d.Components[cid].User }) {
+			out.println("Every added package has pin = true; name one to update it.")
+			return nil
+		}
 		out.println("No packages added; gap add owner/repo adds one.")
 		return nil
 	}

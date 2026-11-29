@@ -169,7 +169,9 @@ func checkComponents(id string) error {
 	if err := writeChecks(home, checks); err != nil {
 		return err
 	}
-	if behind > 0 {
+	if behind > 0 && id != "" {
+		out.next("gap update " + id + "    move " + id + " to the newest commit")
+	} else if behind > 0 {
 		out.next("gap update    move the packages to the newest commits")
 	}
 	if failed {
