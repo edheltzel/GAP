@@ -125,7 +125,7 @@ func TestTldrUnrecordedPageSaysInstalled(t *testing.T) {
 	}
 	t.Cleanup(func() { os.Chmod(state, 0o755) })
 	_, _, err := installTldr([]byte("# gap v1\n"))
-	if err == nil || !strings.Contains(err.Error(), "is installed, but gap could not record it") || !strings.Contains(err.Error(), "keep it as a foreign page") || readString(t, page) != "# gap v1\n" {
+	if err == nil || !strings.Contains(err.Error(), "is installed, but gap could not record it") || !strings.Contains(err.Error(), "may keep it as a foreign page") || readString(t, page) != "# gap v1\n" {
 		t.Fatalf("an unrecorded page must be reported as installed: %v", err)
 	}
 }

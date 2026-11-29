@@ -128,7 +128,7 @@ func placeTldr(path string, page []byte) (kept bool, err error) {
 		err = writeAtomic(ledgerPath, string(b)+"\n")
 	}
 	if err != nil {
-		return false, fmt.Errorf("tldr page %s is installed, but gap could not record it in %s, so a later run will keep it as a foreign page: %w", tildePath(path), tildePath(ledgerPath), err)
+		return false, fmt.Errorf("tldr page %s is installed, but gap could not record it in %s, so a later run may keep it as a foreign page: %w", tildePath(path), tildePath(ledgerPath), err)
 	}
 	return false, nil
 }
