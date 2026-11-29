@@ -25,6 +25,7 @@ func TestUtilityLifecycle(t *testing.T) {
 	}
 	write(t, filepath.Join(repo, "go.mod"), readString(t, "../../go.mod"))
 	write(t, filepath.Join(repo, "go.sum"), readString(t, "../../go.sum"))
+	writeTldrPackage(t, repo)
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
 	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n")
 	for _, args := range [][]string{

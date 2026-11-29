@@ -29,6 +29,16 @@ install_completions() {
 	fi
 }
 
+squote() {
+	rest=$1 quoted="" q="'"
+	while :; do
+		case "$rest" in
+		*"$q"*) quoted="$quoted${rest%%"$q"*}$q\\$q$q"; rest=${rest#*"$q"} ;;
+		*) printf "'%s%s'" "$quoted" "$rest"; return ;;
+		esac
+	done
+}
+
 install_man() (
 	man1="${1%/*}/../share/man/man1"
 	page=""
@@ -36,16 +46,20 @@ install_man() (
 		echo "Installed the manual: man gap"
 		pages="$(cd -P "$man1" 2>/dev/null && pwd -P)" || exit 0
 		mandir="$(cd -P "${1%/*}/../share/man" 2>/dev/null && pwd -P)" || exit 0
-		found="$(PATH="${1%/*}:$PATH" man -w gap 2>/dev/null || true)"
+		found="$(man -w gap 2>/dev/null || true)"
 		if command -v man >/dev/null 2>&1 && [ "$(cd -P "${found%/*}" 2>/dev/null && pwd -P)/${found##*/}" != "$pages/gap.1" ]; then
 			echo "man cannot find it yet. Add this line to your shell config, then open a new terminal:"
-			echo "  export MANPATH=\"$mandir:\$MANPATH\""
+			printf '  export MANPATH=%s:"$MANPATH"\n' "$(squote "$mandir")"
 		fi
 	else
 		[ -z "$page" ] || rm -f "$page" 2>/dev/null || :
 		echo "No manual installed. Run gap --help or gap <command> --help instead."
 	fi
 )
+
+install_tldr() {
+	"$1" tldr --install 2>/dev/null || :
+}
 
 sha256() {
 	if command -v shasum >/dev/null 2>&1; then
@@ -131,6 +145,7 @@ install_release() {
 	echo "Keep the checkout at $checkout; gap reads it when it runs."
 	install_completions "$bin/gap"
 	install_man "$bin/gap"
+	install_tldr "$bin/gap"
 	path_hint "$bin"
 }
 
@@ -168,4 +183,5 @@ echo "Installed $bin/gap"
 echo "Keep the source checkout at $PWD; gap reads it when it runs."
 install_completions "$bin/gap"
 install_man "$bin/gap"
+install_tldr "$bin/gap"
 path_hint "$bin"

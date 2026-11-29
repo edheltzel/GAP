@@ -3,33 +3,232 @@
 package main
 
 import (
+	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
 
-func TestWriteManualPublishesReadablePage(t *testing.T) {
-	dir := t.TempDir()
-	exe := filepath.Join(dir, "gap")
-	write(t, exe, "#!/bin/sh\necho .TH GAP 1\n")
+func fakeGap(t *testing.T, script string) (exe, page string) {
+	t.Helper()
+	root := t.TempDir()
+	exe = filepath.Join(root, "bin", "gap")
+	write(t, exe, script)
 	if err := os.Chmod(exe, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	page := filepath.Join(dir, "gap.1")
-	write(t, page, "old\n")
-	old := syscall.Umask(0o077)
-	err := writeManual(exe, page)
-	syscall.Umask(old)
-	if err != nil {
-		t.Fatal(err)
-	}
+	return exe, filepath.Join(root, "share", "man", "man1", "gap.1")
+}
+
+func withUmask(mask int, f func()) {
+	old := syscall.Umask(mask)
+	defer syscall.Umask(old)
+	f()
+}
+
+func TestInstallManualCreatesMissingPage(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\necho .TH GAP 1\n")
+	withUmask(0o077, func() { installManual(newReport(new(bytes.Buffer)), exe) })
 	info, err := os.Stat(page)
 	text, _ := os.ReadFile(page)
 	if err != nil || info.Mode().Perm() != 0o644 || string(text) != ".TH GAP 1\n" {
-		t.Fatalf("manual must be replaced and stay world readable: %v %v %q", err, info.Mode(), text)
+		t.Fatalf("missing manual must be installed world readable: %v %v %q", err, info, text)
 	}
-	if left, _ := filepath.Glob(filepath.Join(dir, "gap.1.*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(page), ".gap.1.*")); len(left) != 0 {
 		t.Fatalf("staging files left behind: %v", left)
+	}
+}
+
+func TestInstallManualReplacesAtomically(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\necho .TH GAP 1\n")
+	write(t, page, "old\n")
+	before, err := os.Stat(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withUmask(0o077, func() { installManual(newReport(new(bytes.Buffer)), exe) })
+	after, err := os.Stat(page)
+	if err != nil || os.SameFile(before, after) || after.Mode().Perm() != 0o644 || readString(t, page) != ".TH GAP 1\n" {
+		t.Fatalf("manual must be renamed into place, not rewritten: %v same=%v %v", err, os.SameFile(before, after), after)
+	}
+}
+
+func TestInstallManualFailureKeepsOldPage(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\nexit 3\n")
+	write(t, page, "old\n")
+	out := new(bytes.Buffer)
+	installManual(newReport(out), exe)
+	if readString(t, page) != "old\n" || !strings.Contains(out.String(), "not installed") {
+		t.Fatalf("a failed gap man must keep the old page and say so: %q\n%s", readString(t, page), out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(filepath.Dir(page), ".gap.1.*")); len(left) != 0 {
+		t.Fatalf("staging files left behind: %v", left)
+	}
+}
+
+func TestInstallManualFailureCreatesNothing(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\nexit 3\n")
+	installManual(newReport(new(bytes.Buffer)), exe)
+	if _, err := os.Stat(filepath.Dir(page)); !os.IsNotExist(err) {
+		t.Fatalf("a failed gap man must not create %s: %v", filepath.Dir(page), err)
+	}
+}
+
+func TestManInstallWritesBesideBinary(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\necho .TH GAP 1\n")
+	old := selfPath
+	selfPath = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { selfPath = old })
+	out, err := runGap(t, "man", "--install")
+	if err != nil || !strings.Contains(out, "Installed the manual") || readString(t, page) != ".TH GAP 1\n" {
+		t.Fatalf("gap man --install: %v\n%s", err, out)
+	}
+}
+
+func TestInstallTldrFromKeepsForeignPage(t *testing.T) {
+	exe, _ := fakeGap(t, "#!/bin/sh\necho '# gap new'\n")
+	dir := t.TempDir()
+	page := filepath.Join(dir, "gap.page.md")
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + " (env variable)\n"})
+	write(t, page, "# my gap notes\n")
+	out := new(bytes.Buffer)
+	installTldrFrom(newReport(out), exe)
+	if readString(t, page) != "# my gap notes\n" || !strings.Contains(out.String(), "kept it") {
+		t.Fatalf("self-update must keep a hand-edited page and say so: %q\n%s", readString(t, page), out)
+	}
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	installTldrFrom(newReport(out), exe)
+	if readString(t, page) != "# gap new\n" {
+		t.Fatalf("a removed page must be written again: %q\n%s", readString(t, page), out)
+	}
+}
+
+func TestPlaceTldrKeepsUntrackedPaths(t *testing.T) {
+	dir := t.TempDir()
+	same := filepath.Join(dir, "same.md")
+	write(t, same, "# gap\n")
+	mine := filepath.Join(dir, "mine.md")
+	write(t, mine, "# gap\n")
+	link := filepath.Join(dir, "link.md")
+	if err := os.Symlink(mine, link); err != nil {
+		t.Fatal(err)
+	}
+	dangling := filepath.Join(dir, "dangling.md")
+	if err := os.Symlink(filepath.Join(dir, "gone.md"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(dir, "folder.md")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{same, link, dangling, folder} {
+		before, _ := os.Readlink(path)
+		if kept, err := placeTldr(path, []byte("# gap\n")); err != nil || !kept {
+			t.Fatalf("%s must be kept: kept=%v %v", path, kept, err)
+		}
+		if after, _ := os.Readlink(path); after != before {
+			t.Fatalf("%s changed from %q to %q", path, before, after)
+		}
+	}
+	if readString(t, same) != "# gap\n" {
+		t.Fatalf("untracked page rewritten: %q", readString(t, same))
+	}
+	if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
+		t.Fatalf("folder replaced: %v %v", info, err)
+	}
+}
+
+func fakeMan(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "man"), script)
+	if err := os.Chmod(filepath.Join(dir, "man"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestManpathHint(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "it's $HOME")
+	pages := filepath.Join(root, "pages")
+	share := filepath.Join(root, "prefix", "share", "man")
+	if err := os.MkdirAll(pages, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(share, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(pages, filepath.Join(share, "man1")); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(share, "man1", "gap.1")
+	write(t, page, ".TH GAP 1\n")
+	realShare, err := filepath.EvalSymlinks(share)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MAN_FOUND", page)
+	fakeMan(t, "#!/bin/sh\necho \"$MAN_FOUND\"\n")
+	if hint := manpathHint(page); hint != "" {
+		t.Fatalf("man finding the page must print no hint: %s", hint)
+	}
+	t.Setenv("MAN_FOUND", "/usr/share/man/man1/other.1")
+	t.Setenv("MANPATH", "")
+	_, line, ok := strings.Cut(manpathHint(page), "export ")
+	if !ok || line != "MANPATH="+shellQuote(realShare)+`:"$MANPATH"` {
+		t.Fatalf("hint must name the share/man folder holding man1, quoted: %s", line)
+	}
+	got, err := exec.Command("/bin/sh", "-c", line+`; printf %s "$MANPATH"`).Output()
+	if err != nil || string(got) != realShare+":" {
+		t.Fatalf("hint must survive the shell: %q %v", got, err)
+	}
+}
+
+func TestManpathHintUsesCallerPath(t *testing.T) {
+	exe, page := fakeGap(t, "#!/bin/sh\necho .TH GAP 1\n")
+	write(t, page, ".TH GAP 1\n")
+	t.Setenv("MAN_FOUND", page)
+	t.Setenv("GAP_BIN", filepath.Dir(exe))
+	fakeMan(t, "#!/bin/sh\ncase \":$PATH:\" in *\":$GAP_BIN:\"*) echo \"$MAN_FOUND\" ;; esac\n")
+	if hint := manpathHint(page); !strings.Contains(hint, "export MANPATH=") {
+		t.Fatalf("a bin folder off PATH must not hide the hint: %q", hint)
+	}
+}
+
+func TestSelfUpdateInstallsNewBinaryPages(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	e.advanceOrigin(t)
+	dir := t.TempDir()
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + " (OS convention)\n"})
+	buildGap = func(root, source, out string) error {
+		return os.WriteFile(out, []byte("#!/bin/sh\ncase \"$1\" in man) echo .TH NEW ;; tldr) echo '# new gap' ;; esac\n"), 0o755)
+	}
+	if code, out := selfUpdateRun(t); code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	man := filepath.Join(filepath.Dir(filepath.Dir(e.exe)), "share", "man", "man1", "gap.1")
+	if got := readString(t, man); got != ".TH NEW\n" {
+		t.Fatalf("manual %q, want the new binary's", got)
+	}
+	if got := readString(t, filepath.Join(dir, "gap.page.md")); got != "# new gap\n" {
+		t.Fatalf("tldr page %q, want the new binary's", got)
+	}
+}
+
+func TestInstallTldrPublishesReadablePage(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "custom pages")
+	stubTldr(t, map[string]string{"--show-paths": "Custom pages dir: " + dir + "/ (OS convention)\n"})
+	var target tldrTarget
+	var err error
+	withUmask(0o077, func() { target, _, err = installTldr([]byte("# gap\n")) })
+	path := target.path
+	info, statErr := os.Stat(path)
+	if err != nil || statErr != nil || path != filepath.Join(dir, "gap.page.md") || info.Mode().Perm() != 0o644 || readString(t, path) != "# gap\n" {
+		t.Fatalf("tldr page must land in tealdeer's custom dir, world readable: %q %v %v %v", path, err, statErr, info)
 	}
 }

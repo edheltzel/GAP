@@ -85,6 +85,8 @@ build() {
 	mkdir -p "$home/src" "$home/.gap"
 	cp "$root/go.mod" "$root/go.sum" "$home/src/"
 	cp -R "$root/cmd" "$home/src/cmd"
+	mkdir -p "$home/src/docs"
+	cp -R "$root/docs/tldr" "$home/src/docs/tldr"
 	# The installed gap bakes its checkout in with -X main.sourceRootFor, and a
 	# plain build records no path, so sourceRoot falls through to checkoutRoot
 	# and reads ~/.gap/checkout. Point it at a checkout inside the demo.
