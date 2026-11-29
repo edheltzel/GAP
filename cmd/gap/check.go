@@ -170,7 +170,7 @@ func checkComponents(id string) error {
 		return err
 	}
 	if behind > 0 && id != "" {
-		out.next("gap update " + id + "    move " + id + " to the newest commit")
+		out.next("gap update " + cliArg(id) + "    move " + id + " to the newest commit")
 	} else if behind > 0 {
 		out.next("gap update    move the packages to the newest commits")
 	}
