@@ -49,7 +49,7 @@ install_man() (
 		found="$(man -w gap 2>/dev/null || true)"
 		if command -v man >/dev/null 2>&1 && [ "$(cd -P "${found%/*}" 2>/dev/null && pwd -P)/${found##*/}" != "$pages/gap.1" ]; then
 			echo "man cannot find it yet. Add this line to your shell config, then open a new terminal:"
-			echo "  export MANPATH=$(squote "$mandir"):\"\$MANPATH\""
+			printf '  export MANPATH=%s:"$MANPATH"\n' "$(squote "$mandir")"
 		fi
 	else
 		[ -z "$page" ] || rm -f "$page" 2>/dev/null || :

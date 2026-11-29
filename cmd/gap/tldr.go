@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +51,7 @@ func tldrCmd() *cobra.Command {
 				return nil
 			}
 			if kept {
-				fmt.Fprintln(cmd.ErrOrStderr(), tldrKeptNote(path))
+				fmt.Fprintln(cmd.OutOrStdout(), tldrKeptNote(path))
 				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Installed the tldr page %s: tldr gap\n", tildePath(path))
@@ -86,37 +87,166 @@ func pageHash(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func readTldrLedger(path string) (map[string][]string, error) {
+	ledger := map[string][]string{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return ledger, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(b, &ledger); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if ledger == nil {
+		ledger = map[string][]string{}
+	}
+	return ledger, nil
+}
+
+func writeTldrLedger(path string, ledger map[string][]string) error {
+	b, err := json.MarshalIndent(ledger, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(path, string(b)+"\n")
+}
+
 func placeTldr(path string, page []byte) (kept bool, err error) {
 	ledgerPath, err := tldrLedgerPath()
 	if err != nil {
 		return false, err
 	}
-	ledger := map[string]string{}
-	if b, err := os.ReadFile(ledgerPath); err == nil {
-		if err := json.Unmarshal(b, &ledger); err != nil {
-			return false, fmt.Errorf("%s: %w", ledgerPath, err)
+	unlock, err := lockPath(ledgerPath + ".lock")
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	ledger, err := readTldrLedger(ledgerPath)
+	if err != nil {
+		return false, err
+	}
+	known := ledger[path]
+	if _, err := os.Lstat(path); err == nil {
+		if !ownedTldr(path, known) {
+			return true, nil
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	cur, err := os.ReadFile(path)
-	switch {
-	case err == nil:
-		if !bytes.Equal(cur, page) && ledger[path] != pageHash(cur) {
-			return true, nil
+	want := pageHash(page)
+	if !slices.Contains(known, want) {
+		ledger[path] = append(slices.Clone(known), want)
+		if err := writeTldrLedger(ledgerPath, ledger); err != nil {
+			return false, err
 		}
-	case !errors.Is(err, os.ErrNotExist):
+	}
+	if kept, err = swapTldr(path, page, known); err != nil {
 		return false, err
 	}
-	if err := publishReadable(path, page); err != nil {
+	if kept {
+		ledger[path] = known
+	} else {
+		ledger[path] = []string{want}
+	}
+	if len(ledger[path]) == 0 {
+		delete(ledger, path)
+	}
+	return kept, writeTldrLedger(ledgerPath, ledger)
+}
+
+func ownedTldr(path string, known []string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	return err == nil && slices.Contains(known, pageHash(b))
+}
+
+func swapTldr(path string, page []byte, known []string) (kept bool, err error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return false, err
 	}
-	ledger[path] = pageHash(page)
-	b, err := json.MarshalIndent(ledger, "", "  ")
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".old-")
 	if err != nil {
 		return false, err
 	}
-	return false, writeAtomic(ledgerPath, string(b)+"\n")
+	old := f.Name()
+	f.Close()
+	keepOld := false
+	defer func() {
+		if !keepOld {
+			os.Remove(old)
+		}
+	}()
+	moved := true
+	if err := os.Rename(path, old); errors.Is(err, os.ErrNotExist) {
+		moved = false
+	} else if err != nil {
+		return false, err
+	}
+	if moved && !ownedTldr(old, known) {
+		if err := restoreDisplaced(old, path); err != nil {
+			keepOld = true
+			return false, fmt.Errorf("%s changed while gap installed its tldr page; the earlier page is at %s: %w", path, old, err)
+		}
+		return true, nil
+	}
+	err = createExclusive(path, page)
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.Is(err, os.ErrExist):
+		return true, nil
+	case moved:
+		if rerr := restoreDisplaced(old, path); rerr != nil {
+			keepOld = true
+			return false, fmt.Errorf("%w; the earlier page is at %s", err, old)
+		}
+	}
+	return false, err
+}
+
+func restoreDisplaced(old, path string) error {
+	info, err := os.Lstat(old)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(old)
+		if err != nil {
+			return err
+		}
+		return os.Symlink(target, path)
+	}
+	if err := os.Link(old, path); err == nil || errors.Is(err, os.ErrExist) {
+		return err
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return os.ErrExist
+	}
+	return os.Rename(old, path)
+}
+
+func createExclusive(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chmod(0o644)
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return err
 }
 
 func tldrPagePath() string {

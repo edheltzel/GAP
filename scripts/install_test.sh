@@ -163,6 +163,8 @@ TLDR
 	chmod 755 "$tools/tldr"
 	page="$work/home/tldr custom/gap.page.md"
 	if run_install && cmp -s "$page" "$here/../docs/tldr/gap.md" && grep -q "Installed the tldr page" "$work/out"; then pass "real gap installs the tldr page where tldr --show-paths says"; else fail "real gap installs the tldr page where tldr --show-paths says"; cat "$work/out"; fi
+	echo "# my gap notes" > "$page"
+	if run_install && [ "$(cat "$page")" = "# my gap notes" ] && grep -q "was not written by gap; kept it" "$work/out"; then pass "real gap keeps a hand-edited tldr page and says so"; else fail "real gap keeps a hand-edited tldr page and says so"; cat "$work/out"; fi
 	if [ "$(head -n 1 "$work/home/.local/share/man/man1/gap.1" | cut -c1-10)" = ".TH GAP 1 " ]; then pass "real gap installs its manual"; else fail "real gap installs its manual"; cat "$work/out"; fi
 	rm -f "$tools/tldr"
 fi

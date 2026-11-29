@@ -67,7 +67,7 @@ var manFiles = [][2]string{
 var manEnv = [][2]string{
 	{"CODEX_HOME", "Codex home for the published policy and hooks. Unset or empty means ~/.codex; a relative path is refused."},
 	{"JCODE_HOME", "jcode home for the prompt overlay and skills. Unset means ~/.jcode; empty or relative is refused."},
-	{"NO_COLOR", "Plain output without colors. Plain gap prints help instead of opening the TUI."},
+	{"NO_COLOR", "When set and not empty: plain output without colors, and plain gap prints help instead of opening the TUI."},
 	{"TERM", "dumb has the same effect as NO_COLOR."},
 	{"VISUAL, EDITOR", "The editor the TUI opens, in that order; vi when both are unset."},
 	{"SHELL", "The shell gap completion --install writes for when none is named."},
@@ -76,7 +76,7 @@ var manEnv = [][2]string{
 var manExit = [][2]string{
 	{"0", "Success, including drift kept with every destination complete."},
 	{"1", "An unknown command or extra arguments, a skipped destination, a failed step, or a refused change."},
-	{"2", "gap without a command, or gap tui, when stdin or stdout is not a terminal, NO_COLOR is set, or TERM is dumb."},
+	{"2", "gap without a command, or gap tui, when stdin or stdout is not a terminal, NO_COLOR is set and not empty, or TERM is dumb."},
 }
 
 func manPage(root *cobra.Command) string {
