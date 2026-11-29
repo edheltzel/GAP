@@ -101,10 +101,14 @@ try {
       await page.evaluate(() => window.scrollBy(0, 40));
       await page.waitForTimeout(300);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
-      await page.locator('button').filter({ visible: true }).first().focus();
+      const themeBefore = await page.evaluate(() => document.documentElement.getAttribute('data-mode'));
+      await page.locator('[data-nb-theme-toggle]').filter({ visible: true }).first().focus();
       await page.keyboard.press('Space');
+      await page.waitForFunction((before) => document.documentElement.getAttribute('data-mode') !== before, themeBefore);
       await page.waitForTimeout(300);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
+      await page.keyboard.press('Space');
+      await page.waitForFunction((before) => document.documentElement.getAttribute('data-mode') === before, themeBefore);
       await page.mouse.move(200, 600);
       await page.mouse.wheel(0, -40);
       await page.waitForTimeout(300);

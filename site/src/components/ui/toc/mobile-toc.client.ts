@@ -75,8 +75,9 @@ function initMobileToc(root: HTMLElement): () => void {
     { signal: controller.signal },
   );
 
-  const KEY_CONSUMERS =
-    "button, select, input, textarea, summary, [contenteditable], [role=button], [role=menuitem], [role=option], [role=tab]";
+  const FIELDS = "select, input, textarea, [contenteditable], [role=listbox], [role=combobox], [role=menu]";
+  const ACTIVATORS = "button, summary, a, [role=button], [role=menuitem], [role=option], [role=tab]";
+  const ACTIVATION_KEYS = new Set([" ", "Spacebar", "Enter"]);
   const NAV_KEYS = new Set([
     "ArrowUp",
     "ArrowDown",
@@ -98,7 +99,10 @@ function initMobileToc(root: HTMLElement): () => void {
     (e) => {
       if (!NAV_KEYS.has(e.key)) return;
       const target = e.target;
-      if (target instanceof Element && target.closest(KEY_CONSUMERS)) return;
+      if (target instanceof Element) {
+        if (target.closest(FIELDS)) return;
+        if (ACTIVATION_KEYS.has(e.key) && target.closest(ACTIVATORS)) return;
+      }
       releasePin();
     },
     { signal: controller.signal },
