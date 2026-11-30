@@ -660,7 +660,7 @@ func (r *addRun) fetch() error {
 
 func (r *addRun) resolve() error {
 	var err error
-	var head, checkout string
+	var head string
 	r.explicitRef, r.repo, r.ref = r.src.Ref, sourceRepo(r.src), r.src.Ref
 	if r.src.Kind == "local" {
 		local, err := resolveLocalSource(r.src.Local)
@@ -671,7 +671,7 @@ func (r *addRun) resolve() error {
 			r.note = fmt.Sprintf("Note: %s has uncommitted changes; gap installs commit %s", r.src.Local, local.commit[:7])
 		}
 		r.repo, r.url, r.ref, r.commit, r.src.Subpath, r.explicitRef = local.root, local.root, local.ref, local.commit, local.sub, ""
-		head, checkout = local.commit, local.ref
+		head = local.commit
 	} else if r.url, err = cloneURL(r.repo); err != nil {
 		return err
 	}
@@ -687,7 +687,7 @@ func (r *addRun) resolve() error {
 	existing := r.d.Components[r.id]
 	reuse := r.readd && existing.ProjectOnly && r.prev.Commit != ""
 	if r.opts.List {
-		reuse = reuse && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath)
+		reuse = reuse && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath) && (r.explicitRef == "" || r.explicitRef == r.prev.Ref)
 	}
 	if r.readd && (!r.opts.List || reuse) {
 		if err := r.readTrack(existing); err != nil {
@@ -712,7 +712,7 @@ func (r *addRun) resolve() error {
 		}
 		r.repo, r.ref, r.commit = existing.Repo, r.track, r.prev.Commit
 		r.url, _ = cloneURL(existing.Repo)
-	} else if r.src.Kind != "local" || (r.held != "" && r.ref != checkout) {
+	} else if r.src.Kind != "local" || r.held != "" {
 		if r.url, r.ref, r.commit, err = resolveRemote(r.url, r.ref); err != nil {
 			return err
 		}

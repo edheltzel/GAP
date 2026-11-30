@@ -1131,6 +1131,19 @@ func TestReaddListIgnoresProjectConfigForGlobalPackage(t *testing.T) {
 	}
 }
 
+func TestReaddListOtherRefSkipsProjectConfig(t *testing.T) {
+	e, source, _ := newOverrideEnv(t)
+	if code := run(addProjectArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	write(t, projectConfigFile(e.project), "[components.util\n")
+	var code int
+	_, stderr := captureStd(t, func() { code = run([]string{"add", source + "#next", "--id", "util", "--list"}) })
+	if code != 0 {
+		t.Fatalf("list exited %d:\n%s", code, stderr)
+	}
+}
+
 func TestReaddOutsideProjectComparesRegisteredRef(t *testing.T) {
 	e, source, next := newOverrideEnv(t)
 	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
