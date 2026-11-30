@@ -109,11 +109,14 @@ func chooseGroups(groups []syncGroup, only, skip []string, yes bool) (map[string
 			return nil, fmt.Errorf("unknown sync group %q; choose from: %s", id, strings.Join(ids, ", "))
 		}
 	}
+	if agentMode() && !yes && len(only) == 0 && len(skip) == 0 {
+		return nil, syncInteraction(ids)
+	}
 	sel := map[string]bool{}
 	for _, id := range ids {
 		sel[id] = (len(only) == 0 || slices.Contains(only, id)) && !slices.Contains(skip, id)
 	}
-	if yes || len(only) > 0 || len(skip) > 0 || agentMode() || !termReady() {
+	if yes || len(only) > 0 || len(skip) > 0 || !termReady() {
 		printPreview(groups, sel)
 		return sel, nil
 	}

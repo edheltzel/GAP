@@ -41,7 +41,7 @@ var safetyTable = map[string]commandSafety{
 	"self-update": {Note: "replaces the gap program; moves no package"},
 	"source":      {},
 	"status":      {},
-	"sync":        {MayPrompt: true, NonInteractiveFlags: []string{"yes", "only", "skip"}, Note: "never changes the lock; a foreign policy file or a drift choice is INTERACTION_REQUIRED in agent mode"},
+	"sync":        {MayPrompt: true, NonInteractiveFlags: []string{"yes", "only", "skip"}, Note: "never changes the lock; without --yes, --only, or --skip, a foreign policy file, or a drift choice is INTERACTION_REQUIRED in agent mode"},
 	"tldr":        {Note: "prints the page; --install writes it where tealdeer reads it"},
 	"tui":         {MayPrompt: true, Note: "needs a person at a terminal; agent mode refuses it with INTERACTION_REQUIRED"},
 	"uninstall":   {MutatesLock: true, MayPrompt: true, NonInteractiveFlags: []string{"yes", "dry-run"}},

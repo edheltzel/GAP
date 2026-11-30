@@ -257,6 +257,15 @@ func addInteraction() error {
 	}
 }
 
+func syncInteraction(ids []string) error {
+	return &axiError{
+		Code:     codeInteraction,
+		Message:  "gap sync needs a yes to publish in agent mode; nothing was written",
+		Hint:     "--yes syncs every group; --only or --skip picks from: " + strings.Join(ids, ", "),
+		RetryCmd: retryWith("--yes"),
+	}
+}
+
 func untrustedHook(c component, message string) *axiError {
 	return &axiError{
 		Code:     codeUntrusted,
