@@ -299,7 +299,11 @@ func (m *tuiModel) helpGroups() [][]key.Binding {
 	}
 	nav := []key.Binding{k.Up, k.Down, k.Top, k.Bottom, b("ctrl+d/u", "half page"), b("ctrl+f/b", "full page")}
 	if m.mode == modeDetail {
-		return [][]key.Binding{append(nav, b("pgup/pgdn", "page")), {b("esc/enter/q", "back"), k.Help}}
+		general := []key.Binding{b("esc/enter/q", "back"), k.Help}
+		if m.tab == tabProjects {
+			general = append(general, k.Copy)
+		}
+		return [][]key.Binding{append(nav, b("pgup/pgdn", "page")), general}
 	}
 	if m.tab != tabStatus {
 		nav = append(nav, b("H/M/L", "screen top/mid/bottom"))
@@ -316,7 +320,7 @@ func (m *tuiModel) helpGroups() [][]key.Binding {
 	case tabItems:
 		return [][]key.Binding{nav, views, {k.Add, k.Edit, k.Mark, k.Delete, k.Disable}, {k.Update, k.UpdateAll, k.Check, k.CheckAll}, general}
 	case tabProjects:
-		return [][]key.Binding{nav, views, {k.Add, b("e", "open its gap.toml"), k.Forget}, general}
+		return [][]key.Binding{nav, views, {k.Add, b("e", "open its gap.toml"), k.Forget, k.Copy}, general}
 	}
 	return [][]key.Binding{nav, views, general}
 }
@@ -641,7 +645,11 @@ func (m *tuiModel) projectDetailLines() []string {
 	case p.Missing:
 		return append(lines, "", m.st.bad.Render("This folder no longer exists."), m.st.faint.Render("f forgets it."))
 	case p.Err != nil:
-		return append(lines, "", m.st.bad.Render(firstLine(p.Err.Error())))
+		lines = append(lines, "", m.st.bad.Render(firstLine(p.Err.Error())))
+		if repairCommand(p.Err) != "" {
+			lines = append(lines, m.st.faint.Render("y copies the command."))
+		}
+		return lines
 	}
 	lines = append(lines, m.st.faint.Render("profile ")+p.Profile, "")
 	if len(p.Items) == 0 {
