@@ -21,8 +21,9 @@ func TestTUIRunCancelStopsDescendants(t *testing.T) {
 	tuiStopGrace = 300 * time.Millisecond
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
+	ready := fifo(t, filepath.Join(dir, "ready"))
 	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+".tmp\"\nmv \""+pidFile+".tmp\" \""+pidFile+"\"\nwait\n")
+	write(t, script, "#!/bin/sh\n(trap '' INT TERM; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\nread ok < \""+ready+"\"\necho $! > \""+pidFile+".tmp\"\nmv \""+pidFile+".tmp\" \""+pidFile+"\"\nwait\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -57,12 +58,10 @@ func TestTUIRunCleanExitStopsDescendants(t *testing.T) {
 	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
 	tuiStopGrace = 300 * time.Millisecond
 	dir := t.TempDir()
-	life := filepath.Join(dir, "life")
-	if err := syscall.Mkfifo(life, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	life := fifo(t, filepath.Join(dir, "life"))
+	ready := fifo(t, filepath.Join(dir, "ready"))
 	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; exec 3>\""+life+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\n")
+	write(t, script, "#!/bin/sh\n(trap '' INT TERM; exec 3>\""+life+"\"; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\nread ok < \""+ready+"\"\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -95,8 +94,9 @@ func TestTUIRunCleanExitFailsWhenAHookExitsOnSignal(t *testing.T) {
 	tuiStopGrace = 300 * time.Millisecond
 	t.Setenv("GAP_TEST_AS_GAP", "")
 	dir := t.TempDir()
+	ready := fifo(t, filepath.Join(dir, "ready"))
 	script := filepath.Join(dir, "gap")
-	body := "#!/bin/sh\n(trap 'exit 0' TERM; /bin/echo ready >/dev/null; while :; do /bin/sleep 0.2; done) >/dev/null 2>&1 &\n"
+	body := "#!/bin/sh\n(trap 'exit 0' TERM; /bin/sleep 30 & echo > \"" + ready + "\"; wait) >/dev/null 2>&1 &\nread ok < \"" + ready + "\"\n"
 	write(t, script, body)
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
@@ -114,10 +114,10 @@ func TestTUIRunForeignGroupDoesNotHoldTheBatch(t *testing.T) {
 	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
 	tuiStopGrace = 300 * time.Millisecond
 	dir := t.TempDir()
-	ready := filepath.Join(dir, "ready")
+	ready := fifo(t, filepath.Join(dir, "ready"))
 	pidFile := filepath.Join(dir, "pid")
 	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' TERM; /bin/sh -c 'echo $$ >> \""+pidFile+"\"; echo ready >> \""+ready+"\"; exec /bin/sleep 30') &\n")
+	write(t, script, "#!/bin/sh\n(trap '' TERM; /bin/sh -c 'echo $$ >> \""+pidFile+"\"; echo ready > \""+ready+"\"; exec /bin/sleep 30') &\nread ok < \""+ready+"\"\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -172,8 +172,9 @@ func TestTUIRunLateCancelStopsDescendants(t *testing.T) {
 	tuiStopGrace = 300 * time.Millisecond
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
+	ready := fifo(t, filepath.Join(dir, "ready"))
 	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+"\"\necho started\n")
+	write(t, script, "#!/bin/sh\n(trap '' INT TERM; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+"\"\nread ok < \""+ready+"\"\necho started\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +211,9 @@ func TestTUIRunStopDuringOutputStartsGraceAtOnce(t *testing.T) {
 	tuiStopGrace = time.Second
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
+	ready := fifo(t, filepath.Join(dir, "ready"))
 	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+"\"\necho started\n")
+	write(t, script, "#!/bin/sh\n(trap '' INT TERM; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+"\"\nread ok < \""+ready+"\"\necho started\n")
 	if err := os.Chmod(script, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -241,6 +243,14 @@ func TestTUIRunStopDuringOutputStartsGraceAtOnce(t *testing.T) {
 	if dead > 1600*time.Millisecond {
 		t.Fatalf("descendant outlived the %v grace by running %v after Stop while output was still delivered", tuiStopGrace, dead)
 	}
+}
+
+func fifo(t *testing.T, path string) string {
+	t.Helper()
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestTUIReadyNeedsTerminalStdout(t *testing.T) {
