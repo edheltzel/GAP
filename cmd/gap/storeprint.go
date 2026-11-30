@@ -120,7 +120,7 @@ func storePrint(dir string) (string, bool) {
 		if !printEntry(h, rel, path, false, start) {
 			return errPrintMiss
 		}
-		if (strings.EqualFold(d.Name(), ".gitattributes") || rel == attributes) && !d.IsDir() && (!d.Type().IsRegular() || namesFilter(path)) {
+		if (strings.EqualFold(d.Name(), ".gitattributes") || strings.EqualFold(rel, attributes)) && (!d.Type().IsRegular() || namesFilter(path)) {
 			return errPrintMiss
 		}
 		return nil

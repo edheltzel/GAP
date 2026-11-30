@@ -521,14 +521,23 @@ func TestSkillPrintRefusesFilterAttributes(t *testing.T) {
 	})
 	t.Run("symlinked attributes", func(t *testing.T) {
 		e, _, dest, _ := printedSkill(t)
-		outside := filepath.Join(t.TempDir(), "big")
-		write(t, outside, "*.md text\n")
-		if err := os.Symlink(outside, filepath.Join(dest, ".gitattributes")); err != nil {
+		write(t, filepath.Join(dest, "attrs"), "*.md text\n")
+		if err := os.Symlink("attrs", filepath.Join(dest, ".gitattributes")); err != nil {
 			t.Fatal(err)
 		}
 		settle()
 		if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); ok {
 			t.Fatal("a symlinked .gitattributes must not print")
+		}
+	})
+	t.Run("attributes folder", func(t *testing.T) {
+		e, _, dest, _ := printedSkill(t)
+		if err := os.Mkdir(filepath.Join(dest, ".gitattributes"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		settle()
+		if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); ok {
+			t.Fatal("a .gitattributes folder must not print")
 		}
 	})
 }
