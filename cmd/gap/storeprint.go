@@ -101,6 +101,9 @@ func storePrint(dir string) (string, bool) {
 	if !printGitInputs(h, start, filepath.Join(dir, ".git", "config")) {
 		return "", false
 	}
+	if _, err := os.Lstat(filepath.Join(dir, ".git", "config.worktree")); !errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
 	attributes := filepath.Join(".git", "info", "attributes")
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -172,11 +175,25 @@ func gitPathsAbsolute() bool {
 }
 
 func namesFilter(path string) bool {
-	data, err := os.ReadFile(path)
+	data, err := readAttributes(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false
 	}
 	return err != nil || hasFilter(data)
+}
+
+func readAttributes(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		info, err = os.Stat(path)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errPrintMiss
+	}
+	return readRegular(path)
 }
 
 func hasFilter(data []byte) bool {
@@ -231,14 +248,14 @@ func printConfig(w io.Writer, path string, depth int, start time.Time) bool {
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		key, value, found := strings.Cut(line, "=")
-		if !found {
-			continue
-		}
 		if i := strings.LastIndex(key, "]"); i >= 0 {
 			key = key[i+1:]
 		}
 		key = strings.ToLower(strings.TrimSpace(key))
-		if !slices.Contains([]string{"path", "excludesfile", "attributesfile"}, key) {
+		if key == "worktreeconfig" {
+			return false
+		}
+		if !found || !slices.Contains([]string{"path", "excludesfile", "attributesfile"}, key) {
 			continue
 		}
 		ref, ok := configPath(path, value, key == "path")

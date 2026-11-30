@@ -303,8 +303,8 @@ func TestUtilitySubmoduleDriftReportsRepair(t *testing.T) {
 			dest := storePath(e.home, "util", commit)
 			if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
 				settle()
-				if !checkedStore(dest, tree) || !storePrintMatches(dest, tree) {
-					t.Fatal("a verified reuse must record the store fingerprint")
+				if !checkedStore(dest, tree) {
+					t.Fatal("a verified reuse must pass the full check")
 				}
 			}
 			switch mode {

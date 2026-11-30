@@ -451,6 +451,7 @@ func TestSkillPrintRefusesUnplainGitPaths(t *testing.T) {
 			e, home, dest, _ := printedSkill(t)
 			set(t)
 			resetGitInit(t)
+			settle()
 			if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); ok {
 				t.Fatalf("%s must not print", name)
 			}
@@ -462,6 +463,54 @@ func TestSkillPrintRefusesUnplainGitPaths(t *testing.T) {
 			}
 		})
 	}
+	t.Run("plain include", func(t *testing.T) {
+		e, _, dest, _ := printedSkill(t)
+		plainInclude(t)
+		resetGitInit(t)
+		settle()
+		if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); !ok {
+			t.Fatal("a plain include must print")
+		}
+	})
+}
+
+func TestSkillPrintRefusesFilterAttributes(t *testing.T) {
+	e, home, dest, _ := printedSkill(t)
+	src := realSkillDir(e, "do-todo")
+	clean := filepath.Join(t.TempDir(), "clean")
+	write(t, clean, "#!/bin/sh\ncat\n")
+	if err := os.Chmod(clean, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[filter \"strip\"]\n\tclean = "+clean+"\n\trequired = true\n"))
+	resetGitInit(t)
+	write(t, filepath.Join(src, ".gitattributes"), "*.md filter=strip\n")
+	for _, d := range entryDests(home, e, "do-todo") {
+		if d.LinkTo == "" {
+			write(t, filepath.Join(d.Dir, ".gitattributes"), "*.md filter=strip\n")
+		}
+	}
+	settle()
+	if ok, err := checkDrift(home, []manifestEntry{e}); err != nil || !ok {
+		t.Fatalf("checkDrift ok %v err %v", ok, err)
+	}
+	if _, ok := skillPrint(src, dest, nil); ok {
+		t.Fatal("a skill .gitattributes naming filter= must not print")
+	}
+	if err := os.Remove(clean); err != nil {
+		t.Fatal(err)
+	}
+	if n := entryDriftCount(e, home, "do-todo"); n == 0 {
+		t.Fatal("a removed required clean filter must report drift")
+	}
+	t.Run("attributes without filter", func(t *testing.T) {
+		e, _, dest, _ := printedSkill(t)
+		write(t, filepath.Join(dest, ".gitattributes"), "*.md text\n")
+		settle()
+		if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); !ok {
+			t.Fatal("a skill .gitattributes without filter= must print")
+		}
+	})
 }
 
 func TestSkillPrintKeepsFilterConfig(t *testing.T) {

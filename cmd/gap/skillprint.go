@@ -215,7 +215,7 @@ func printScratchAttributes(w io.Writer, tmp string) bool {
 		fmt.Fprintf(w, "attributes tree %q\n", path)
 		return true
 	}
-	data, err := os.ReadFile(path)
+	data, err := readAttributes(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		fmt.Fprintf(w, "attributes missing %q\n", path)
 		return true
@@ -273,6 +273,9 @@ func printTree(w io.Writer, label, dir string, start time.Time) bool {
 			return err
 		}
 		if !printEntry(w, label+" "+rel, path, false, start) {
+			return errPrintMiss
+		}
+		if d.Name() == ".gitattributes" && !d.IsDir() && namesFilter(path) {
 			return errPrintMiss
 		}
 		if d.Type()&fs.ModeSymlink != 0 {

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -322,6 +323,7 @@ func TestStorePrintRefusesUnplainGitPaths(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir, tree, _ := printedStore(t)
 			set(t)
+			settle()
 			if _, ok := storePrint(dir); ok {
 				t.Fatalf("%s must not print", name)
 			}
@@ -330,12 +332,114 @@ func TestStorePrintRefusesUnplainGitPaths(t *testing.T) {
 			}
 		})
 	}
+	t.Run("plain include", func(t *testing.T) {
+		dir, _, _ := printedStore(t)
+		plainInclude(t)
+		settle()
+		if _, ok := storePrint(dir); !ok {
+			t.Fatal("a plain include must print")
+		}
+	})
 }
 
 func gitConfigFile(t *testing.T, body string) string {
 	path := filepath.Join(t.TempDir(), "gitconfig")
 	write(t, path, body)
 	return path
+}
+
+func plainInclude(t *testing.T) {
+	t.Helper()
+	config := gitConfigFile(t, "[include]\n\tpath = local\n")
+	write(t, filepath.Join(filepath.Dir(config), "local"), "[core]\n\tautocrlf = false\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+}
+
+func TestStorePrintRefusesWorktreeConfig(t *testing.T) {
+	dir, tree, _ := printedStore(t)
+	ignore := filepath.Join(t.TempDir(), "ignore")
+	write(t, ignore, "extra.md\n")
+	for _, args := range [][]string{{"config", "extensions.worktreeConfig", "true"}, {"config", "--worktree", "core.excludesFile", ignore}} {
+		if _, err := git(dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(dir, "extra.md"), "ignored\n")
+	settle()
+	if !checkedStore(dir, tree) {
+		t.Fatal("the ignored file must pass the full check")
+	}
+	if _, ok := storePrint(dir); ok {
+		t.Fatal("extensions.worktreeConfig must not print")
+	}
+	write(t, ignore, "")
+	settle()
+	if got, err := storeState(dir, tree); err != nil || got != storeChanged {
+		t.Fatalf("store state: got %q err %v, want %q", got, err, storeChanged)
+	}
+	for name, set := range map[string]func(t *testing.T, dir string){
+		"extension only": func(t *testing.T, dir string) {
+			if _, err := git(dir, "config", "extensions.worktreeConfig", "true"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"config.worktree only": func(t *testing.T, dir string) {
+			write(t, filepath.Join(dir, ".git", "config.worktree"), "[core]\n\tautocrlf = false\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _, _ := printedStore(t)
+			set(t, dir)
+			settle()
+			if _, ok := storePrint(dir); ok {
+				t.Fatalf("%s must not print", name)
+			}
+		})
+	}
+}
+
+func TestStorePrintRefusesUnplainAttributesFile(t *testing.T) {
+	for name, create := range map[string]func(t *testing.T, path string){
+		"fifo": func(t *testing.T, path string) {
+			if err := syscall.Mkfifo(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"dir": func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, tree, _ := printedStore(t)
+			attrs := filepath.Join(t.TempDir(), "attrs")
+			create(t, attrs)
+			t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[core]\n\tattributesFile = "+attrs+"\n"))
+			local := filepath.Join(t.TempDir(), "local")
+			write(t, local, "*.md text\n")
+			if _, err := git(dir, "config", "core.attributesFile", local); err != nil {
+				t.Fatal(err)
+			}
+			settle()
+			done := make(chan bool, 1)
+			go func() {
+				_, ok := storePrint(dir)
+				done <- ok
+			}()
+			select {
+			case ok := <-done:
+				if ok {
+					t.Fatalf("a %s attributes file must not print", name)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("a %s attributes file hung the fingerprint", name)
+			}
+			if got, err := storeState(dir, tree); err != nil || got != storeOK {
+				t.Fatalf("store state: got %q err %v", got, err)
+			}
+		})
+	}
 }
 
 func TestStorePrintRefusesFilterAttributes(t *testing.T) {
