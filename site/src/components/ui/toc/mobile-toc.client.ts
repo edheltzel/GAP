@@ -2,6 +2,7 @@ import { mount } from "@cloudflare/nimbus-docs/client";
 
 const BAND_BOTTOM = 0.3;
 const SCROLL_EPSILON = 1;
+const GESTURE_MS = 400;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -48,11 +49,46 @@ function initMobileToc(root: HTMLElement): () => void {
     else if (pinnedSeen) pinned = null;
   }
 
+  let handFrom: number | null = null;
+  let handTimer = 0;
+  let handViewport = "";
+
+  function viewportKey(): string {
+    return `${window.innerWidth}x${window.innerHeight}x${document.documentElement.scrollHeight}`;
+  }
+
   function releasePin() {
     if (pinned === null) return;
+    const key = viewportKey();
+    if (handFrom === null || key !== handViewport) {
+      handFrom = window.scrollY;
+      handViewport = key;
+    }
+    clearTimeout(handTimer);
+    handTimer = window.setTimeout(() => {
+      releaseOnHandScroll();
+      handFrom = null;
+    }, GESTURE_MS);
+  }
+
+  function releaseOnHandScroll() {
+    if (handFrom === null) return;
+    if (pinned === null) {
+      handFrom = null;
+      return;
+    }
+    if (viewportKey() !== handViewport) {
+      handFrom = null;
+      clearTimeout(handTimer);
+      return;
+    }
+    if (Math.abs(window.scrollY - handFrom) <= SCROLL_EPSILON) return;
+    handFrom = null;
+    clearTimeout(handTimer);
     pinned = null;
     resolve();
   }
+
 
   // select → page
   select.addEventListener(
@@ -60,6 +96,8 @@ function initMobileToc(root: HTMLElement): () => void {
     () => {
       const slug = select.value;
       pinned = slug;
+      handFrom = null;
+      clearTimeout(handTimer);
       const el = slug === "_top" ? null : document.getElementById(slug);
       pinnedSeen = pinTargetVisible() === true;
 
@@ -131,6 +169,7 @@ function initMobileToc(root: HTMLElement): () => void {
 
   let frame = 0;
   function onScroll() {
+    releaseOnHandScroll();
     releaseStalePin();
     if (frame) return;
     frame = requestAnimationFrame(() => {
@@ -150,6 +189,7 @@ function initMobileToc(root: HTMLElement): () => void {
   return () => {
     controller.abort();
     cancelAnimationFrame(frame);
+    clearTimeout(handTimer);
   };
 }
 

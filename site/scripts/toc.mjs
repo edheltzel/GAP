@@ -80,6 +80,9 @@ try {
       await page.waitForTimeout(1100);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), last);
       await page.mouse.move(200, 600);
+      await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(400);
+      assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), last);
       await page.mouse.wheel(0, -900);
       await page.waitForFunction((slug) => document.querySelector('[data-nb-mobile-toc-select]').value !== slug, last);
     }
@@ -109,8 +112,10 @@ try {
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'policy');
       await page.keyboard.press('Space');
       await page.waitForFunction((before) => document.documentElement.getAttribute('data-mode') === before, themeBefore);
-      await page.mouse.move(200, 600);
-      await page.mouse.wheel(0, -40);
+      const beforeWheel = await page.evaluate(() => scrollY);
+      await page.evaluate(() => document.activeElement?.blur());
+      await page.keyboard.press('ArrowUp');
+      await page.waitForFunction((y) => scrollY < y, beforeWheel);
       await page.waitForTimeout(300);
       assert.equal(await page.locator('[data-nb-mobile-toc-select]').inputValue(), 'gap');
       await page.evaluate(() => window.scrollTo(0, 0));
