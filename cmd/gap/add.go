@@ -521,7 +521,7 @@ type addRun struct {
 	home, repoRoot, projectRoot, cwd string
 	hostName, scope                  string
 	src                              skillSource
-	explicitRef, note                string
+	explicitRef, note, track         string
 	id, repo, url, ref, commit       string
 	store                            string
 	pin, prev                        lockEntryM1
@@ -681,6 +681,16 @@ func (r *addRun) resolve() error {
 		return err
 	}
 	_, r.readd = r.d.Components[r.id]
+	if r.readd {
+		view, err := readDistro(r.repoRoot)
+		if err != nil {
+			return err
+		}
+		if view, err = mergeOverrides(view, r.home, r.repoRoot, r.projectRoot, ""); err != nil {
+			return err
+		}
+		r.track = view.Components[r.id].Ref
+	}
 	if !r.opts.List {
 		if err := r.checkExisting(); err != nil {
 			return err
@@ -690,13 +700,13 @@ func (r *addRun) resolve() error {
 	existing := r.d.Components[r.id]
 	reuse := r.readd && existing.ProjectOnly && r.prev.Commit != ""
 	if r.opts.List {
-		reuse = reuse && r.prev.Ref == existing.Ref && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath) && (r.explicitRef == "" || r.explicitRef == existing.Ref)
+		reuse = reuse && r.prev.Ref == r.track && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath) && (r.explicitRef == "" || r.explicitRef == r.track)
 	}
 	if reuse {
-		if r.prev.Ref != existing.Ref {
-			return fmt.Errorf("package %s tracks %s but is locked on %s; run %s first", r.id, existing.Ref, r.prev.Ref, lockRepair(r.id, component{User: true}))
+		if r.prev.Ref != r.track {
+			return fmt.Errorf("package %s tracks %s but is locked on %s; run %s first", r.id, r.track, r.prev.Ref, lockRepair(r.id, component{User: true}))
 		}
-		r.repo, r.ref, r.commit = existing.Repo, existing.Ref, r.prev.Commit
+		r.repo, r.ref, r.commit = existing.Repo, r.track, r.prev.Commit
 		r.url, _ = cloneURL(existing.Repo)
 	} else if r.src.Kind != "local" {
 		if r.url, r.ref, r.commit, err = resolveRemote(r.url, r.ref); err != nil {
@@ -740,14 +750,16 @@ func (r *addRun) checkExisting() error {
 		return fmt.Errorf("package %s is already added from %s; pass --id to add %s under another id", r.id, e.Repo, r.opts.Source)
 	case e.SkillPath != cleanSubpath(r.src.Subpath):
 		return fmt.Errorf("package %s is already added with path %s; pass --id to add another path", r.id, cmp.Or(e.SkillPath, "."))
-	case r.explicitRef != "" && r.explicitRef != e.Ref:
+	case r.explicitRef != "" && r.explicitRef != r.track && r.track != e.Ref:
+		return fmt.Errorf("package %s tracks %s in %s; to track %s there, set ref = %s for it in %s, then run gap update %s from %s (all projects share one lock), or pass --id to add %s separately with its own skill, command and MCP server names", r.id, r.track, r.projectRoot, r.explicitRef, tomlString(r.explicitRef), projectConfigFile(r.projectRoot), cliArg(r.id), r.projectRoot, r.opts.Source)
+	case r.explicitRef != "" && r.explicitRef != r.track:
 		return fmt.Errorf("package %s tracks %s; to track %s, set ref = %s for it in %s, remove or match any ref for it in a project's .gap/gap.toml, then run gap update %s (all projects share one lock), or pass --id to add %s separately with its own skill, command and MCP server names", r.id, e.Ref, r.explicitRef, tomlString(r.explicitRef), userConfigFile(r.home), cliArg(r.id), r.opts.Source)
 	case r.scope != "" && r.scope != existingScope:
 		return scopeMismatch(r.id, e.ProjectOnly)
 	}
 	r.scope, r.repo = existingScope, e.Repo
 	if r.src.Kind != "local" {
-		r.ref = e.Ref
+		r.ref = r.track
 		r.url, _ = cloneURL(e.Repo)
 	}
 	return nil
@@ -1226,7 +1238,11 @@ func (r *addRun) persist() error {
 	if err := checkCommandOwners(r.repoRoot, r.home, distro{Components: map[string]component{r.id: probe}}); err != nil {
 		return err
 	}
-	if err := writeAddConfig(r.home, r.projectRoot, r.id, global, componentConfig{Repo: r.repo, Ref: r.ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
+	ref := r.ref
+	if r.readd && r.src.Kind != "local" {
+		ref = r.d.Components[r.id].Ref
+	}
+	if err := writeAddConfig(r.home, r.projectRoot, r.id, global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
 		return err
 	}
 	if err := setUserPin(r.home, r.id, r.pin); err != nil {
