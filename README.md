@@ -85,6 +85,8 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap uninstall [--yes] [--dry-run]` | Preview and remove recorded installations. See [Install `gap`](#install-gap) for removal rules and retained files |
 | `gap search [query]` | Search `catalog.toml`, the list of known packages, by id, tag, or description. Distro packages show `included with GAP; gap sync installs it`; other matches show a `gap add` command |
 | `gap list` | List every package with its source, repo, ref, locked commit, and hook trust |
+| `gap axi` | For agents: version, GAP checkout, project, harnesses, package counts with drift and new commits, a one-line command index, and next steps in one call. Prints TOON by default. See [Agent output](#agent-output) |
+| `gap describe [command]` (alias `gap axi schema`) | For agents: the live spec of one command (arguments, flags, safety, examples), or every command with its safety, the global flags, and the error codes. Prints TOON by default |
 | `gap tui` | Open the terminal UI to update, check, remove, and disable items and see status and projects. Plain `gap` on a terminal opens it too. See [Terminal UI](#terminal-ui) |
 | `gap init [--adopt] [dir]` | Create project configuration and a policy pointer; `--adopt` reports and preserves existing project files |
 | `gap self-update` | Update the `gap` program itself: rebuild from its clone (source builds) or download the latest release (release builds). Moves no package. See [Update vs self-update](#update-vs-self-update) |
@@ -97,6 +99,8 @@ Use `gap --help` or `gap <command> --help` for usage and flags. Help and termina
 ### Agent output
 
 `--format toon|json` (or `--axi`, which means `--format toon`) turns any command into one structured result on stdout for an agent; `GAP_FORMAT=toon|json` sets the default and `--format human` overrides it. `status`, `list`, `doctor`, `check`, `search`, `source`, and `pin` return typed `data`; other commands return their report as `output` lines. TOON keeps the first 50 rows of a list, the last 40 output lines, and 200 characters of a value, and says so in `truncated`; `--full` prints everything. A failure carries `error` with `code` (`INTERACTION_REQUIRED`, `VALIDATION_ERROR`, `UNTRUSTED_HOOK`, `DRIFT_DETECTED`, `NOT_FOUND`, `IO_ERROR`, `INCOMPLETE`, `FAILED`), `message`, `hint`, `retry_cmd`, and `mutated` (whether anything was written before it stopped). Agent mode never reads stdin: a prompt fails at once with `INTERACTION_REQUIRED`, an untrusted hook is skipped with `UNTRUSTED_HOOK`, and `retry_cmd` names the exact command to run instead. Without these flags, output is unchanged.
+
+An agent learns GAP from the binary, not from these docs: `gap axi` returns the live state, and `gap describe <command>` returns the exact flags and safety (`read_only`, `mutates_lock`, `may_prompt`, and the `non_interactive_flags` that skip every question). Both print TOON unless `--format` or `GAP_FORMAT` says otherwise; a section `gap axi` cannot read says `unknown` and the rest still print. Plain `gap` without a terminal prints help plus a line pointing agents at both. [`skills/gap-axi/SKILL.md`](skills/gap-axi/SKILL.md) is a harness-neutral Agent Skill that only sends an agent to those two commands, so it cannot go stale; install it with `gap add edheltzel/GAP --skill gap-axi`.
 
 
 ## Update vs self-update

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -545,5 +546,36 @@ func TestBareGapPointsAgentsAtAXI(t *testing.T) {
 	out, err := runGap(t)
 	if err != nil || exitCode != 2 || !strings.Contains(out, "gap axi") || !strings.Contains(out, "gap describe <command>") {
 		t.Fatalf("bare gap without a terminal: exit %d err %v\n%s", exitCode, err, out)
+	}
+}
+
+func TestAXISkillStub(t *testing.T) {
+	text := readString(t, filepath.Join("..", "..", "skills", "gap-axi", "SKILL.md"))
+	front, body, ok := strings.Cut(strings.TrimPrefix(text, "---\n"), "\n---\n")
+	if !strings.HasPrefix(text, "---\n") || !ok {
+		t.Fatalf("SKILL.md has no frontmatter:\n%s", text)
+	}
+	fields := map[string]string{}
+	for _, line := range strings.Split(front, "\n") {
+		k, v, _ := strings.Cut(line, ": ")
+		fields[k] = v
+	}
+	if fields["name"] != "gap-axi" || fields["user-invocable"] != "false" || fields["description"] == "" || len(fields["description"]) > 1024 {
+		t.Fatalf("frontmatter: %v", fields)
+	}
+	if lines := strings.Count(body, "\n"); lines > 30 {
+		t.Fatalf("the stub must stay minimal and point at gap axi and gap describe; it has %d lines", lines)
+	}
+	root := rootCmd()
+	named := regexp.MustCompile("`gap ([a-z][a-z-]*)").FindAllStringSubmatch(body, -1)
+	seen := map[string]bool{}
+	for _, m := range named {
+		seen[m[1]] = true
+		if c, rest, err := root.Find([]string{m[1]}); err != nil || c == root || len(rest) > 0 {
+			t.Errorf("SKILL.md names gap %s, which is not a command", m[1])
+		}
+	}
+	if !seen["axi"] || !seen["describe"] {
+		t.Fatalf("SKILL.md must send agents to gap axi and gap describe:\n%s", body)
 	}
 }
