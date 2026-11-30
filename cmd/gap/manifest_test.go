@@ -41,13 +41,13 @@ func commitAll(t *testing.T, dir string) (commit, tree string) {
 
 func TestReadmeManifestExample(t *testing.T) {
 	readme := readString(t, "../../README.md")
-	_, section, ok := strings.Cut(readme, "## Publish a utility")
+	_, section, ok := strings.Cut(readme, "## Publish a package")
 	if !ok {
-		t.Fatal("README has no Publish a utility section")
+		t.Fatal("README has no Publish a package section")
 	}
 	_, block, ok := strings.Cut(section, "```toml\n")
 	if !ok {
-		t.Fatal("Publish a utility has no toml example")
+		t.Fatal("Publish a package has no toml example")
 	}
 	example, _, _ := strings.Cut(block, "```")
 	dir := t.TempDir()

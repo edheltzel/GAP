@@ -139,7 +139,7 @@ func writeState(home string, state stateFile) error {
 
 func recordEchoAdapters(home, dir string, lk lockFile) error {
 	if dir == "" {
-		fmt.Println("echo: no pinned store; no adapters recorded")
+		fmt.Println("echo: no locked store; no adapters recorded")
 		return nil
 	}
 	script := filepath.Join(dir, "scripts", "install.sh")

@@ -160,7 +160,7 @@ func TestTUIConfirmListsEveryID(t *testing.T) {
 			}
 		}
 		joined := strings.Join(text, " ")
-		for _, want := range []string{"Remove 32 utilities?", "~/.gap/backups/", "enter confirms, esc goes back", "more (j/k scrolls)"} {
+		for _, want := range []string{"Remove 32 packages?", "~/.gap/backups/", "enter confirms, esc goes back", "more (j/k scrolls)"} {
 			if !strings.Contains(joined, want) {
 				t.Fatalf("step %d: %q missing:\n%s", step, want, strings.Join(text, "\n"))
 			}
@@ -205,7 +205,7 @@ func TestTUIConfirmShortTerminalKeepsHint(t *testing.T) {
 			t.Errorf("height %d: %d lines", h, len(raw))
 		}
 		text := ansi.Strip(strings.Join(raw, "\n"))
-		for _, want := range []string{"Remove 2 utilities?", "enter confirms, esc goes back"} {
+		for _, want := range []string{"Remove 2 packages?", "enter confirms, esc goes back"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("height %d: %q missing:\n%s", h, want, text)
 			}
@@ -239,7 +239,7 @@ func TestTUIConfirmShowsLongIDsInFull(t *testing.T) {
 			t.Fatalf("step %d: %d lines", step, len(raw))
 		}
 		text := ansi.Strip(strings.Join(raw, "\n"))
-		if !strings.Contains(text, "Remove 2 utilities?") || !strings.Contains(text, "enter confirms, esc goes back") {
+		if !strings.Contains(text, "Remove 2 packages?") || !strings.Contains(text, "enter confirms, esc goes back") {
 			t.Fatalf("step %d:\n%s", step, text)
 		}
 		for _, l := range raw {

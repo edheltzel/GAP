@@ -70,7 +70,7 @@ func TestTUIMassDeleteConfirmsEveryID(t *testing.T) {
 	}
 	press(m, "d")
 	s := screen(m)
-	if m.mode != modeConfirm || !strings.Contains(s, "Remove 2 utilities?") || !strings.Contains(s, "  ua") || !strings.Contains(s, "  ub") || !strings.Contains(s, "~/.gap/backups/") {
+	if m.mode != modeConfirm || !strings.Contains(s, "Remove 2 packages?") || !strings.Contains(s, "  ua") || !strings.Contains(s, "  ub") || !strings.Contains(s, "~/.gap/backups/") {
 		t.Fatalf("confirm screen:\n%s", s)
 	}
 	if len(f.started) != 0 {

@@ -725,7 +725,7 @@ func TestUtilityReviewPreview(t *testing.T) {
 		want string
 	}{
 		{component{Manifest: true, Commands: []string{"x.md"}}, "1 command"},
-		{component{User: true}, "fetch utility manifest"},
+		{component{User: true}, "fetch package manifest"},
 	} {
 		groups := syncGroups(distro{Components: map[string]component{"util": tc.c}}, nil, "", 6, 0)
 		if !strings.Contains(groups[1].Summary, tc.want) {

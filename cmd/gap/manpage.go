@@ -53,12 +53,12 @@ func manCmd() *cobra.Command {
 }
 
 var manFiles = [][2]string{
-	{"~/.config/gap/", "Your gap.toml (added utilities and overrides) and gap.lock (their pins)."},
-	{"<repo>/.gap/gap.toml", "Project setup: which utilities and skills load in that repo."},
-	{"~/.gap/store/<id>/<commit>", "The pinned commit of each component; skills install from here."},
+	{"~/.config/gap/", "Your gap.toml (added packages and overrides) and gap.lock (their locked versions)."},
+	{"<repo>/.gap/gap.toml", "Project setup: which packages and skills load in that repo."},
+	{"~/.gap/store/<id>/<commit>", "The locked commit of each package; skills install from here."},
 	{"~/.gap/backups/", "Copies of files gap replaced or removed."},
 	{"~/.gap/recovery/", "Earlier versions of published policy files, newest three kept."},
-	{"~/.gap/state.json", "What gap installed, per component."},
+	{"~/.gap/state.json", "What gap installed, per package."},
 	{"~/.gap/published.json", "The ledger of every destination gap publishes to."},
 	{"~/.gap/tldr.json", "The tldr pages gap wrote, so it replaces only its own."},
 	{"~/.gap/checkout", "The source checkout a release build reads."},

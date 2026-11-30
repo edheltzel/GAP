@@ -53,7 +53,7 @@ Resolved: Echo `v0.14.0` (`5832bdd7`) ships `scripts/install.sh --list-installed
 
 - Depends on: U2
 - Files: `README.md`, `cmd/gap/AGENTS.md`
-- Change: keep common usage in README's [project setup](../../README.md#project-setup) and [components](../../README.md#components) sections, with pointers to the full [project setup and doctor contract](../../cmd/gap/AGENTS.md#project-setup-and-doctor).
+- Change: keep common usage in README's [project setup](../../README.md#project-setup) and [components](../../README.md#packages) sections, with pointers to the full [project setup and doctor contract](../../cmd/gap/AGENTS.md#project-setup-and-doctor).
 - Done when: README summarizes setup breadcrumbs and Echo adapter reporting, with their limits owned by `cmd/gap/AGENTS.md`.
 - Verify: re-read those sections against `provision.go`, `init.go`, and `doctor.go`; `go test -count=1 ./cmd/gap` remains the behavioral check.
 

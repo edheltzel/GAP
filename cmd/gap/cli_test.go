@@ -6,10 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"charm.land/fang/v2"
+	"github.com/spf13/cobra"
 )
 
 func TestHelpListsCommands(t *testing.T) {
@@ -27,10 +30,53 @@ func TestHelpListsCommands(t *testing.T) {
 			t.Fatalf("help advertises the removed installer %q:\n%s", obsolete, got)
 		}
 	}
-	for _, name := range []string{"sync", "status", "restore", "pin", "doctor", "init", "add", "update", "remove", "list", "uninstall"} {
+	for _, name := range []string{"sync", "status", "restore", "pin", "doctor", "init", "add", "update", "remove", "list", "uninstall", "self-update"} {
 		if !strings.Contains(got, name) {
 			t.Fatalf("help is missing %q:\n%s", name, got)
 		}
+	}
+	first := strings.Fields(got)
+	for i, term := range []string{"Policy", "Command", "Skill", "Package"} {
+		if !slices.Contains(first[:min(len(first), 60)], term) {
+			t.Fatalf("help does not open with term %d %q:\n%s", i, term, got)
+		}
+	}
+	for _, phrase := range []string{"Update the gap program itself", "Move packages to their newest commits (does not update gap itself)", "unrelated"} {
+		if !strings.Contains(got, phrase) {
+			t.Fatalf("help does not separate update from self-update, missing %q:\n%s", phrase, got)
+		}
+	}
+}
+
+func TestHelpUsesUserTerms(t *testing.T) {
+	root := rootCmd()
+	root.InitDefaultHelpCmd()
+	banned := regexp.MustCompile(`(?i)component|utilit|\bpin(s|ned|ning)?\b`)
+	literals := regexp.MustCompile(`(?m)gap-utility\.toml|\[components[^\]]*\]|gap pin\b|\bpin = true|^\s*pin\s+(<id>|Lock )|Help for pin`)
+	var help bytes.Buffer
+	root.SetOut(&help)
+	root.SetErr(&help)
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.Hidden && c.Name() != "concepts" {
+			return
+		}
+		help.Reset()
+		if err := c.Help(); err != nil {
+			t.Fatalf("%s help: %v", c.CommandPath(), err)
+		}
+		text := help.String()
+		if m := banned.FindString(literals.ReplaceAllString(text, "")); m != "" {
+			t.Errorf("%s help says %q; use package:\n%s", c.CommandPath(), m, text)
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(root)
+	page := manPage(rootCmd())
+	if m := banned.FindString(literals.ReplaceAllString(page, "")); m != "" {
+		t.Errorf("gap man says %q; use package:\n%s", m, page)
 	}
 }
 
@@ -59,7 +105,7 @@ func TestHelpConceptsExplainsTerms(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	for _, term := range []string{"distro", "gap.lock", "~/.gap/store", "Global vs project"} {
+	for _, term := range []string{"Policy", "Command", "Skill", "Package", "locked version", "distro", "gap.lock", "~/.gap/store", "self-update", "Global vs project"} {
 		if !strings.Contains(buf.String(), term) {
 			t.Fatalf("gap help concepts is missing %q:\n%s", term, buf.String())
 		}

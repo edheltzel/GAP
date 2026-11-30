@@ -105,7 +105,7 @@ func TestSearchIgnoresLocalStateAndStaysPlainWhenPiped(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if code := searchTo(&stdout, &stderr, "no-such-utility"); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "No utility matches") {
+	if code := searchTo(&stdout, &stderr, "no-such-utility"); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "No package matches") {
 		t.Fatalf("no match: code = %d stdout = %q stderr = %q", code, stdout.String(), stderr.String())
 	}
 }

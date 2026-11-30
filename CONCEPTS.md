@@ -14,10 +14,10 @@ Agentic Development Environment. The whole working setup: harnesses, the skills 
 The app you work in, the way a text editor is the app. It loads skills, commands, and a model. It is not the model, and it is not the provider.
 
 ### Skill
-A packaged capability a harness can load, the way a plugin extends a text editor. A skill that is not installed does not exist. A skill is not a command.
+A folder with a `SKILL.md` that a harness can load, the way a plugin extends a text editor. A skill that is not installed does not exist. A skill is not a command.
 
 ### Command
-A short saved invocation in a harness, the way a snippet is a saved edit. A slash command is a command. It is not a skill.
+A slash-command file: a short saved invocation in a harness, the way a snippet is a saved edit. GAP copies each one into the command folder of every harness that loads them. It is not a skill.
 
 ### Model
 The mind that proposes the next action inside a harness. Changing the model does not change the harness. The model is not the provider.
@@ -26,6 +26,9 @@ The mind that proposes the next action inside a harness. Changing the model does
 Who serves a model, and who holds the account, quota, and auth for that call. One provider can serve many models. The provider is not the harness.
 
 ## Policy
+
+### Policy
+The rules GAP publishes into each harness's rules file (`AGENTS.md`, `CLAUDE.md`-style files), written once in `global/AGENTS.md`. It is one of the four things GAP manages, beside commands, skills, and packages.
 
 ### GAP
 Global Agent Policies: the shared agent policy for coding agents. A nearer project policy wins on that project's local contracts. GAP is edited in one place and published outward. It is not a Stow package, and it is not a second full copy pasted into the home directory.
@@ -40,23 +43,26 @@ The step that copies the current GAP policy into the files each harness already 
 `gap sync` runs this step and manages skills. Publish names only the policy-copying step.
 
 ### Managed skill
-A skill selected by a component, through its `gap-utility.toml`, its `names` in `gap.toml`, or the skills `gap add` found and recorded. See [Manage skills](README.md#manage-skills) for installation and drift handling.
+A skill selected by a package, through its `gap-utility.toml`, its `names` in `gap.toml`, or the skills `gap add` found and recorded. See [Manage skills](README.md#manage-skills) for installation and drift handling.
 
-### Utility
-A git repository or local folder of skills, pinned to one commit, the way a lazy.nvim plugin is. A manifest can also give it commands, hooks, and MCP servers. The distro's components are utilities too. User utilities have their own [lifecycle](README.md#add-a-utility).
-*Avoid:* package, plugin
+<a id="utility"></a>
+<a id="component"></a>
+
+### Package
+A git repository or local folder that GAP installs at a locked version, the way lazy.nvim installs a plugin. It can hold skills, commands, hooks, and MCP servers. Without a `gap-utility.toml`, `gap add` can read a repo's `.claude-plugin/plugin.json` to find the skills it offers. The distro lists its packages in `gap.toml`; a package you add with `gap add` is a user package with its own [lifecycle](README.md#add-a-package). Declarations: [Packages](README.md#packages).
+*Avoid:* component, utility. The code and config still use those words: the `gap.toml` key is `[components.<id>]` and the manifest file is `gap-utility.toml`. They name a package.
 
 ### Manifest
-The `gap-utility.toml` at a utility's repo root that declares what it installs. Fields and lifecycle: [Publish a utility](README.md#publish-a-utility).
+The `gap-utility.toml` at a package's repo root that declares what it installs. Fields and lifecycle: [Publish a package](README.md#publish-a-package).
 
 ### Hook
-A shell command a utility's manifest runs at install, update, uninstall, or doctor time. See [Publish a utility](README.md#publish-a-utility) for timing and checkout selection. A hook is not a skill and not a command.
+A shell command a package's manifest runs at install, update, uninstall, or doctor time. See [Publish a package](README.md#publish-a-package) for timing and checkout selection. A hook is not a skill and not a command.
 
 ### User lock
-`~/.config/gap/gap.lock`: the pins for utilities added with `gap add`. It is the user's own, like `lazy-lock.json`. It is not the distro's `gap.lock`.
+`~/.config/gap/gap.lock`: the locked versions of packages added with `gap add`. It is the user's own, like `lazy-lock.json`. It is not the distro's `gap.lock`.
 
 ### Trust
-Permission for a user utility to run hooks or register MCP servers without approval for each operation. See [Hooks and trust](README.md#hooks-and-trust) for configuration and approval rules.
+Permission for a user package to run hooks or register MCP servers without approval for each operation. See [Hooks and trust](README.md#hooks-and-trust) for configuration and approval rules.
 
 ## Decisions
 
@@ -68,25 +74,25 @@ GAP's [foreign-file confirmation](README.md#step-4-answer-if-gap-sync-asks-about
 
 ## Distro
 
-The distro is this repo's `gap.toml` and `gap.lock`. It names components; overrides and profiles change what one machine or project takes from it.
+The distro is this repo's `gap.toml` and `gap.lock`. It names packages; overrides and profiles change what one machine or project takes from it.
 
-### Component
-A pinned repo supplying skills, commands, or tooling, selected by the distro or added as a user utility. See [Components](README.md#components) for declarations.
+<a id="pin"></a>
 
-### Pin
-The exact commit a component installs, recorded in the distro's `gap.lock` or the [user lock](#user-lock). A ref is a branch, tag, or commit used to resolve the pin. Pin-changing commands are listed in [Commands](README.md#commands).
+### Lock
+The exact commit and tree a package installs, its locked version, recorded in the distro's `gap.lock` or the [user lock](#user-lock). A ref is a branch, tag, or commit used to resolve it. `gap pin` and `gap update` change a lock; `gap sync` only installs what it records. Commands: [Commands](README.md#commands).
+*Avoid:* pin, except in the `gap pin` command and the `pin = true` key, which holds a package at its locked version.
 
 ### Store
-`~/.gap/store/<id>/<commit>`: a verified checkout of one pin. Skills are copied from the store, and a store whose files no longer match the pin is not used.
+`~/.gap/store/<id>/<commit>`: a verified checkout of one locked commit. Skills are copied from the store, and a store whose files no longer match the lock is not used.
 
 ### Drift
-An installed skill that differs from its pinned source. `gap status` reports drift, `gap restore` repairs it, and `gap sync` asks before replacing drifted skills.
+An installed skill that differs from its locked source. `gap status` reports drift, `gap restore` repairs it, and `gap sync` asks before replacing drifted skills.
 
 ### Load level
-How one component skill installs: `listed` or `always` in the home folders, `project` only in a matching project, `command` or `off` not at all.
+How one package skill installs: `listed` or `always` in the home folders, `project` only in a matching project, `command` or `off` not at all.
 
 ### Override
-A later `gap.toml`, in `~/.config/gap/` or a project's `.gap/`, that can disable a component or change its ref or a skill's load level. It never writes `gap.lock`.
+A later `gap.toml`, in `~/.config/gap/` or a project's `.gap/`, that can disable a package or change its ref or a skill's load level. It never writes `gap.lock`.
 
 ### Profile
 A named override shipped in `profiles/`. `crew` writes project files only, for cloud agents.
@@ -95,4 +101,5 @@ A named override shipped in `profiles/`. `crew` writes project files only, for c
 
 - "ADE" has also been expanded as AI/Agent Development Environment. This file uses Agentic Development Environment.
 - A product name is not a harness, a model, and a provider at once. Say which one you mean.
+- "Component" and "utility" are older names for a package. Only the `[components]` config key and the `gap-utility.toml` file name keep them.
 - "Command" here means a harness slash command. A `gap` subcommand such as `gap sync` is a CLI command; name it in code.

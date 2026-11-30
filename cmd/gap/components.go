@@ -99,7 +99,7 @@ func readDistro(repoRoot string) (distro, error) {
 		}
 		table, ok := raw.(map[string]any)
 		if !ok {
-			return distro{}, fmt.Errorf("gap.toml: component %s must be a table", id)
+			return distro{}, fmt.Errorf("gap.toml: [components.%s] must be a table", id)
 		}
 		c, err := parseComponent(id, table)
 		if err != nil {
@@ -112,7 +112,7 @@ func readDistro(repoRoot string) (distro, error) {
 
 func parseComponent(id string, table map[string]any) (component, error) {
 	if !validID(id) {
-		return component{}, fmt.Errorf("invalid component id %q; policy and manifest are reserved sync groups", id)
+		return component{}, fmt.Errorf("invalid package id %q; policy and manifest are reserved sync groups", id)
 	}
 	c := component{ID: id}
 	c.Repo, _ = table["repo"].(string)
@@ -120,28 +120,28 @@ func parseComponent(id string, table map[string]any) (component, error) {
 	c.Doctor, _ = table["doctor"].(string)
 	c.Install, _ = table["install"].(string)
 	if c.Repo == "" || c.Ref == "" {
-		return component{}, fmt.Errorf("component %s needs nonempty string repo and ref", id)
+		return component{}, fmt.Errorf("package %s needs nonempty string repo and ref", id)
 	}
 	var err error
 	c.Skills, c.SkillSet, err = componentSkills(table)
 	if err != nil {
-		return component{}, fmt.Errorf("component %s: %w", id, err)
+		return component{}, fmt.Errorf("package %s: %w", id, err)
 	}
 	_, c.Named = table["names"]
 	if err := applyTargets(&c, table); err != nil {
-		return component{}, fmt.Errorf("component %s: %w", id, err)
+		return component{}, fmt.Errorf("package %s: %w", id, err)
 	}
 	if raw, set := table["pin"]; set {
 		pin, ok := raw.(bool)
 		if !ok {
-			return component{}, fmt.Errorf("component %s: pin must be true or false", id)
+			return component{}, fmt.Errorf("package %s: pin must be true or false", id)
 		}
 		c.Pin = pin
 	}
 	if raw, set := table["path"]; set {
 		path, ok := raw.(string)
 		if !ok || path == "" || !filepath.IsLocal(path) {
-			return component{}, fmt.Errorf("component %s: path must be a nonempty relative folder inside the repo", id)
+			return component{}, fmt.Errorf("package %s: path must be a nonempty relative folder inside the repo", id)
 		}
 		c.SkillPath = filepath.ToSlash(filepath.Clean(path))
 	}
@@ -159,7 +159,7 @@ func componentColor(id string, table map[string]any) (string, error) {
 	}
 	s, ok := raw.(string)
 	if !ok || !validColor(s) {
-		return "", fmt.Errorf("component %s: color must be a hex string like \"#B392D7\"", id)
+		return "", fmt.Errorf("package %s: color must be a hex string like \"#B392D7\"", id)
 	}
 	return strings.ToUpper(s), nil
 }
@@ -205,22 +205,22 @@ func applyManifest(c component, store string) (component, error) {
 	}
 	manifest := hasUtilityManifest(store)
 	if (manifest || c.User) && (c.Install != "" || c.Doctor != "") {
-		return component{}, fmt.Errorf("component %s: install and doctor belong in the repo's %s, not in its spec", c.ID, utilityManifestName)
+		return component{}, fmt.Errorf("package %s: install and doctor belong in the repo's %s, not in its spec", c.ID, utilityManifestName)
 	}
 	if !manifest {
 		if !c.Named && (!c.User || !c.ProjectOnly) {
-			return component{}, fmt.Errorf("component %s: no names in its spec and no %s in its repo", c.ID, utilityManifestName)
+			return component{}, fmt.Errorf("package %s: no names in its spec and no %s in its repo", c.ID, utilityManifestName)
 		}
 		return c, nil
 	}
 	m, err := readUtilityManifest(store)
 	if err != nil {
-		return component{}, fmt.Errorf("component %s: %w", c.ID, err)
+		return component{}, fmt.Errorf("package %s: %w", c.ID, err)
 	}
 	if c.Named {
 		for _, name := range c.Skills {
 			if !slices.Contains(m.Skills, cmp.Or(c.SkillSet[name].From, name)) {
-				return component{}, fmt.Errorf("component %s: names lists %s, which its %s does not declare", c.ID, name, utilityManifestName)
+				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare", c.ID, name, utilityManifestName)
 			}
 		}
 	} else {
@@ -228,7 +228,7 @@ func applyManifest(c component, store string) (component, error) {
 	}
 	for name := range c.SkillSet {
 		if !slices.Contains(c.Skills, name) {
-			return component{}, fmt.Errorf("component %s: skill %s is not one of its skills", c.ID, name)
+			return component{}, fmt.Errorf("package %s: skill %s is not one of its skills", c.ID, name)
 		}
 	}
 	c.Manifest = true
@@ -330,7 +330,7 @@ func readLock(repoRoot string) (lockFile, error) {
 		}
 		table, ok := raw.(map[string]any)
 		if !ok {
-			return lockFile{}, fmt.Errorf("gap.lock: component %s must be a table", id)
+			return lockFile{}, fmt.Errorf("gap.lock: [components.%s] must be a table", id)
 		}
 		e := lockEntryM1{}
 		e.Ref, _ = table["ref"].(string)
@@ -357,17 +357,39 @@ func writeLock(repoRoot string, lk lockFile) error {
 	return writeAtomic(filepath.Join(repoRoot, "gap.lock"), writeLockTOML(lk.Components))
 }
 
+func lockRepair(id string, c component) string {
+	if c.User {
+		return "gap update " + cliArg(id)
+	}
+	arg := id + "@" + c.Ref
+	word := arg
+	if strings.IndexFunc(arg, shellSpecial) >= 0 {
+		word = shellQuote(arg)
+	}
+	if strings.HasPrefix(arg, "-") {
+		word = "-- " + word
+	}
+	return "gap pin " + word
+}
+
+func shellSpecial(r rune) bool {
+	return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("@%+=:,./_-", r))
+}
+
+func cliArg(arg string) string {
+	if strings.HasPrefix(arg, "-") {
+		return "-- " + arg
+	}
+	return arg
+}
+
 // lockFor reports the pin for every distro component. A missing pin names `gap pin`.
 func lockFor(d distro, lk lockFile) (map[string]lockEntryM1, error) {
 	out := map[string]lockEntryM1{}
 	for id := range d.Components {
 		e, ok := lk.Components[id]
 		if !ok {
-			c := d.Components[id]
-			if c.User {
-				return nil, fmt.Errorf("utility %s is not pinned; run `gap update %s`", id, id)
-			}
-			return nil, fmt.Errorf("component %s is not pinned; run `gap pin %s@%s`", id, id, c.Ref)
+			return nil, fmt.Errorf("package %s has no locked version; run `%s`", id, lockRepair(id, d.Components[id]))
 		}
 		out[id] = e
 	}
@@ -388,7 +410,7 @@ func cloneURL(repo string) (string, error) {
 	}
 	owner, _, ok := githubIdentity(repo)
 	if !ok || !strings.HasPrefix(repo, "github.com/") {
-		return "", fmt.Errorf("component repo must be github.com/owner/repo, a git URL, a file:// URL, or an absolute path: %s", repo)
+		return "", fmt.Errorf("package repo must be github.com/owner/repo, a git URL, a file:// URL, or an absolute path: %s", repo)
 	}
 	return "https://github.com/" + owner + ".git", nil
 }
@@ -413,7 +435,7 @@ func componentSource(repo string) string {
 // ensureStore returns a verified checkout of l.Commit. A dir whose tree matches is reused with no fetch.
 func ensureStore(home string, c component, l lockEntryM1) (string, error) {
 	if !isHexLen(l.Commit, 40) || !isHexLen(l.Tree, 40) {
-		return "", fmt.Errorf("component %s: commit and tree must be 40 hex digits", c.ID)
+		return "", fmt.Errorf("package %s: commit and tree must be 40 hex digits", c.ID)
 	}
 	dest := storePath(home, c.ID, l.Commit)
 	if tree, err := worktreeID(dest); err == nil && tree == l.Tree {
@@ -431,7 +453,7 @@ func ensureStore(home string, c component, l lockEntryM1) (string, error) {
 	}()
 	tree, err := git(tmp, "rev-parse", "HEAD^{tree}")
 	if err != nil || tree != l.Tree {
-		return "", fmt.Errorf("component %s: tree %s does not match lock %s", c.ID, tree, l.Tree)
+		return "", fmt.Errorf("package %s: tree %s does not match lock %s", c.ID, tree, l.Tree)
 	}
 	if err := placeStore(tmp, dest); err != nil {
 		return "", err
@@ -439,7 +461,7 @@ func ensureStore(home string, c component, l lockEntryM1) (string, error) {
 	keep = true
 	got, err := git(dest, "rev-parse", "HEAD^{tree}")
 	if err != nil || got != l.Tree {
-		return "", fmt.Errorf("component %s: store tree does not match lock", c.ID)
+		return "", fmt.Errorf("package %s: store tree does not match lock", c.ID)
 	}
 	return dest, nil
 }
@@ -608,7 +630,7 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 		delete(lk.Components, id)
 		if pin, ok := userLk.Components[id]; ok {
 			if pin.Ref != c.Ref {
-				return distro{}, lockFile{}, fmt.Errorf("utility %s requests ref %s but the user lock pins %s; run `gap update %s`", id, c.Ref, pin.Ref, id)
+				return distro{}, lockFile{}, fmt.Errorf("package %s requests ref %s but the user lock has %s; run `%s`", id, c.Ref, pin.Ref, lockRepair(id, c))
 			}
 			c.RefOverride = false
 			d.Components[id] = c
@@ -617,7 +639,7 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 	}
 	for id, c := range d.Components {
 		if pin, exists := lk.Components[id]; exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
-			return distro{}, lockFile{}, fmt.Errorf("component %s requests ref %s but gap.lock pins %s; run `gap pin %s@%s`", id, c.Ref, pin.Ref, id, c.Ref)
+			return distro{}, lockFile{}, fmt.Errorf("package %s requests ref %s but gap.lock has %s; run `%s`", id, c.Ref, pin.Ref, lockRepair(id, c))
 		}
 	}
 	if err := loadLocalManifests(home, d, lk, stores); err != nil {
@@ -766,7 +788,7 @@ func statusAll() error {
 			return err
 		}
 		if !pinned {
-			pinSteps = append(pinSteps, "gap pin "+id+"@"+c.Ref+"    create the missing lock entry")
+			pinSteps = append(pinSteps, lockRepair(id, c)+"    create the missing lock entry")
 		}
 		bad = bad || row.store != storeOK || row.drifted > 0
 		changed = changed || row.store == storeChanged
@@ -798,7 +820,7 @@ func statusAll() error {
 	var steps []string
 	steps = append(steps, pinSteps...)
 	if behind {
-		steps = append(steps, "gap update    move the pins with new commits, as of the last gap check")
+		steps = append(steps, "gap update    move the packages with new commits, as of the last gap check")
 	}
 	if missing {
 		steps = append(steps, "gap sync    fetch each missing source checkout and install it")
@@ -831,12 +853,12 @@ func restoreAll(id string) error {
 	out := newReport(os.Stdout)
 	if d.Profile == "crew" {
 		work.end()
-		out.done(true, "Crew profile: no component skills are managed here, so there is nothing to restore.")
+		out.done(true, "Crew profile: no package skills are managed here, so there is nothing to restore.")
 		return nil
 	}
 	if id != "" {
 		if _, ok := d.Components[id]; !ok {
-			return fmt.Errorf("component %s is not in gap.toml", id)
+			return fmt.Errorf("package %s is not in gap.toml", id)
 		}
 	}
 	ok := true
@@ -850,7 +872,7 @@ func restoreAll(id string) error {
 		c := d.Components[cid]
 		e, pinned := lk.Components[cid]
 		if !pinned {
-			return fmt.Errorf("component %s is not pinned; run `gap pin %s@%s`", cid, cid, c.Ref)
+			return fmt.Errorf("package %s has no locked version; run `%s`", cid, lockRepair(cid, c))
 		}
 		dir, err := ensureStore(home, c, e)
 		if err != nil {
@@ -887,9 +909,9 @@ func restoreAll(id string) error {
 			scope = " for " + id
 		}
 		if checked == 0 {
-			out.done(true, "Nothing to restore: no component skills selected"+scope+".")
+			out.done(true, "Nothing to restore: no package skills selected"+scope+".")
 		} else {
-			out.done(true, "Nothing to restore: checked "+plural(checked, "selected skill")+scope+"; each matches its pin.")
+			out.done(true, "Nothing to restore: checked "+plural(checked, "selected skill")+scope+"; each matches its locked version.")
 		}
 		return nil
 	}
@@ -899,7 +921,7 @@ func restoreAll(id string) error {
 
 func pinComponent(spec string) error {
 	id, ref, ok := strings.Cut(spec, "@")
-	if !ok || id == "" || ref == "" || strings.Contains(ref, "@") {
+	if !ok || id == "" || ref == "" {
 		return fmt.Errorf("usage: gap pin <id>@<ref>")
 	}
 	home, repoRoot, err := gapHomes()
@@ -912,7 +934,7 @@ func pinComponent(spec string) error {
 	}
 	c, found := d.Components[id]
 	if !found {
-		return fmt.Errorf("component %s is not in gap.toml; move a utility added with gap add using `gap update %s`", id, id)
+		return fmt.Errorf("package %s is not in gap.toml; move a package added with gap add using `gap update %s`", id, cliArg(id))
 	}
 	url, err := cloneURL(c.Repo)
 	if err != nil {
@@ -938,11 +960,11 @@ func pinComponent(spec string) error {
 	out := newReport(os.Stdout)
 	switch {
 	case pinned && prev.Commit == pin.Commit && prev.Ref == pin.Ref:
-		out.done(true, id+" is already pinned"+pinLabel(pin)+"; gap.lock unchanged")
+		out.done(true, id+" is already locked"+pinLabel(pin)+"; gap.lock unchanged")
 	case pinned:
-		out.done(true, fmt.Sprintf("%s pin moved from %s to %s @ %s in gap.lock; run gap sync to install it", id, prev.Commit[:min(7, len(prev.Commit))], pin.Commit[:7], pin.Ref))
+		out.done(true, fmt.Sprintf("%s lock moved from %s to %s @ %s in gap.lock; run gap sync to install it", id, prev.Commit[:min(7, len(prev.Commit))], pin.Commit[:7], pin.Ref))
 	default:
-		out.done(true, id+" pinned"+pinLabel(pin)+" in gap.lock; run gap sync to install it")
+		out.done(true, id+" locked"+pinLabel(pin)+" in gap.lock; run gap sync to install it")
 	}
 	return nil
 }
@@ -965,7 +987,7 @@ func pinCommit(home string, c component, ref, commit string, prev lockEntryM1) (
 	tree, err := git(dir, "rev-parse", "HEAD^{tree}")
 	if err != nil || !isHexLen(tree, 40) {
 		os.RemoveAll(dir)
-		return lockEntryM1{}, fmt.Errorf("component %s: no tree for %s", c.ID, commit)
+		return lockEntryM1{}, fmt.Errorf("package %s: no tree for %s", c.ID, commit)
 	}
 	if err := placeStore(dir, dest); err != nil {
 		os.RemoveAll(dir)
@@ -1022,7 +1044,7 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 	if _, err := spin("Fetching "+c.ID+" "+l.Commit[:min(7, len(l.Commit))], func() (string, error) {
 		if _, err := git(tmp, "fetch", "--depth", "1", url, l.Commit); err != nil {
 			if _, err2 := git(tmp, "fetch", url, l.Commit); err2 != nil {
-				return "", fmt.Errorf("component %s: fetch %s: %w", c.ID, l.Commit, err2)
+				return "", fmt.Errorf("package %s: fetch %s: %w", c.ID, l.Commit, err2)
 			}
 		}
 		return "", nil
@@ -1037,7 +1059,7 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 	head, err := git(tmp, "rev-parse", "HEAD")
 	if err != nil || head != l.Commit {
 		os.RemoveAll(tmp)
-		return "", fmt.Errorf("component %s: fetched %s, want %s", c.ID, head, l.Commit)
+		return "", fmt.Errorf("package %s: fetched %s, want %s", c.ID, head, l.Commit)
 	}
 	if fileExists(filepath.Join(tmp, ".gitmodules")) {
 		if _, err := spin("Fetching submodules of "+c.ID, func() (string, error) {
@@ -1045,7 +1067,7 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 			return git(tmp, "submodule", "update", "--init", "--recursive", "--depth", "1")
 		}); err != nil {
 			os.RemoveAll(tmp)
-			return "", fmt.Errorf("component %s: initialize submodules for %s: %w", c.ID, l.Commit, err)
+			return "", fmt.Errorf("package %s: initialize submodules for %s: %w", c.ID, l.Commit, err)
 		}
 	}
 	return tmp, nil
@@ -1084,7 +1106,7 @@ func componentEntries(home, projectRoot string, d distro, pins map[string]lockEn
 				start := time.Now()
 				if err := runComponentCommand(dir, command); err != nil {
 					out.result(false, id+" "+hook+" hook failed")
-					return nil, false, fmt.Errorf("component %s %s: %w", id, hook, err)
+					return nil, false, fmt.Errorf("package %s %s: %w", id, hook, err)
 				}
 				out.result(true, fmt.Sprintf("%s %s hook finished in %s", id, hook, time.Since(start).Round(100*time.Millisecond)))
 				if err := gate.recordInstalled(home, id, pins[id].Commit); err != nil {

@@ -10,7 +10,7 @@ Make GAP install, update, and remove one plugin (a utility) so it reaches every 
 
 On master: pinned components (`gap.toml`, `gap.lock`, `gap pin`), a verified store, skill install with drift checks and restore, user and project overrides, profiles, `gap doctor`.
 
-PR #114 also shipped the [utility lifecycle](../../README.md#add-a-utility), [plugin manifest](../../README.md#publish-a-utility), and [hook trust](../../README.md#hooks-and-trust).
+PR #114 also shipped the [utility lifecycle](../../README.md#add-a-package), [plugin manifest](../../README.md#publish-a-package), and [hook trust](../../README.md#hooks-and-trust).
 
 Delivered in v0.5.0:
 
@@ -18,7 +18,7 @@ Delivered in v0.5.0:
 | --- | --- |
 | Uninstall | Done: `gap uninstall` (step 5) |
 | Per-harness delivery | Done: skills go to `~/.agents/skills` and `~/.claude/skills`; commands follow the [supported harness destinations](../../README.md#where-each-agent-reads-the-policy) |
-| MCP servers and harness settings | Done: MCP delivery follows the [manifest contract](../../README.md#publish-a-utility); other harness settings remain installer-owned |
+| MCP servers and harness settings | Done: MCP delivery follows the [manifest contract](../../README.md#publish-a-package); other harness settings remain installer-owned |
 | Install without Go | Done: release binaries, and skills no longer need `npx` (steps 6 and 7) |
 | Discovery | Done: `catalog.toml` and `gap search` (step 8) |
 
@@ -27,10 +27,10 @@ Delivered in v0.5.0:
 1. Completed: merge `feat/gap-utilities` (PR #114, `fbebb517`). Owner: GAP API tab.
 2. Completed: reordered the README with Change the policy before Manage skills and Components before the first `gap.toml` example. Project setup edge cases and the Echo pin note live in `cmd/gap/AGENTS.md`.
 3. Completed for supported destinations: `cmd/gap/harness.go` drives policy, command, and MCP delivery. Skills use `~/.agents/skills` and `~/.claude/skills`; commands go to Claude, OMP, and Pi. Codex no longer reads custom prompts; Cursor and Empryo command folders remain unproven. Hooks and other harness settings stay installer-owned.
-4. Completed: MCP entries in `gap-utility.toml` follow the [manifest and lifecycle contract](../../README.md#publish-a-utility) through the harness adapter table and the Claude, Codex, and Pi MCP CLIs.
+4. Completed: MCP entries in `gap-utility.toml` follow the [manifest and lifecycle contract](../../README.md#publish-a-package) through the harness adapter table and the Claude, Codex, and Pi MCP CLIs.
 5. Completed (PR #120): `gap uninstall`: strip the policy blocks, Codex hooks, published commands, and owned skills recorded in the ledger and `state.json`.
 6. Completed (PR #120): release binaries (GoReleaser or `go build` in CI) and an installer that downloads one when Go is absent.
-7. Completed: replaced the skills.sh path with [pinned components](../../README.md#components), including [adoption of matching installs](../../README.md#manage-skills). This also completes provisioner section 9 step 5. Branch `feat/drop-skillssh`.
+7. Completed: replaced the skills.sh path with [pinned components](../../README.md#packages), including [adoption of matching installs](../../README.md#manage-skills). This also completes provisioner section 9 step 5. Branch `feat/drop-skillssh`.
 8. Completed (PR #120): catalog, `gap search` over a list of known utility repos, kept in this repo.
 
 Version ranges and dependencies between utilities wait until two utilities need each other.

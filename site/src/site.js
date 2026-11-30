@@ -1,12 +1,12 @@
 /** Site name and description. `gap` alone is ambiguous in search. */
 export const siteName = 'GAP: Global Agent Policies';
 
-export const siteDescription = 'One set of rules for every coding agent. gap sync copies global/AGENTS.md into the file each agent reads, installs pinned skills, and registers MCP servers.';
+export const siteDescription = 'One set of rules for every coding agent. gap sync copies global/AGENTS.md into the file each agent reads, installs locked packages, and registers MCP servers.';
 
 /** Search description for each docs page, keyed by page id (see repoPages). */
 export const pageDescriptions = {
-  docs: 'Install gap, write the global agent policy once, sync it to Claude, Codex, Cursor, Pi, Empryo and more, and manage pinned skills and utilities.',
-  'docs/concepts': 'The words GAP uses, defined once: harness, skill, policy, publish, utility, component, pin, store, drift, load level, override and profile.',
+  docs: 'Install gap, write the global agent policy once, sync it to Claude, Codex, Cursor, Pi, Empryo and more, and manage skills from locked packages.',
+  'docs/concepts': 'The words GAP uses, defined once: policy, command, skill, package, lock, harness, publish, store, drift, load level, override, profile.',
 };
 
 /** Install line from the GAP README. The hero shows this and the copy button reads it. */

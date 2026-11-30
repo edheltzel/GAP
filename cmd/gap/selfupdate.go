@@ -44,22 +44,30 @@ const maxReleaseBytes = 256 << 20
 func selfUpdateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "self-update",
-		Short:   "Update the gap binary and its source checkout to the latest master or release",
+		Short:   "Update the gap program itself",
 		Example: "  gap self-update",
-		Long: `self-update brings gap itself up to date. It leaves your user lock and installed
-components alone; moving component pins is gap update. Fast-forwarding the checkout can
-bring in a newer distro gap.lock, which the next gap sync installs.
+		Long: `self-update updates the gap program itself. It moves no package: moving packages to
+newer commits is gap update, a different command. It also fast-forwards the GAP clone,
+which can bring in a newer distro gap.lock for the next gap sync to install.
 
-A source build fetches origin's primary branch into its build checkout, builds that
-commit with go build from a clean copy, so local files never reach the binary, then
-fast-forwards the checkout and replaces the running binary. A release build fetches
-~/.gap/checkout, downloads the latest release for this OS and architecture, checks it
-against checksums.txt, then fast-forwards the checkout and replaces the running binary.
-It never moves to an older release. A failed build or download leaves both alone.
+Source build (you cloned this repo and built gap from that clone with go build or
+go install): self-update rebuilds from the same clone. It fetches origin's primary branch
+(master), builds that commit with go build from a clean copy, so local files never reach
+the binary, then fast-forwards the clone and replaces the running binary.
 
-A checkout that is not on its primary branch, or has uncommitted changes to tracked
-files, is refused before anything changes, and so is an update that would overwrite an
-ignored local file. Run gap sync afterwards to publish.`,
+Release build (installed from a GitHub release by the install script): self-update
+downloads the latest release for this OS and architecture, checks it against
+checksums.txt, fast-forwards ~/.gap/checkout, and replaces the running binary. It never
+moves to an older release.
+
+Either way the clone must stay clean and on the primary branch origin/HEAD names (master
+here). It is refused before the checked-out commit or the binary changes when it is on
+another branch, has uncommitted changes to tracked files, has commits that are not on
+origin, has no origin/HEAD, or when the update would overwrite an ignored local file; the
+fetch may already have written fetch metadata such as FETCH_HEAD, but the primary tracking
+ref advances only after the clone fast-forwards. A failed build or download leaves the
+clone and the binary as they were.
+Run gap sync afterwards to publish.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return selfUpdate(newReport(os.Stdout))
@@ -139,7 +147,7 @@ func selfUpdate(out *report) error {
 	}
 	installManual(out, exe)
 	installTldrFrom(out, exe)
-	out.next("gap sync    publish the updated policy and install the pinned components")
+	out.next("gap sync    publish the updated policy and install the locked packages")
 	return nil
 }
 

@@ -67,7 +67,7 @@ func syncGroups(d distro, pins map[string]lockEntryM1, projectRoot string, harne
 			parts = append(parts, "run its installer")
 		}
 		if !c.Manifest && c.Store == "" {
-			parts = append(parts, "fetch utility manifest")
+			parts = append(parts, "fetch package manifest")
 		}
 		if len(parts) == 0 {
 			parts = append(parts, "nothing to install")

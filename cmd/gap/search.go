@@ -152,7 +152,7 @@ func searchTo(stdout, stderr io.Writer, query string) int {
 	}
 	matches := searchCatalog(entries, query)
 	if len(matches) == 0 {
-		fmt.Fprintf(stderr, "No utility matches %q.\n", query)
+		fmt.Fprintf(stderr, "No package matches %q.\n", query)
 		return 1
 	}
 	rows := make([][]string, 0, len(matches))
@@ -171,7 +171,7 @@ func printSearch(out *report, query string, rows [][]string) {
 		}
 		return
 	}
-	detail := "utility catalog"
+	detail := "package catalog"
 	if q := strings.TrimSpace(query); q != "" {
 		detail = strconv.Quote(q)
 	}

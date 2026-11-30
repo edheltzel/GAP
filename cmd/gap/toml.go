@@ -411,7 +411,7 @@ func writeLockTOML(components map[string]lockEntryM1) string {
 		b.WriteString("\n[components.")
 		b.WriteString(tomlKey(id))
 		b.WriteString("]\n")
-		b.WriteString("ref = " + strconv.Quote(e.Ref) + "\n")
+		b.WriteString("ref = " + tomlString(e.Ref) + "\n")
 		b.WriteString("commit = " + strconv.Quote(e.Commit) + "\n")
 		b.WriteString("tree = " + strconv.Quote(e.Tree) + "\n")
 	}

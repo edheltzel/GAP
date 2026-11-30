@@ -125,7 +125,7 @@ func doctorAll() error {
 		c := d.Components[id]
 		pin, pinned := lk.Components[id]
 		if !pinned {
-			rows = append(rows, []string{id, "not pinned; run gap pin " + id + "@" + c.Ref})
+			rows = append(rows, []string{id, "no locked version; run " + lockRepair(id, c)})
 			bad = true
 			continue
 		}
@@ -136,7 +136,7 @@ func doctorAll() error {
 			return err
 		}
 		if state != storeOK {
-			detail := "pinned source checkout " + state + "; run gap sync"
+			detail := "locked source checkout " + state + "; run gap sync"
 			if state == storeChanged {
 				detail += " after inspecting local changes"
 			}

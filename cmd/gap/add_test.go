@@ -1012,3 +1012,35 @@ func TestDiscoverySkipsSpecialFilesInTheRepository(t *testing.T) {
 		t.Fatal("findSkillDir blocked on a special file in the repository")
 	}
 }
+
+func TestReaddOtherRefNamesVersionEdit(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	if _, err := git(e.remote, "branch", "next"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(e.home, ".gitconfig"))
+	write(t, filepath.Join(e.home, ".gitconfig"), fmt.Sprintf("[url %q]\n\tinsteadOf = https://github.com/fixture/util.git\n", "file://"+e.remote))
+	source := "fixture/util"
+	quietStdout(t)
+	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	var code int
+	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", source+"#next", "--id", "util")) })
+	want := "package util tracks master; to track next, set ref = \"next\" for it in " + userConfigFile(e.home) + ", remove or match any ref for it in a project's .gap/gap.toml, then run gap update util (all projects share one lock), or pass --id to add " + source + "#next separately with its own skill, command and MCP server names"
+	if code != 1 || !strings.Contains(stderr, want) {
+		t.Fatalf("re-add exited %d:\n%s\nwant %q", code, stderr, want)
+	}
+	if ref := readConfigComponents(t, userConfigFile(e.home))["util"].(map[string]any)["ref"]; ref != "master" {
+		t.Fatalf("ref = %v, want master", ref)
+	}
+	if err := setComponentFields(userConfigFile(e.home), "util", []configField{{"ref", "next"}}); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"update", "util"}); code != 0 {
+		t.Fatalf("update exited %d", code)
+	}
+	if lk, err := readLock(userConfigDir(e.home)); err != nil || lk.Components["util"].Ref != "next" {
+		t.Fatalf("locked ref = %q (%v), want next", lk.Components["util"].Ref, err)
+	}
+}

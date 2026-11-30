@@ -103,7 +103,7 @@ func TestTUIRunBatchKeepsGoing(t *testing.T) {
 			failure = append(failure, o.line)
 		}
 	}
-	if !strings.Contains(lastLine(failure), "utility nope is not added") {
+	if !strings.Contains(lastLine(failure), "package nope is not added") {
 		t.Fatalf("failure output = %q", failure)
 	}
 	list, _ := captureStd(t, func() { _ = listUtilities() })
@@ -277,7 +277,7 @@ func TestTUIChildArgsEndFlags(t *testing.T) {
 	newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	var code int
 	stdout, stderr := captureStd(t, func() { code = run([]string{"remove", "--", "-h"}) })
-	if code != 1 || !strings.Contains(stdout+stderr, "utility -h is not added") {
+	if code != 1 || !strings.Contains(stdout+stderr, "package -h is not added") {
 		t.Fatalf("remove -- -h exited %d:\n%s%s", code, stdout, stderr)
 	}
 }

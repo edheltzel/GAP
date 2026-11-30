@@ -174,7 +174,7 @@ func TestUtilityAddSubmoduleFailure(t *testing.T) {
 			if err == nil {
 				t.Fatal("add accepted an unavailable submodule")
 			}
-			for _, detail := range []string{"component util", "submodule", missing} {
+			for _, detail := range []string{"package util", "submodule", missing} {
 				if !strings.Contains(err.Error(), detail) {
 					t.Errorf("error %q does not contain %q", err, detail)
 				}

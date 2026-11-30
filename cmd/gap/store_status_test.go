@@ -39,10 +39,10 @@ func TestStatusTerminalRestoreHint(t *testing.T) {
 	var buf bytes.Buffer
 	ttyReport(&buf).statusSummary(rows)
 	plain := ansi.Strip(buf.String())
-	if !strings.Contains(plain, "  gap restore do-skills   replace drifted copies from the pinned store\n") || strings.Contains(plain, "gap restore echo") {
+	if !strings.Contains(plain, "  gap restore do-skills   replace drifted copies from the locked store\n") || strings.Contains(plain, "gap restore echo") {
 		t.Fatalf("terminal status must name gap restore for drifted components only:\n%s", plain)
 	}
-	if !strings.HasSuffix(plain, "2 components, 1 with drift, 0 store problems\n") {
+	if !strings.HasSuffix(plain, "2 packages, 1 with drift, 0 store problems\n") {
 		t.Fatalf("terminal status lost its summary line:\n%s", plain)
 	}
 }
@@ -246,7 +246,7 @@ func TestStatusStoreStates(t *testing.T) {
 				t.Fatalf("doctor exit=%d want=%d: %s\n%s", code, tc.code, out, stderr)
 			}
 			if tc.state == "missing" || tc.state == "changed" {
-				if !strings.Contains(out, "pinned source checkout "+tc.state) || strings.Contains(out, "fixture-ok") {
+				if !strings.Contains(out, "locked source checkout "+tc.state) || strings.Contains(out, "fixture-ok") {
 					t.Fatalf("doctor misreported store: %s", out)
 				}
 			}

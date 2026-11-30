@@ -11,3 +11,5 @@ x 2026-11-28 2026-11-28 U7: Show vcs revision in gap -v for source builds +gap i
 (C) 2026-11-28 Submit docs/tldr/gap.md to tldr-pages so tldr gap resolves by name id:gap-tldr-upstream note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-11-28-gap-cli-ux-plan.md +gap
 x 2026-11-29 2026-11-29 Make landing lightbox Prev/Next keyboard reachable without JS, or accept Esc+Tab +gap @site
 x 2026-11-29 2026-11-29 Check landing popover lightbox in Safari and iOS +gap @site
+(C) 2026-11-29 Re-add of a user package compares against its registered ref, not the project's override, so gap add loops after gap update in that project id:gap-readd-override +gap
+(C) 2026-11-29 TUI lock-repair hint for another project should name that project's folder, not the TUI's start folder id:gap-tui-hint-folder +gap

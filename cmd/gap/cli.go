@@ -112,7 +112,7 @@ func requireArg(e argError, valid func(string) bool) cobra.PositionalArgs {
 
 func validPinSpec(spec string) bool {
 	id, ref, ok := strings.Cut(spec, "@")
-	return ok && id != "" && ref != "" && !strings.Contains(ref, "@")
+	return ok && id != "" && ref != ""
 }
 
 func printArgError(out *report, e argError) {
@@ -135,8 +135,15 @@ func rootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "gap",
 		Short: "Publish one set of agent rules to every harness",
-		Long: `gap publishes one set of agent rules, commands, and skills to every coding agent.
-New here? Run gap sync, then gap status. Plain gap opens the TUI. Terms: gap help concepts`,
+		Long: `Policy    the rules gap writes into each harness's rules file (AGENTS.md, CLAUDE.md, ...)
+Command   a slash-command file gap copies into the command folders of Claude Code, Pi, and OMP
+Skill     a folder with a SKILL.md that a harness loads
+Package   a repo gap installs at a locked version; it can hold skills, commands, hooks,
+          and MCP servers
+
+gap update moves packages to newer commits. gap self-update updates the gap program
+itself. The two are unrelated.
+New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help concepts`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -181,26 +188,35 @@ func conceptsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "concepts",
 		Hidden: true,
-		Short:  "Explain the distro, components, pins, the lock, the store, and scopes",
-		Long: `The distro is this GAP checkout: global/AGENTS.md, global/commands/*.md, and gap.toml.
-A component is a repo listed in gap.toml. Its pin is the exact commit recorded in gap.lock.
-The store (~/.gap/store/<id>/<commit>) holds each pinned commit; skills install from it
-without Node. A harness is a coding agent (Claude, Codex, Cursor, Pi, ...) whose files gap writes.
+		Short:  "Explain policy, commands, skills, packages, the lock, the store, and scopes",
+		Long: `Policy    the rules in global/AGENTS.md; gap sync writes them into each harness's rules file.
+Command   a slash-command file, from global/commands/*.md or a package, copied to Claude Code,
+          Pi, and OMP, the harnesses that load command files.
+Skill     a folder with a SKILL.md that a harness loads.
+Package   a git repo or local folder gap installs at a locked version. It can hold skills,
+          commands, hooks, and MCP servers. Without a gap-utility.toml, gap add can read a
+          repo's .claude-plugin/plugin.json to find the skills it offers. gap.toml lists the
+          distro's packages; gap add adds yours.
 
-sync never moves pins; it applies the ones recorded in gap.lock. pin records a ref you name,
-and update moves a component to the newest commit of its configured ref.
-add, update, and remove manage utilities you add yourself: any git repo or local folder
-of skills, recorded in ~/.config/gap/gap.toml and pinned in ~/.config/gap/gap.lock.
+The distro is this GAP checkout: global/AGENTS.md, global/commands/*.md, and gap.toml.
+The lock records the exact commit each package installs, its locked version: gap.lock for
+distro packages, ~/.config/gap/gap.lock for packages you add. The store
+(~/.gap/store/<id>/<commit>) holds each locked commit; skills install from it without Node.
+A harness is a coding agent (Claude, Codex, Cursor, Pi, ...) whose files gap writes.
+
+gap sync never changes the lock; it installs what the lock records. gap pin locks a ref you
+name, and gap update moves a package to the newest commit of its configured ref.
+gap self-update updates the gap program itself and moves no package.
 
 Global vs project:
   global   ~/.config/gap/gap.toml. Distro skills go to ~/.agents/skills and ~/.claude/skills.
-           gap add -g owner/repo adds a utility here; its skills go to ~/.agents/skills,
+           gap add -g owner/repo adds a package here; its skills go to ~/.agents/skills,
            linked into each agent's own folder.
   project  <repo>/.gap/gap.toml. gap add owner/repo (the default, or -p) inside the repo
            adds it here; its skills go to <repo>/.agents/skills, linked into each agent's
            project folder. A distro skill with load = "project" installs into
            <repo>/.agents/skills and <repo>/.claude/skills when the repo matches its
-           when.files. enabled = false leaves a component out.
+           when.files. enabled = false leaves a package out.
 Commands, hooks, and MCP servers are always machine-wide.
 
 More: https://gap.edheltzel.codes/docs/concepts/
@@ -233,11 +249,12 @@ func tuiCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "tui",
 		Example: "  gap tui",
-		Short:   "Open the terminal UI: update, check, remove, and disable items; see status and projects",
-		Long: `tui lists every component and utility with its pin, store, drift, and new commits.
-u updates the selected item, c checks it, C checks all. space marks utilities and d removes
-the marked ones (or the selected one) after one confirmation; files move to ~/.gap/backups.
-Distro components are locked: x disables or enables one in ~/.config/gap/gap.toml.
+		Short:   "Open the terminal UI: update, check, remove, and disable packages; see status and projects",
+		Long: `tui lists every package with its locked version, store, drift, and new commits.
+u updates the selected package, c checks it, C checks all. space marks packages you added and
+d removes the marked ones (or the selected one) after one confirmation; files move to
+~/.gap/backups. Distro packages cannot be removed: x disables or enables one in
+~/.config/gap/gap.toml.
 The Status view shows gap status. The Projects view lists each repo recorded in
 ~/.gap/projects.json by gap init, gap add --project, and gap sync; f forgets one.
 Plain gap opens it too when stdin and stdout are a terminal and NO_COLOR and TERM=dumb are unset.`,
@@ -258,8 +275,8 @@ func syncCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "sync",
 		Example: "  gap sync\n  gap sync --only policy\n  gap sync --skip recall,echo --yes\n  gap sync --profile crew",
-		Short:   "Preview, then publish the policy and commands, install component skills, check skills for drift",
-		Long: `sync prints what it will touch, grouped as policy and each component in gap.toml.
+		Short:   "Preview, then publish the policy and commands, install package skills, check skills for drift",
+		Long: `sync prints what it will touch, grouped as policy and each package in gap.toml.
 On a terminal it opens a picker with every group
 checked: space toggles a group, enter syncs, ctrl+c quits before anything is written.
 --only, --skip, or --yes skip the picker. Without a terminal every group syncs unless
@@ -271,7 +288,7 @@ a flag leaves it out.`,
 	}
 	cmd.Flags().BoolVar(&opts.RemoveLegacy, "remove-codex-legacy", false, "strip the old GAP text from Codex AGENTS.md once both hooks are trusted")
 	cmd.Flags().StringVar(&opts.Profile, "profile", "", "apply profiles/NAME.toml over the distro for this run (e.g. crew)")
-	cmd.Flags().StringSliceVar(&opts.Only, "only", nil, "sync only these groups: policy or component ids, comma-separated (e.g. policy,echo)")
+	cmd.Flags().StringSliceVar(&opts.Only, "only", nil, "sync only these groups: policy or package ids, comma-separated (e.g. policy,echo)")
 	cmd.Flags().StringSliceVar(&opts.Skip, "skip", nil, "leave these groups out of this run, comma-separated (e.g. recall,echo)")
 	_ = cmd.RegisterFlagCompletionFunc("only", completeSyncGroups)
 	_ = cmd.RegisterFlagCompletionFunc("skip", completeSyncGroups)
@@ -285,7 +302,7 @@ func statusCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "status",
 		Example: "  gap status",
-		Short:   "Show each component pin, store, and skill drift. Writes nothing",
+		Short:   "Show each package's locked version, store, and skill drift. Writes nothing",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			err := statusAll()
@@ -348,7 +365,7 @@ func restoreCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "restore [id]",
 		Example:           "  gap restore\n  gap restore do-skills",
-		Short:             "Reinstall drifted component skills from the lock. No network when the store exists",
+		Short:             "Reinstall drifted package skills from the lock. No network when the store exists",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeIDs(false, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -365,7 +382,7 @@ func pinCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "pin <id>@<ref>",
 		Example:           "  gap pin do-skills@master\n  gap pin echo@v0.14.0",
-		Short:             "Record id's commit and tree in gap.lock",
+		Short:             "Lock a distro package to a ref you name: record its commit and tree in gap.lock",
 		Args:              requireArg(argError{cmd: "gap pin", arg: "<id>@<ref>", usage: "<id>@<ref>", example: "do-skills@master"}, validPinSpec),
 		ValidArgsFunction: completeIDs(false, "@"),
 		RunE:              func(cmd *cobra.Command, args []string) error { return pinComponent(args[0]) },
@@ -376,7 +393,7 @@ func doctorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "doctor",
 		Example: "  gap doctor",
-		Short:   "Run each component's doctor and report which harnesses are present",
+		Short:   "Run each package's doctor and report which harnesses are present",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return finish(doctorAll()) },
 	}
@@ -389,7 +406,7 @@ func addCmd() *cobra.Command {
 		Aliases: []string{"install", "i", "a"},
 		Short:   "Add skills from any git repo or local folder and install them for your agents",
 		Long: `add installs skills from any git repository or local folder, with the same flags as
-npx skills add. It records the repo in ~/.config/gap/gap.toml, pins it in
+npx skills add. It records the repo in ~/.config/gap/gap.toml, locks it in
 ~/.config/gap/gap.lock, and installs the skills you pick. A repo with a gap-utility.toml
 also installs its commands, MCP servers, and hooks; a hook asks before it runs unless the
 repo is listed under [trust] repos in ~/.config/gap/gap.toml.
@@ -409,7 +426,7 @@ Scope:
   copy, or a copy of its own with --copy. gap sync keeps every copy current.
 
 Commands, hooks, and MCP servers are machine-wide in both scopes. gap remove <id>
-removes the utility everywhere, including every project copy.`,
+removes the package everywhere, including every project copy.`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if addWantsHelp(args) {
@@ -433,7 +450,7 @@ removes the utility everywhere, including every project copy.`,
 	flags.Bool("copy", false, "copy into each agent folder instead of linking")
 	flags.StringSlice("subagent", nil, "Eve subagents to install to, space-separated or repeated")
 	flags.String("rename", "", "install the one selected skill under this new name")
-	flags.String("id", "", "utility id to record (default: the repo name, lowercased)")
+	flags.String("id", "", "package id to record (default: the repo name, lowercased)")
 	return cmd
 }
 
@@ -441,10 +458,10 @@ func checkCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "check [id]",
 		Example: "  gap check\n  gap check do-skills",
-		Short:   "List the commits waiting on each component's ref. Changes no pin",
-		Long: `check fetches each component's ref into ~/.gap/cache and lists the commits after its pin.
-It changes no pin and installs nothing; gap status shows the counts from the last check.
-A component with pin = true is skipped unless it is named.`,
+		Short:   "List the commits waiting on each package's ref. Changes no lock",
+		Long: `check fetches each package's ref into ~/.gap/cache and lists the commits after its locked
+version. It changes no lock and installs nothing; gap status shows the counts from the last
+check. A package with pin = true is skipped unless it is named.`,
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeIDs(false, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -461,12 +478,13 @@ func updateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "update [id]",
 		Example: "  gap update\n  gap update do-skills",
-		Short:   "Move pins to the newest commit on each ref; install utilities, lock distro components for a PR",
-		Long: `update resolves the newest commit on each component's ref, like lazy.nvim's :Lazy update.
-A distro component's new pin is written to gap.lock in the GAP checkout with the commits it
-brings in; commit and merge gap.lock, then gap sync installs it. A utility added with gap add
-moves its pin in ~/.config/gap/gap.lock and installs right away. A component with pin = true
-is skipped unless it is named.`,
+		Short:   "Move packages to their newest commits (does not update gap itself)",
+		Long: `update moves each package to the newest commit on its ref, like lazy.nvim's :Lazy update.
+It never touches the gap program; gap self-update does that.
+A distro package's new locked version is written to gap.lock in the GAP checkout with the
+commits it brings in; commit and merge gap.lock, then gap sync installs it. A package added
+with gap add moves in ~/.config/gap/gap.lock and installs right away. A package with
+pin = true is skipped unless it is named.`,
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeIDs(false, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -483,7 +501,7 @@ func removeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "remove <id>",
 		Example:           "  gap remove my-skills",
-		Short:             "Run a utility's uninstall hook, move its files to ~/.gap/backups, and drop it",
+		Short:             "Remove a package you added: run its uninstall hook, move its files to ~/.gap/backups",
 		Args:              requireArg(argError{cmd: "gap remove", arg: "<id>", usage: "<id>", example: "my-skills"}, nil),
 		ValidArgsFunction: completeIDs(true, ""),
 		RunE:              func(cmd *cobra.Command, args []string) error { return finish(removeUtility(args[0])) },
@@ -496,8 +514,8 @@ func uninstallCmd() *cobra.Command {
 		Use:     "uninstall",
 		Example: "  gap uninstall --dry-run\n  gap uninstall",
 		Short:   "Remove everything gap sync and gap add put on this machine, from GAP's records",
-		Long: `uninstall removes every utility the way gap remove does, then the MCP servers and
-commands recorded for distro components, the GAP block from each policy file (a file
+		Long: `uninstall removes every package you added the way gap remove does, then the remaining
+recorded MCP servers and commands (including any an interrupted uninstall kept), the GAP block from each policy file (a file
 with no markers is deleted only when it matches ~/.gap/published.json), the GAP Codex
 hooks, published global commands that match the ledger, and the skills GAP recorded
 installing. Anything GAP did not write is left and listed. It previews first and asks
@@ -516,7 +534,7 @@ func searchCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "search [query]",
 		Example: "  gap search\n  gap search review",
-		Short:   "Search the utility catalog",
+		Short:   "Search the package catalog",
 		Args:    cobra.MaximumNArgs(1),
 		RunE:    func(cmd *cobra.Command, args []string) error { exitCode = runSearch(args); return nil },
 	}
@@ -526,7 +544,7 @@ func listCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "list",
 		Example: "  gap list",
-		Short:   "List every component and utility with its source, pin, and hook trust",
+		Short:   "List every package with its source, locked version, and hook trust",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return finish(listUtilities()) },
 	}
@@ -539,10 +557,10 @@ func initCommand() *cobra.Command {
 		Example: "  gap init\n  gap init ../my-app\n  gap init --adopt",
 		Short:   "Write .gap/gap.toml and a policy pointer",
 		Long: `init creates <dir>/.gap/gap.toml, the project layer read after ~/.config/gap/gap.toml.
-It can set a component's enabled and ref, and a distro skill's load and when.files.
+It can set a package's enabled and ref, and a distro skill's load and when.files.
 A skill with load = "project" installs into <repo>/.agents/skills and
 <repo>/.claude/skills when gap sync runs inside a repo that matches its when.files.
-gap add writes this file too when it adds a utility to this repo.`,
+gap add writes this file too when it adds a package to this repo.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir := "."

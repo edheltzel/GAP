@@ -7,15 +7,15 @@
 
 `gap`
 
-- Preview and publish the policy, commands, and component skills:
+- Preview and publish the policy, commands, and package skills:
 
 `gap sync`
 
 - Sync only some groups, skipping the group picker:
 
-`gap sync --only {{policy,component_id}} --yes`
+`gap sync --only {{policy,package_id}} --yes`
 
-- Show each component's pin, store, and skill drift:
+- Show each package's locked version, store, and skill drift:
 
 `gap status`
 
@@ -23,9 +23,9 @@
 
 `gap add -g {{owner}}/{{repo}}`
 
-- Update an added utility to the newest commit:
+- Update an added package to its newest commit (not gap itself):
 
-`gap update {{utility_id}}`
+`gap update {{package_id}}`
 
 - Reinstall drifted skills from the lock:
 
