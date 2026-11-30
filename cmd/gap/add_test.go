@@ -1013,6 +1013,160 @@ func TestDiscoverySkipsSpecialFilesInTheRepository(t *testing.T) {
 	}
 }
 
+func newOverrideEnv(t *testing.T) (*utilityEnv, string, string) {
+	t.Helper()
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	if _, err := git(e.remote, "checkout", "-q", "-b", "next"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.remote, "next.txt"), "next\n")
+	next, _ := commitAll(t, e.remote)
+	if _, err := git(e.remote, "checkout", "-q", "master"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(e.home, ".gitconfig"))
+	write(t, filepath.Join(e.home, ".gitconfig"), fmt.Sprintf("[url %q]\n\tinsteadOf = https://github.com/fixture/util.git\n", "file://"+e.remote))
+	quietStdout(t)
+	return e, "fixture/util", next
+}
+
+func overrideRef(t *testing.T, project, ref string) {
+	t.Helper()
+	path := projectConfigFile(project)
+	text, err := readOptional(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text == "" {
+		write(t, path, "")
+	}
+	if err := setComponentFields(path, "util", []configField{{"ref", ref}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertUtilRefs(t *testing.T, e *utilityEnv, locked, commit string) {
+	t.Helper()
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil || lk.Components["util"].Ref != locked {
+		t.Fatalf("locked ref = %q (%v), want %s", lk.Components["util"].Ref, err, locked)
+	}
+	if commit != "" && lk.Components["util"].Commit != commit {
+		t.Fatalf("locked commit = %s, want %s", lk.Components["util"].Commit, commit)
+	}
+	if ref := readConfigComponents(t, userConfigFile(e.home))["util"].(map[string]any)["ref"]; ref != "master" {
+		t.Fatalf("registered ref = %v, want master", ref)
+	}
+}
+
+func TestReaddInProjectFollowsRefOverride(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		local bool
+		args  func(...string) []string
+	}{{"global", false, addGlobalArgs}, {"project", false, addProjectArgs}, {"local-global", true, addGlobalArgs}, {"local-project", true, addProjectArgs}} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, source, next := newOverrideEnv(t)
+			readds := [][]string{tc.args("add", source+"#next", "--id", "util"), tc.args("add", source, "--id", "util")}
+			if tc.local {
+				source = e.remote
+				readds = [][]string{tc.args("add", source, "--id", "util")}
+			}
+			if code := run(tc.args("add", source, "--id", "util")); code != 0 {
+				t.Fatalf("add exited %d", code)
+			}
+			overrideRef(t, e.project, "next")
+			if code := run([]string{"update", "util"}); code != 0 {
+				t.Fatalf("update exited %d", code)
+			}
+			assertUtilRefs(t, e, "next", next)
+			for _, args := range readds {
+				var code int
+				_, stderr := captureStd(t, func() { code = run(args) })
+				if code != 0 {
+					t.Fatalf("%v exited %d:\n%s", args, code, stderr)
+				}
+				assertUtilRefs(t, e, "next", next)
+				if code := run([]string{"update", "util"}); code != 0 {
+					t.Fatalf("update after %v exited %d", args, code)
+				}
+				assertUtilRefs(t, e, "next", next)
+			}
+		})
+	}
+}
+
+func TestReaddInProjectOtherRefNamesProjectEdit(t *testing.T) {
+	for _, tc := range []struct{ held, want string }{{"next", "master"}, {"master", "next"}} {
+		t.Run(tc.held, func(t *testing.T) {
+			e, source, _ := newOverrideEnv(t)
+			if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+				t.Fatalf("add exited %d", code)
+			}
+			overrideRef(t, e.project, tc.held)
+			if code := run([]string{"update", "util"}); code != 0 {
+				t.Fatalf("update exited %d", code)
+			}
+			var code int
+			_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", source+"#"+tc.want, "--id", "util")) })
+			want := "package util tracks " + tc.held + " in " + e.project + "; to track " + tc.want + " there, set ref = \"" + tc.want + "\" for it in " + projectConfigFile(e.project) + ", then run gap update util from " + e.project + " (all projects share one lock), or pass --id to add " + source + "#" + tc.want + " separately with its own skill, command and MCP server names"
+			if code != 1 || !strings.Contains(stderr, want) {
+				t.Fatalf("re-add exited %d:\n%s\nwant %q", code, stderr, want)
+			}
+			assertUtilRefs(t, e, tc.held, "")
+		})
+	}
+}
+
+func TestReaddListIgnoresProjectConfigForGlobalPackage(t *testing.T) {
+	e, source, _ := newOverrideEnv(t)
+	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	write(t, projectConfigFile(e.project), "[components.util\n")
+	var code int
+	_, stderr := captureStd(t, func() { code = run([]string{"add", source, "--id", "util", "--list"}) })
+	if code != 0 {
+		t.Fatalf("list exited %d:\n%s", code, stderr)
+	}
+}
+
+func TestReaddListOtherRefSkipsProjectConfig(t *testing.T) {
+	e, source, _ := newOverrideEnv(t)
+	if code := run(addProjectArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	write(t, projectConfigFile(e.project), "[components.util\n")
+	var code int
+	_, stderr := captureStd(t, func() { code = run([]string{"add", source + "#next", "--id", "util", "--list"}) })
+	if code != 0 {
+		t.Fatalf("list exited %d:\n%s", code, stderr)
+	}
+}
+
+func TestReaddOutsideProjectComparesRegisteredRef(t *testing.T) {
+	e, source, next := newOverrideEnv(t)
+	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	overrideRef(t, e.project, "next")
+	if code := run([]string{"update", "util"}); code != 0 {
+		t.Fatalf("update exited %d", code)
+	}
+	t.Chdir(t.TempDir())
+	var code int
+	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", source+"#next", "--id", "util")) })
+	want := "package util tracks master; to track next, set ref = \"next\" for it in " + userConfigFile(e.home)
+	if code != 1 || !strings.Contains(stderr, want) {
+		t.Fatalf("re-add exited %d:\n%s\nwant %q", code, stderr, want)
+	}
+	assertUtilRefs(t, e, "next", next)
+	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("plain re-add exited %d", code)
+	}
+	assertUtilRefs(t, e, "master", "")
+}
+
 func TestReaddOtherRefNamesVersionEdit(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	if _, err := git(e.remote, "branch", "next"); err != nil {
