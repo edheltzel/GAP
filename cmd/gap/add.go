@@ -712,7 +712,7 @@ func (r *addRun) resolve() error {
 		}
 		r.repo, r.ref, r.commit = existing.Repo, r.track, r.prev.Commit
 		r.url, _ = cloneURL(existing.Repo)
-	} else if r.src.Kind != "local" || r.held != "" {
+	} else if r.src.Kind != "local" || (r.held != "" && !r.opts.List) {
 		if r.url, r.ref, r.commit, err = resolveRemote(r.url, r.ref); err != nil {
 			return err
 		}
