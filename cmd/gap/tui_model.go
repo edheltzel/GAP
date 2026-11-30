@@ -204,7 +204,7 @@ func newTUIModel(home, repoRoot, projectRoot string, p palette) *tuiModel {
 	m.spin = spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(m.st.accent))
 	m.loadQuick = func() loadedMsg { return quickTUIData(home, repoRoot) }
 	m.loadFull = func(stores *storeCache) loadedMsg { return loadTUIItems(home, repoRoot, projectRoot, stores) }
-	m.loadProjects = func(stores *storeCache) loadedMsg { return loadTUIProjects(home, repoRoot, stores) }
+	m.loadProjects = func(stores *storeCache) loadedMsg { return loadTUIProjects(home, repoRoot, projectRoot, stores) }
 	m.fetchStatus = func(ctx context.Context) tea.Cmd { return statusText(m.children, ctx, max(m.width-4, 1)) }
 	return m
 }
@@ -235,11 +235,17 @@ func loadTUIItems(home, repoRoot, projectRoot string, stores *storeCache) loaded
 	return loadedMsg{items: items, err: fmt.Errorf("status unavailable: %w", ierr)}
 }
 
-func loadTUIProjects(home, repoRoot string, stores *storeCache) loadedMsg {
+func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loadedMsg {
 	list, err := readProjects(home)
+	here := canonicalRoot(projectRoot)
 	var projects []projectView
 	for _, p := range list {
-		projects = append(projects, projectInventory(home, repoRoot, p, stores))
+		v := projectInventory(home, repoRoot, p, stores)
+		var fix *lockRepairError
+		if p.Root != here && errors.As(v.Err, &fix) {
+			fix.dir = p.Root
+		}
+		projects = append(projects, v)
 	}
 	return loadedMsg{projects: projects, projErr: err}
 }

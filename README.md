@@ -374,7 +374,7 @@ load = "project"
 files = ["astro.config.*", "apps/site/astro.config.*"]
 ```
 
-Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package.
+Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package. On the TUI Projects view, that hint for a project other than the one `gap tui` started in begins with `cd <its folder> &&`, so it works pasted anywhere.
 
 ### Choose what syncs
 

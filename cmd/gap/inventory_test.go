@@ -136,6 +136,37 @@ func TestProjectInventoryKeepsItemWithoutStore(t *testing.T) {
 	}
 }
 
+func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	other := filepath.Join(t.TempDir(), "my $proj")
+	for _, root := range []string{e.project, other} {
+		write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
+	}
+	here, there := canonicalRoot(e.project), canonicalRoot(other)
+	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}}); err != nil {
+		t.Fatal(err)
+	}
+	m := newTUIModel(e.home, e.repo, e.project, darkPalette)
+	m.Update(tea.WindowSizeMsg{Width: 600, Height: 30})
+	m.Update(m.loadProjects(nil))
+	press(m, "3")
+	want := map[string]string{
+		here:  "run `gap update util`",
+		there: "run `cd " + shellQuote(there) + " && gap update util`",
+	}
+	for i, p := range m.projects {
+		m.sel[tabProjects] = i
+		s := screen(m)
+		if !strings.Contains(s, want[p.Root]) || (p.Root == here && strings.Contains(s, "cd ")) {
+			t.Fatalf("hint for %s, want %q:\n%s", p.Root, want[p.Root], s)
+		}
+	}
+	if len(m.projects) != 2 {
+		t.Fatalf("projects = %+v", m.projects)
+	}
+}
+
 func TestInventoryUsesEffectiveRef(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	pin := addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
@@ -263,7 +294,7 @@ func TestTUILoadVerifiesEachStoreOnce(t *testing.T) {
 	case <-itemsDone:
 		t.Fatalf("Items finished without checking a store: %v", items.err)
 	}
-	wg.Go(func() { projects = loadTUIProjects(e.home, e.repo, stores) })
+	wg.Go(func() { projects = loadTUIProjects(e.home, e.repo, e.project, stores) })
 	waiting := false
 	for deadline := time.Now().Add(5 * time.Second); !waiting && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
 		stores.mu.Lock()
