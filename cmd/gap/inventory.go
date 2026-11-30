@@ -31,14 +31,22 @@ type storeCache struct {
 	states map[string]*storeResult
 	misses int
 	waits  int
+	git    *gitInitCache
 }
 
-var verifyStore = storeState
+var verifyStore = fullStoreState
 
 var storeCheckSlots = make(chan struct{}, 8)
 
 func newStoreCache() *storeCache {
 	return &storeCache{states: map[string]*storeResult{}}
+}
+
+func (c *storeCache) gitInit() *gitInitCache {
+	if c == nil {
+		return nil
+	}
+	return c.git
 }
 
 func (c *storeCache) state(dir, tree string) (string, error) {
@@ -66,6 +74,9 @@ func (c *storeCache) state(dir, tree string) (string, error) {
 }
 
 func checkStore(dir, tree string) (string, error) {
+	if storePrintMatches(dir, tree) {
+		return storeOK, nil
+	}
 	storeCheckSlots <- struct{}{}
 	defer func() { <-storeCheckSlots }()
 	return verifyStore(dir, tree)
@@ -131,7 +142,7 @@ func componentStatus(home, projectRoot, id string, c component, e lockEntryM1, p
 	dir := storePath(home, id, e.Commit)
 	for _, entry := range selectedEntries(c, dir, projectRoot) {
 		for _, name := range entry.Skills {
-			n := entryDriftCount(entry, entryHome(home, entry), name)
+			n := driftCount(entry, entryHome(home, entry), name, false, stores.gitInit())
 			row.skills = append(row.skills, []string{name, fmt.Sprintf("drift=%d", n)})
 			if n > 0 {
 				row.drifted++
@@ -274,7 +285,7 @@ func projectInventory(home, repoRoot string, p projectRecord, stores *storeCache
 				continue
 			}
 			for _, name := range entry.Skills {
-				n := entryDriftCount(entry, entry.Project, name)
+				n := driftCount(entry, entry.Project, name, false, stores.gitInit())
 				item.Skills = append(item.Skills, []string{name, fmt.Sprintf("drift=%d", n)})
 				if n > 0 {
 					item.Drift++

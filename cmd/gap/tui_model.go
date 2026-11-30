@@ -247,6 +247,7 @@ func loadTUIProjects(home, repoRoot string, stores *storeCache) loadedMsg {
 func (m *tuiModel) reload() tea.Cmd {
 	m.gen++
 	m.stores = newStoreCache()
+	m.stores.git = &gitInitCache{}
 	m.loading = true
 	m.projAsked, m.projDone = false, false
 	m.stopStatus()
