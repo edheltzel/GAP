@@ -378,6 +378,10 @@ func TestAXIDoctorAndCheck(t *testing.T) {
 	if err := json.Unmarshal(data, &check); err != nil || code != 0 || len(check.Packages) != 1 || check.Packages[0].ID != "util" || check.Packages[0].New != 1 || len(check.Commits) != 1 || len(env.NextSteps) != 1 || env.NextSteps[0].Cmd != "gap update util" {
 		t.Fatalf("check: code %d env %+v data %s", code, env, data)
 	}
+	env, _, code = agentRun(t, rootCmd(), "update", "nosuch", "--format", "json")
+	if code != 1 || env.Error == nil || env.Error.Code != codeNotFound || env.Error.Mutated {
+		t.Fatalf("update nosuch: code %d env %+v", code, env)
+	}
 }
 
 func dataAs(t *testing.T, env axiEnvelope, v any) {

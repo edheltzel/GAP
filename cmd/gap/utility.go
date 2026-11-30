@@ -454,7 +454,7 @@ func updateUtilities(id string) (resultErr error) {
 			_, err := updateDistro(id)
 			return err
 		}
-		return fmt.Errorf("package %s is not added; run gap add owner/repo", id)
+		return notFoundf("package %s is not added; run gap add owner/repo", id)
 	}
 	totalSteps := 0
 	if len(ids) > 0 {
