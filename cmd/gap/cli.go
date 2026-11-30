@@ -296,13 +296,14 @@ func syncCmd() *cobra.Command {
 	var opts syncOptions
 	cmd := &cobra.Command{
 		Use:     "sync",
-		Example: "  gap sync\n  gap sync --only policy\n  gap sync --skip recall,echo --yes\n  gap sync --profile crew",
+		Example: "  gap sync --only policy\n  gap sync --skip recall,echo --yes\n  gap sync --yes\n  gap sync --profile crew --yes",
 		Short:   "Preview, then publish the policy and commands, install package skills, check skills for drift",
 		Long: `sync prints what it will touch, grouped as policy and each package in gap.toml.
 On a terminal it opens a picker with every group
 checked: space toggles a group, enter syncs, ctrl+c quits before anything is written.
 --only, --skip, or --yes skip the picker. Without a terminal every group syncs unless
-a flag leaves it out.`,
+a flag leaves it out. Agent mode (--format toon|json) writes nothing until one of those
+flags picks the groups; with the crew profile it needs --yes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return finish(syncAll(opts))
@@ -453,6 +454,9 @@ Commands, hooks, and MCP servers are machine-wide in both scopes. gap remove <id
 removes the package everywhere, including every project copy.`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := badOutputFlag(args); err != nil {
+				return err
+			}
 			args = stripOutputFlags(args)
 			if addWantsHelp(args) {
 				return cmd.Help()

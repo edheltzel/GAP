@@ -510,9 +510,7 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		}
 		copied := opt
 		copied.Eve = d.Eve
-		installErr = renderSkill(src, d.Dir, copied)
-		markIfPresent(d.Dir)
-		if installErr != nil {
+		if installErr = renderSkill(src, d.Dir, copied); installErr != nil {
 			break
 		}
 		results = append(results, destResult{Dir: d.Dir, Agents: d.Agents})
@@ -527,9 +525,7 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		result := destResult{Dir: d.Dir, Agents: d.Agents, Linked: true}
 		if linkSkill(d.LinkTo, d.Dir) != nil {
 			result.Linked, result.LinkFailed = false, true
-			installErr = errors.Join(os.RemoveAll(d.Dir), renderSkill(src, d.Dir, opt))
-			markIfPresent(d.Dir)
-			if installErr != nil {
+			if installErr = errors.Join(os.RemoveAll(d.Dir), renderSkill(src, d.Dir, opt)); installErr != nil {
 				break
 			}
 		}
@@ -539,15 +535,20 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		installErr = dropSkillLockEntry(home, name)
 	}
 	if installErr == nil {
+		markMutated()
 		if err := recordDests(e, entryHome(home, e), name, destDirs(dests)); err != nil {
 			return results, err
 		}
 		return results, recordOwnership(home, e.Owner, []string{name}, nil, e.Path)
 	}
+	var cleanErr error
 	for _, d := range dests {
-		installErr = errors.Join(installErr, os.RemoveAll(d.Dir))
+		cleanErr = errors.Join(cleanErr, os.RemoveAll(d.Dir))
 	}
-	return nil, errors.Join(installErr, restore())
+	if cleanErr = errors.Join(cleanErr, restore()); cleanErr != nil {
+		markMutated()
+	}
+	return nil, errors.Join(installErr, cleanErr)
 }
 
 type skillLockSnap struct {

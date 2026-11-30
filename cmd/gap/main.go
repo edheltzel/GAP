@@ -1507,6 +1507,9 @@ func commitPublish(dest, text, body string, ledger map[string]string, ledgerFile
 		}
 		return nil
 	})
+	if restoreErr != nil {
+		markMutated()
+	}
 	if backup == "" && preparedBackup != "" {
 		os.RemoveAll(filepath.Dir(preparedBackup))
 	}

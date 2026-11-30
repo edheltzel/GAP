@@ -126,7 +126,7 @@ func doctorAll() error {
 	out := newReport(os.Stdout)
 	data := newDoctorData()
 	bad := false
-	var missing []string
+	var missing, changed []string
 	var rows [][]string
 	ids := sortedIDs(d.Components)
 	for i, id := range ids {
@@ -145,9 +145,10 @@ func doctorAll() error {
 			return err
 		}
 		if state != storeOK {
-			detail := "locked source checkout " + state + "; run gap sync"
+			detail := "locked source checkout " + state + "; run " + syncLine([]string{id})
 			if state == storeChanged {
 				detail += " after inspecting local changes"
+				changed = append(changed, id)
 			}
 			rows = append(rows, []string{id, detail})
 			data.add(id, "store "+state, detail)
@@ -207,9 +208,14 @@ func doctorAll() error {
 	}
 	setResult(data)
 	out.doctorTable(harnesses)
+	var steps []string
 	if len(missing) > 0 {
-		out.next(syncStep(missing, "fetch each missing source checkout, then rerun gap doctor"))
+		steps = append(steps, syncStep(missing, "fetch each missing source checkout, then rerun gap doctor"))
 	}
+	if len(changed) > 0 && agentMode() {
+		steps = append(steps, syncStep(changed, "replace changed source checkouts from the lock; inspect local changes first"))
+	}
+	out.next(steps...)
 	if bad {
 		return errSkipped
 	}

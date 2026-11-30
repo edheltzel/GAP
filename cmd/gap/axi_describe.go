@@ -350,11 +350,22 @@ func dashboard(root *cobra.Command) (*dashboardData, []nextStep) {
 			step("gap check", "list the new commits before gap update moves to them")
 		}
 	}
-	if stale {
+	if stale && crewProject(home, repoRoot, projectRoot) {
+		step("cd ~ && gap sync --only policy --yes", "publish the policy to harnesses whose copy is stale or missing; a crew sync here writes only project files")
+	} else if stale {
 		step("gap sync --only policy --yes", "publish the policy to harnesses whose copy is stale or missing")
 	}
 	step("gap describe <command>", "exact arguments, flags, and safety for one command")
 	return data, next
+}
+
+func crewProject(home, repoRoot, projectRoot string) bool {
+	d, _, err := readPins(repoRoot)
+	if err != nil || projectRoot == "" {
+		return false
+	}
+	view, err := overrideView(d, home, repoRoot, projectRoot)
+	return err == nil && view.Profile == "crew"
 }
 
 func countPackages(rows []itemRow) *dashboardPackages {

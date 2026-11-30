@@ -863,15 +863,15 @@ func restoreAll(id string) error {
 		return err
 	}
 	out := newReport(os.Stdout)
-	if d.Profile == "crew" {
-		work.end()
-		out.done(true, "Crew profile: no package skills are managed here, so there is nothing to restore.")
-		return nil
-	}
 	if id != "" {
 		if _, ok := d.Components[id]; !ok {
 			return missingPackage(home, repoRoot, projectRoot, id, "package %s is not in gap.toml")
 		}
+	}
+	if d.Profile == "crew" {
+		work.end()
+		out.done(true, "Crew profile: no package skills are managed here, so there is nothing to restore.")
+		return nil
 	}
 	ok := true
 	restored := 0

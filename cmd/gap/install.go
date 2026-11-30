@@ -41,12 +41,6 @@ func renderSkill(src, dst string, opt renderOpts) error {
 	return nil
 }
 
-func markIfPresent(path string) {
-	if _, err := os.Lstat(path); err == nil {
-		markMutated()
-	}
-}
-
 func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts) error {
 	warn := func(format string, args ...any) {
 		if !opt.Quiet {

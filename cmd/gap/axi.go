@@ -50,7 +50,15 @@ type axiError struct {
 func (e *axiError) Error() string { return e.Message }
 
 func notFoundf(format string, args ...any) error {
-	return &axiError{Code: codeNotFound, Message: fmt.Sprintf(format, args...), Hint: "gap list shows the id of every package", RetryCmd: retryCmd("list")}
+	return &axiError{Code: codeNotFound, Message: fmt.Sprintf(format, args...), Hint: "gap list shows the id of every package", RetryCmd: listRetry()}
+}
+
+func listRetry() string {
+	line := retryCmd("list")
+	if axiRun.format == formatTOON && !axiRun.full {
+		line += " --full"
+	}
+	return line
 }
 
 type nextStep struct {
@@ -106,11 +114,12 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 		case a == "--":
 			i = len(args)
 		case name == "--axi" || name == "--full":
-			on := true
+			on, valid := true, true
 			if hasValue {
-				if on, err = strconv.ParseBool(v); err != nil {
-					return "", false, "", fmt.Errorf("%s must be true or false, not %q", name, v)
-				}
+				on, valid = boolValue(v)
+			}
+			if !valid {
+				continue
 			}
 			if name == "--axi" {
 				axiFlag = on
@@ -137,7 +146,15 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 	default:
 		format = formatHuman
 	}
+	if full {
+		flags = strings.TrimSpace(flags + " --full")
+	}
 	return format, full, flags, err
+}
+
+func boolValue(v string) (on, valid bool) {
+	on, err := strconv.ParseBool(v)
+	return on, err == nil
 }
 
 func agentEntry(args []string) bool {
@@ -168,6 +185,19 @@ func stripOutputFlags(args []string) []string {
 		}
 	}
 	return out
+}
+
+func badOutputFlag(args []string) error {
+	for _, a := range args {
+		if a == "--" {
+			return nil
+		}
+		name, v, hasValue := strings.Cut(a, "=")
+		if _, valid := boolValue(v); (name == "--axi" || name == "--full") && hasValue && !valid {
+			return &axiError{Code: codeValidation, Message: fmt.Sprintf("invalid argument %q for %q flag: must be true or false", v, name), Hint: "gap help <command> shows the usage"}
+		}
+	}
+	return nil
 }
 
 func addOutputFlags(root *cobra.Command) {
@@ -231,19 +261,22 @@ func withOutputFlags(line string) string {
 	return line + " " + axiRun.flags
 }
 
-func syncStep(ids []string, why string) string {
+func syncLine(ids []string) string {
 	if !agentMode() {
-		return "gap sync    " + why
+		return "gap sync"
 	}
-	only := strings.Join(ids, ",")
-	if only == "" {
-		only, why = "policy", why+"; add package ids to --only to install them too"
-	}
-	args := []string{"sync", "--only", only, "--yes"}
+	only := cmp.Or(strings.Join(ids, ","), "policy")
 	if strings.HasPrefix(only, "-") {
-		args = []string{"sync", "--only=" + only, "--yes"}
+		return commandLine([]string{"sync", "--only=" + only, "--yes"})
 	}
-	return commandLine(args) + "    " + why
+	return commandLine([]string{"sync", "--only", only, "--yes"})
+}
+
+func syncStep(ids []string, why string) string {
+	if agentMode() && len(ids) == 0 {
+		why = "publish only the policy; name packages in --only, or pass --yes for every group, to install their locked versions"
+	}
+	return syncLine(ids) + "    " + why
 }
 
 func validationError(err error, command string) error {
@@ -290,6 +323,10 @@ func retryWith(extra ...string) string {
 		end = len(args)
 	}
 	for _, e := range extra {
+		if strings.HasPrefix(e, "--") {
+			head := slices.DeleteFunc(slices.Clone(args[:end]), func(a string) bool { return strings.HasPrefix(a, e+"=") })
+			args, end = append(head, args[end:]...), len(head)
+		}
 		if !slices.Contains(args[:end], e) {
 			args = slices.Insert(args, end, e)
 			end++
@@ -346,21 +383,22 @@ func crewInteraction(projectRoot string) error {
 }
 
 func missingPackage(home, repoRoot, projectRoot, id, format string) error {
-	if d, _, err := readPins(repoRoot); err == nil {
-		if view, err := overrideView(d, home, repoRoot, projectRoot); err == nil && view.Components[id].Disabled {
-			return disabledPackage(id)
+	d, _, err := readPins(repoRoot)
+	if err != nil {
+		return notFoundf(format, id)
+	}
+	view, err := overrideView(d, home, repoRoot, projectRoot)
+	if err != nil || !view.Components[id].Disabled {
+		return notFoundf(format, id)
+	}
+	hint := "set enabled = true under [components." + id + "] in " + userConfigFile(home) + ", then retry"
+	if global, err := overrideView(d, home, repoRoot, home); err == nil && !global.Components[id].Disabled {
+		hint = "set enabled = true under [components." + id + "] in " + projectConfigFile(projectRoot) + ", then retry"
+		if view.Profile != "" {
+			hint = "the " + view.Profile + " profile of " + projectRoot + " leaves it out; run the command outside that project, or change its profile in " + projectConfigFile(projectRoot)
 		}
 	}
-	return notFoundf(format, id)
-}
-
-func disabledPackage(id string) error {
-	return &axiError{
-		Code:     codeValidation,
-		Message:  fmt.Sprintf("package %s is disabled: enabled = false in gap.toml", id),
-		Hint:     "set enabled = true under [components." + id + "] in ~/.config/gap/gap.toml or the repo's .gap/gap.toml, then retry",
-		RetryCmd: retryCmd("list"),
-	}
+	return &axiError{Code: codeValidation, Message: fmt.Sprintf("package %s is disabled here", id), Hint: hint}
 }
 
 func untrustedHook(c component, message string) *axiError {

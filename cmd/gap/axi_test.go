@@ -66,18 +66,20 @@ func TestFormatResolve(t *testing.T) {
 		{[]string{"status"}, "toon", formatTOON, false, ""},
 		{[]string{"status", "--axi"}, "", formatTOON, false, "--axi"},
 		{[]string{"--axi", "status", "--format", "json"}, "", formatJSON, false, "--format json"},
-		{[]string{"status", "--format=json", "--full"}, "toon", formatJSON, true, "--format json"},
+		{[]string{"status", "--format=json", "--full"}, "toon", formatJSON, true, "--format json --full"},
 		{[]string{"status", "--format", "human"}, "json", formatHuman, false, "--format human"},
 		{[]string{"add", "x", "--", "--axi"}, "", formatHuman, false, ""},
 		{[]string{"axi"}, "", formatTOON, false, "--axi"},
-		{[]string{"--full", "describe", "sync"}, "", formatTOON, true, "--axi"},
+		{[]string{"--full", "describe", "sync"}, "", formatTOON, true, "--axi --full"},
 		{[]string{"describe", "--format", "human"}, "", formatHuman, false, "--format human"},
 		{[]string{"axi"}, "json", formatJSON, false, ""},
 		{[]string{"help", "axi"}, "", formatHuman, false, ""},
 		{[]string{"--axi=true", "--version"}, "", formatTOON, false, "--axi"},
 		{[]string{"status", "--axi=false"}, "json", formatJSON, false, ""},
 		{[]string{"status", "--axi", "--axi=0"}, "", formatHuman, false, ""},
-		{[]string{"status", "--format=json", "--full=true"}, "", formatJSON, true, "--format json"},
+		{[]string{"status", "--format=json", "--full=true"}, "", formatJSON, true, "--format json --full"},
+		{[]string{"status", "--format", "json", "--full=maybe"}, "", formatJSON, false, "--format json"},
+		{[]string{"status", "--axi=maybe"}, "", formatHuman, false, ""},
 		{[]string{"status", "--axi", "--full", "--full=false"}, "", formatTOON, false, "--axi"},
 		{[]string{"__complete", "--format", "json", "st"}, "json", formatHuman, false, ""},
 		{[]string{"__completeNoDesc", "st"}, "toon", formatHuman, false, ""},
@@ -94,10 +96,7 @@ func TestFormatResolve(t *testing.T) {
 	if _, _, _, err := resolveFormat(nil, "xml"); err == nil || !strings.Contains(err.Error(), "GAP_FORMAT") {
 		t.Fatalf("bad env: %v", err)
 	}
-	if _, _, _, err := resolveFormat([]string{"--axi=maybe"}, ""); err == nil || !strings.Contains(err.Error(), "--axi") {
-		t.Fatalf("bad bool: %v", err)
-	}
-	got := stripOutputFlags([]string{"owner/repo", "--axi=true", "-y", "--format", "json", "--format=toon", "--full=false", "--", "--axi"})
+	got := stripOutputFlags([]string{"owner/repo", "--axi=true", "-y", "--format", "json", "--format=toon", "--full=false", "--full=maybe", "--", "--axi"})
 	if strings.Join(got, " ") != "owner/repo -y -- --axi" {
 		t.Fatalf("strip = %v", got)
 	}
@@ -648,6 +647,8 @@ func TestAXIInvalidFlagsAreValidationErrors(t *testing.T) {
 		{"sync", "--only", "policy", "--skip", "policy", "--format", "json"},
 		{"add", "owner/repo", "-g", "-p", "--format", "json"},
 		{"add", "owner/repo", "-g", "--local", "--format", "json"},
+		{"status", "--format", "json", "--full=maybe"},
+		{"add", "owner/repo", "--full=maybe", "--format", "json"},
 	} {
 		env, _, code := agentRun(t, rootCmd(), args...)
 		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || env.Error.Mutated {
@@ -672,11 +673,19 @@ func TestAXIRetryPutsFlagsBeforeTerminator(t *testing.T) {
 			t.Fatalf("next step %d = %q, want %q", i, step.Cmd, want[i])
 		}
 	}
-	if got := syncStep(nil, "publish"); got != "gap sync --only policy --yes    publish; add package ids to --only to install them too" {
+	if got := syncStep(nil, "publish"); got != "gap sync --only policy --yes    publish only the policy; name packages in --only, or pass --yes for every group, to install their locked versions" {
 		t.Fatalf("sync step = %q", got)
 	}
 	if got := syncStep([]string{"a", "b"}, "fetch"); got != "gap sync --only a,b --yes    fetch" {
 		t.Fatalf("sync step = %q", got)
+	}
+	axiRun.args = []string{"sync", "--profile", "crew", "--yes", "--yes=false", "--format", "json", "--", "x"}
+	if got := retryWith("--yes"); got != "gap sync --profile crew --yes --format json -- x" {
+		t.Fatalf("retry with --yes = %q", got)
+	}
+	axiRun.format, axiRun.flags = formatTOON, "--axi"
+	if got := listRetry(); got != "gap list --axi --full" {
+		t.Fatalf("toon list retry = %q", got)
 	}
 	axiRun.format = ""
 	if got := syncStep([]string{"a"}, "fetch"); got != "gap sync    fetch" {
@@ -720,7 +729,7 @@ func TestAXIDisabledPackageIsNotUnknown(t *testing.T) {
 	write(t, userConfigFile(e.home), config)
 	for _, cmd := range []string{"check", "restore"} {
 		env, _, code := agentRun(t, rootCmd(), cmd, "util", "--format", "json")
-		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Message, "disabled") || env.Error.RetryCmd != "gap list --format json" {
+		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Message, "disabled") || env.Error.RetryCmd != "" || !strings.Contains(env.Error.Hint, "enabled = true under [components.util] in "+userConfigFile(e.home)) {
 			t.Fatalf("%s disabled: code %d env %+v", cmd, code, env)
 		}
 	}
@@ -744,6 +753,19 @@ func TestAXISyncCrewNeedsYes(t *testing.T) {
 	}
 	if exists(filepath.Join(project, "AGENTS.md")) {
 		t.Fatal("crew sync without --yes wrote AGENTS.md")
+	}
+	write(t, filepath.Join(project, ".gap", "gap.toml"), "profile = \"crew\"\n[components.owned]\nenabled = false\n")
+	env, _, code = agentRun(t, rootCmd(), "restore", "owned", "--format", "json")
+	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Hint, "crew profile") {
+		t.Fatalf("crew restore of a disabled package: code %d env %+v", code, env)
+	}
+	repoRoot, err := sourceRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	if !crewProject(home, repoRoot, project) {
+		t.Fatal("crewProject missed the project profile")
 	}
 }
 

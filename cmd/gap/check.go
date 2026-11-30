@@ -248,7 +248,9 @@ func updateDistro(id string) (int, error) {
 		}
 		checks[cid] = checkRecord{Pin: tip, Tip: tip, Checked: time.Now().UTC()}
 		moved++
-		movedIDs = append(movedIDs, cid)
+		if !held.Components[cid].Disabled {
+			movedIDs = append(movedIDs, cid)
+		}
 		if pinned {
 			out.done(true, fmt.Sprintf("%s moved from %s to %s @ %s", cid, short(prev.Commit), tip[:7], c.Ref))
 		} else {
@@ -262,8 +264,11 @@ func updateDistro(id string) (int, error) {
 		return moved, err
 	}
 	if moved > 0 {
-		out.next("commit gap.lock in "+repoRoot+" and merge it    gap sync installs a lock only from origin/HEAD",
-			syncStep(movedIDs, "install the new locked versions after the merge"))
+		steps := []string{"commit gap.lock in " + repoRoot + " and merge it    gap sync installs a lock only from origin/HEAD"}
+		if len(movedIDs) > 0 || !agentMode() {
+			steps = append(steps, syncStep(movedIDs, "install the new locked versions after the merge"))
+		}
+		out.next(steps...)
 	}
 	return moved, nil
 }
