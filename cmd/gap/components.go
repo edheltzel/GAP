@@ -377,14 +377,25 @@ type lockRepairError struct {
 	id     string
 	c      component
 	dir    string
+	top    string
 }
 
-func (e *lockRepairError) Error() string {
+func (e *lockRepairError) command() string {
+	if e.top != "" {
+		return ""
+	}
 	fix := lockRepair(e.id, e.c)
 	if e.dir != "" {
 		fix = "cd " + shellQuote(e.dir) + " && " + fix
 	}
-	return fmt.Sprintf("%s; run `%s`", e.reason, fix)
+	return fix
+}
+
+func (e *lockRepairError) Error() string {
+	if e.top != "" {
+		return fmt.Sprintf("%s; gap run in this folder reads the repo root %s instead, so change the ref in this folder's .gap/gap.toml", e.reason, e.top)
+	}
+	return fmt.Sprintf("%s; run `%s`", e.reason, e.command())
 }
 
 func shellSpecial(r rune) bool {

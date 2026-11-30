@@ -72,7 +72,7 @@ type loadedMsg struct {
 }
 
 type tuiKeys struct {
-	Up, Down, Top, Bottom, Tab, Help, Mark, Check, CheckAll, Update, UpdateAll, Sync, Follow, Find, Filter, Cmd, Add, Edit, Editor, Delete, Disable, Forget, Refresh, Quit, Confirm, Open, Back key.Binding
+	Up, Down, Top, Bottom, Tab, Help, Mark, Check, CheckAll, Update, UpdateAll, Sync, Follow, Find, Filter, Cmd, Add, Edit, Editor, Delete, Disable, Forget, Copy, Refresh, Quit, Confirm, Open, Back key.Binding
 }
 
 func newTUIKeys() tuiKeys {
@@ -102,6 +102,7 @@ func newTUIKeys() tuiKeys {
 		Delete:    b("d", "remove", "d"),
 		Disable:   b("x", "disable", "x"),
 		Forget:    b("f", "forget", "f"),
+		Copy:      b("y", "copy fix", "y"),
 		Refresh:   b("r", "refresh", "r"),
 		Quit:      b("q", "quit", "q", "ctrl+c"),
 		Confirm:   b("enter", "confirm", "enter"),
@@ -242,12 +243,23 @@ func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loa
 	for _, p := range list {
 		v := projectInventory(home, repoRoot, p, stores)
 		var fix *lockRepairError
-		if p.Root != here && errors.As(v.Err, &fix) {
+		if root := canonicalRoot(p.Root); root != here && errors.As(v.Err, &fix) {
 			fix.dir = p.Root
+			if top, err := git(p.Root, "rev-parse", "--show-toplevel"); err == nil && canonicalRoot(top) != root {
+				fix.top = top
+			}
 		}
 		projects = append(projects, v)
 	}
 	return loadedMsg{projects: projects, projErr: err}
+}
+
+func repairCommand(err error) string {
+	var fix *lockRepairError
+	if errors.As(err, &fix) {
+		return fix.command()
+	}
+	return ""
 }
 
 func (m *tuiModel) reload() tea.Cmd {
@@ -701,6 +713,15 @@ func (m *tuiModel) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		m.note = "Forgot " + p.Root + ". gap init or gap sync there records it again."
 		return m.reload()
+	case m.tab == tabProjects && key.Matches(msg, m.keys.Copy):
+		p, _ := m.project()
+		fix := repairCommand(p.Err)
+		if fix == "" {
+			m.note = "This project has no fix command to copy."
+			return nil
+		}
+		m.note = "Copied the fix command."
+		return tea.SetClipboard(fix)
 	case m.tab == tabStatus:
 		var cmd tea.Cmd
 		m.vp, cmd = m.vp.Update(msg)

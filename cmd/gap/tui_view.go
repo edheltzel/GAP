@@ -316,7 +316,7 @@ func (m *tuiModel) helpGroups() [][]key.Binding {
 	case tabItems:
 		return [][]key.Binding{nav, views, {k.Add, k.Edit, k.Mark, k.Delete, k.Disable}, {k.Update, k.UpdateAll, k.Check, k.CheckAll}, general}
 	case tabProjects:
-		return [][]key.Binding{nav, views, {k.Add, b("e", "open its gap.toml"), k.Forget}, general}
+		return [][]key.Binding{nav, views, {k.Add, b("e", "open its gap.toml"), k.Forget, k.Copy}, general}
 	}
 	return [][]key.Binding{nav, views, general}
 }
@@ -641,7 +641,11 @@ func (m *tuiModel) projectDetailLines() []string {
 	case p.Missing:
 		return append(lines, "", m.st.bad.Render("This folder no longer exists."), m.st.faint.Render("f forgets it."))
 	case p.Err != nil:
-		return append(lines, "", m.st.bad.Render(firstLine(p.Err.Error())))
+		lines = append(lines, "", m.st.bad.Render(firstLine(p.Err.Error())))
+		if repairCommand(p.Err) != "" {
+			lines = append(lines, m.st.faint.Render("y copies the command."))
+		}
+		return lines
 	}
 	lines = append(lines, m.st.faint.Render("profile ")+p.Profile, "")
 	if len(p.Items) == 0 {

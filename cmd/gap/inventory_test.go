@@ -140,11 +140,16 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
 	other := filepath.Join(t.TempDir(), "my $proj")
-	for _, root := range []string{e.project, other} {
+	repo := canonicalRoot(t.TempDir())
+	if _, err := git(repo, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(repo, "sub")
+	for _, root := range []string{e.project, other, sub} {
 		write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
 	}
 	here, there := canonicalRoot(e.project), canonicalRoot(other)
-	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}}); err != nil {
+	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}, {Root: sub}}); err != nil {
 		t.Fatal(err)
 	}
 	m := newTUIModel(e.home, e.repo, e.project, darkPalette)
@@ -154,15 +159,25 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	want := map[string]string{
 		here:  "run `gap update util`",
 		there: "run `cd " + shellQuote(there) + " && gap update util`",
+		sub:   "reads the repo root " + repo + " instead",
 	}
+	copies := map[string]string{here: "gap update util", there: "cd " + shellQuote(there) + " && gap update util", sub: ""}
 	for i, p := range m.projects {
 		m.sel[tabProjects] = i
 		s := screen(m)
 		if !strings.Contains(s, want[p.Root]) || (p.Root == here && strings.Contains(s, "cd ")) {
 			t.Fatalf("hint for %s, want %q:\n%s", p.Root, want[p.Root], s)
 		}
+		cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		got := ""
+		if cmd != nil {
+			got = fmt.Sprint(cmd())
+		}
+		if got != copies[p.Root] {
+			t.Fatalf("y on %s copied %q, want %q", p.Root, got, copies[p.Root])
+		}
 	}
-	if len(m.projects) != 2 {
+	if len(m.projects) != 3 {
 		t.Fatalf("projects = %+v", m.projects)
 	}
 }
