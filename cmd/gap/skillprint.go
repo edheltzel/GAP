@@ -275,7 +275,7 @@ func printTree(w io.Writer, label, dir string, start time.Time) bool {
 		if !printEntry(w, label+" "+rel, path, false, start) {
 			return errPrintMiss
 		}
-		if d.Name() == ".gitattributes" && !d.IsDir() && namesFilter(path) {
+		if strings.EqualFold(d.Name(), ".gitattributes") && !d.IsDir() && (!d.Type().IsRegular() || namesFilter(path)) {
 			return errPrintMiss
 		}
 		if d.Type()&fs.ModeSymlink != 0 {

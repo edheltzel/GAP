@@ -511,6 +511,26 @@ func TestSkillPrintRefusesFilterAttributes(t *testing.T) {
 			t.Fatal("a skill .gitattributes without filter= must print")
 		}
 	})
+	t.Run("mixed case name", func(t *testing.T) {
+		e, _, dest, _ := printedSkill(t)
+		write(t, filepath.Join(dest, ".GitAttributes"), "*.md filter=strip\n")
+		settle()
+		if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); ok {
+			t.Fatal("a mixed-case .gitattributes naming filter= must not print")
+		}
+	})
+	t.Run("symlinked attributes", func(t *testing.T) {
+		e, _, dest, _ := printedSkill(t)
+		outside := filepath.Join(t.TempDir(), "big")
+		write(t, outside, "*.md text\n")
+		if err := os.Symlink(outside, filepath.Join(dest, ".gitattributes")); err != nil {
+			t.Fatal(err)
+		}
+		settle()
+		if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); ok {
+			t.Fatal("a symlinked .gitattributes must not print")
+		}
+	})
 }
 
 func TestSkillPrintKeepsFilterConfig(t *testing.T) {
