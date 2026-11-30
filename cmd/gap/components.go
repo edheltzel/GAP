@@ -393,7 +393,7 @@ func (e *lockRepairError) command() string {
 
 func (e *lockRepairError) Error() string {
 	if e.top != "" {
-		return fmt.Sprintf("%s; gap run in this folder reads the repo root %s instead, so change the ref in this folder's .gap/gap.toml", e.reason, e.top)
+		return fmt.Sprintf("%s; this folder is inside the Git repo %s, and gap uses that root's settings, so check the ref with gap status there", e.reason, e.top)
 	}
 	return fmt.Sprintf("%s; run `%s`", e.reason, e.command())
 }

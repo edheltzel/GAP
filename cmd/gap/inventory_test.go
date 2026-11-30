@@ -159,7 +159,7 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	want := map[string]string{
 		here:  "run `gap update util`",
 		there: "run `cd " + shellQuote(there) + " && gap update util`",
-		sub:   "reads the repo root " + repo + " instead",
+		sub:   "inside the Git repo " + repo + ",",
 	}
 	copies := map[string]string{here: "gap update util", there: "cd " + shellQuote(there) + " && gap update util", sub: ""}
 	for i, p := range m.projects {
@@ -176,6 +176,23 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		if got != copies[p.Root] {
 			t.Fatalf("y on %s copied %q, want %q", p.Root, got, copies[p.Root])
 		}
+	}
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	for i, p := range m.projects {
+		m.sel[tabProjects] = i
+		press(m, "enter")
+		if m.mode != modeDetail {
+			t.Fatalf("enter on %s left mode %v", p.Root, m.mode)
+		}
+		cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		got := ""
+		if cmd != nil {
+			got = fmt.Sprint(cmd())
+		}
+		if got != copies[p.Root] {
+			t.Fatalf("y in detail on %s copied %q, want %q", p.Root, got, copies[p.Root])
+		}
+		press(m, "esc")
 	}
 	if len(m.projects) != 3 {
 		t.Fatalf("projects = %+v", m.projects)

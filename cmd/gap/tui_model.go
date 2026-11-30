@@ -254,6 +254,17 @@ func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loa
 	return loadedMsg{projects: projects, projErr: err}
 }
 
+func (m *tuiModel) copyFix() tea.Cmd {
+	p, _ := m.project()
+	fix := repairCommand(p.Err)
+	if fix == "" {
+		m.note = "This project has no fix command to copy."
+		return nil
+	}
+	m.note = "Copied the fix command."
+	return tea.SetClipboard(fix)
+}
+
 func repairCommand(err error) string {
 	var fix *lockRepairError
 	if errors.As(err, &fix) {
@@ -578,6 +589,8 @@ func (m *tuiModel) key(msg tea.KeyPressMsg) tea.Cmd {
 			m.refreshPane()
 		case key.Matches(msg, m.keys.Up, m.keys.Down, m.keys.Top, m.keys.Bottom):
 			m.scroll(msg)
+		case m.tab == tabProjects && key.Matches(msg, m.keys.Copy):
+			return m.copyFix()
 		default:
 			var cmd tea.Cmd
 			m.vp, cmd = m.vp.Update(msg)
@@ -714,14 +727,7 @@ func (m *tuiModel) key(msg tea.KeyPressMsg) tea.Cmd {
 		m.note = "Forgot " + p.Root + ". gap init or gap sync there records it again."
 		return m.reload()
 	case m.tab == tabProjects && key.Matches(msg, m.keys.Copy):
-		p, _ := m.project()
-		fix := repairCommand(p.Err)
-		if fix == "" {
-			m.note = "This project has no fix command to copy."
-			return nil
-		}
-		m.note = "Copied the fix command."
-		return tea.SetClipboard(fix)
+		return m.copyFix()
 	case m.tab == tabStatus:
 		var cmd tea.Cmd
 		m.vp, cmd = m.vp.Update(msg)

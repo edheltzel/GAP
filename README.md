@@ -170,7 +170,7 @@ Captured from the real TUI in an isolated demo home with two local example packa
 | `d` | Remove the marked packages you added, or the selected one, after one confirmation that lists every id. Each runs `gap remove <id>`: the uninstall hook runs and files move to `~/.gap/backups/` |
 | `x` | Disable or enable a distro package after a confirmation. It writes `enabled = false` or `enabled = true` under `[components.<id>]` in `~/.config/gap/gap.toml` |
 | `f` | Forget a project from the registry |
-| `y` | On the Projects view, copy the selected project's lock fix command to the clipboard (OSC 52), whole and unwrapped |
+| `y` | On the Projects view or a project's details, copy the selected project's lock fix command to the clipboard (OSC 52), whole and unwrapped |
 | `r` | Refresh |
 | `q` | Quit |
 
@@ -375,7 +375,7 @@ load = "project"
 files = ["astro.config.*", "apps/site/astro.config.*"]
 ```
 
-Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package. On the TUI Projects view, that hint for a project other than the one `gap tui` started in begins with `cd <its folder> &&`, so it works pasted anywhere, and `y` copies it. A project folder inside another Git repo gets no command: gap run there reads the repo root's override, so change the ref in that folder's `.gap/gap.toml`.
+Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package. On the TUI Projects view, that hint for a project other than the one `gap tui` started in begins with `cd <its folder> &&`, so it works pasted anywhere, and `y` copies it. A project folder inside another Git repo gets no command: gap uses that root's settings there, so the hint says to check the ref with `gap status` from the root.
 
 ### Choose what syncs
 
