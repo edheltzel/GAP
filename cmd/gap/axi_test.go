@@ -298,9 +298,10 @@ func TestAXIValidationErrors(t *testing.T) {
 		{"status", "extra", "--format", "json"},
 		{"status", "--nope", "--format", "json"},
 		{"remove", "--format", "json"},
+		{"add", "--format", "json"},
 	} {
 		env, _, code := agentRun(t, rootCmd(), args...)
-		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || env.Error.Mutated {
+		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || env.Error.Mutated || len(env.Output) != 0 {
 			t.Fatalf("%v: code %d env %+v", args, code, env)
 		}
 	}

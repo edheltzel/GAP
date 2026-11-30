@@ -426,8 +426,10 @@ func promptConfirm(title string, initial bool) (bool, error) {
 	return answer, err
 }
 
+var missingSource = argError{cmd: "gap add", arg: "source", usage: "<source>", flags: "[options]", example: "vercel-labs/agent-skills"}
+
 func printMissingSource(out *report) {
-	printArgError(out, argError{cmd: "gap add", arg: "source", usage: "<source>", flags: "[options]", example: "vercel-labs/agent-skills"})
+	printArgError(out, missingSource)
 }
 
 type localSource struct {
@@ -544,6 +546,9 @@ type addRun struct {
 func addSkills(opts addOptions) ([]any, error) {
 	r := &addRun{opts: opts, out: newReport(os.Stdout), results: []any{}, explicit: map[string]bool{}}
 	if opts.Source == "" {
+		if agentMode() {
+			return r.results, missingSource
+		}
 		printMissingSource(r.out)
 		if opts.JSON {
 			return r.results, errors.New("Missing required argument: source")
