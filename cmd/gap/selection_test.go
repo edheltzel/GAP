@@ -89,7 +89,7 @@ func TestAgentSyncNeedsExplicitSelection(t *testing.T) {
 			})
 			if tc.want == nil {
 				var ae *axiError
-				if !errors.As(err, &ae) || ae.Code != codeInteraction || ae.RetryCmd != "gap sync --yes" || sel != nil || stdout != "" {
+				if !errors.As(err, &ae) || ae.Code != codeInteraction || ae.RetryCmd != "gap sync --only policy --yes" || sel != nil || stdout != "" {
 					t.Fatalf("selection = %v, %v; stdout %q", sel, err, stdout)
 				}
 				return
@@ -105,7 +105,7 @@ func TestAXISyncWithoutFlagWritesNothing(t *testing.T) {
 	home := selectionFixture(t)
 	noPrompt(t)
 	env, _, code := agentRun(t, rootCmd(), "sync", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeInteraction || env.Error.Mutated || env.Error.RetryCmd != "gap sync --format json --yes" || !strings.Contains(env.Error.Hint, "policy, owned") {
+	if code != 1 || env.Error == nil || env.Error.Code != codeInteraction || env.Error.Mutated || env.Error.RetryCmd != "gap sync --format json --only policy --yes" || !strings.Contains(env.Error.Hint, "policy, owned") {
 		t.Fatalf("sync without a flag: code %d env %+v", code, env)
 	}
 	if entries, _ := os.ReadDir(home); len(entries) != 0 {

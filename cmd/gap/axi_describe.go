@@ -17,35 +17,36 @@ type commandSafety struct {
 	ReadOnly            bool     `json:"read_only"`
 	MutatesLock         bool     `json:"mutates_lock"`
 	MayPrompt           bool     `json:"may_prompt"`
+	MayRunHooks         bool     `json:"may_run_hooks"`
 	NonInteractiveFlags []string `json:"non_interactive_flags"`
 	Note                string   `json:"note,omitempty"`
 }
 
 var safetyTable = map[string]commandSafety{
-	"add":         {MutatesLock: true, MayPrompt: true, NonInteractiveFlags: []string{"yes", "all", "global", "project", "agent", "skill"}, Note: "agent mode never asks: a missing answer is INTERACTION_REQUIRED and an untrusted hook is UNTRUSTED_HOOK"},
+	"add":         {MutatesLock: true, MayPrompt: true, MayRunHooks: true, NonInteractiveFlags: []string{"yes", "all"}, Note: "--global, --project, --agent, and --skill only answer one question each; agent mode never asks: a missing answer is INTERACTION_REQUIRED and an untrusted hook is UNTRUSTED_HOOK"},
 	"axi":         {},
 	"axi schema":  {Note: "same as gap describe"},
 	"check":       {Note: "fetches each ref into ~/.gap/cache; changes no lock"},
 	"completion":  {Note: "prints the script; --install writes it where the shell loads it"},
 	"concepts":    {},
 	"describe":    {},
-	"doctor":      {MayPrompt: true, Note: "runs package doctor hooks; an untrusted one is skipped with UNTRUSTED_HOOK in agent mode"},
+	"doctor":      {MayPrompt: true, MayRunHooks: true, Note: "runs package doctor hooks, which may write; an untrusted one is skipped with UNTRUSTED_HOOK in agent mode"},
 	"help":        {},
 	"init":        {},
 	"list":        {},
 	"man":         {Note: "prints the page; --install writes it beside the binary"},
 	"pin":         {MutatesLock: true},
-	"remove":      {MutatesLock: true, MayPrompt: true, Note: "an untrusted uninstall hook is UNTRUSTED_HOOK in agent mode"},
+	"remove":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted uninstall hook is UNTRUSTED_HOOK in agent mode"},
 	"restore":     {Note: "reinstalls drifted skills from the lock without asking"},
 	"search":      {Note: "queries the network"},
 	"self-update": {Note: "replaces the gap program; moves no package"},
 	"source":      {},
 	"status":      {},
-	"sync":        {MayPrompt: true, NonInteractiveFlags: []string{"yes", "only", "skip"}, Note: "never changes the lock; without --yes, --only, or --skip, a foreign policy file, or a drift choice is INTERACTION_REQUIRED in agent mode"},
+	"sync":        {MayPrompt: true, MayRunHooks: true, NonInteractiveFlags: []string{"yes", "only", "skip"}, Note: "never changes the lock; in agent mode a run without --yes, --only, or --skip (with the crew profile, without --yes), a foreign policy file, or a drift choice is INTERACTION_REQUIRED; --yes alone syncs every group and runs their installers"},
 	"tldr":        {Note: "prints the page; --install writes it where tealdeer reads it"},
 	"tui":         {MayPrompt: true, Note: "needs a person at a terminal; agent mode refuses it with INTERACTION_REQUIRED"},
-	"uninstall":   {MutatesLock: true, MayPrompt: true, NonInteractiveFlags: []string{"yes", "dry-run"}},
-	"update":      {MutatesLock: true, MayPrompt: true, Note: "an untrusted hook is UNTRUSTED_HOOK in agent mode"},
+	"uninstall":   {MutatesLock: true, MayPrompt: true, MayRunHooks: true, NonInteractiveFlags: []string{"yes", "dry-run"}},
+	"update":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted hook is UNTRUSTED_HOOK in agent mode"},
 }
 
 var errorCodes = []string{codeInteraction, codeValidation, codeUntrusted, codeDrift, codeNotFound, codeIO, codeIncomplete, codeFailed}
@@ -83,6 +84,7 @@ type commandBrief struct {
 	ReadOnly    bool   `json:"read_only"`
 	MutatesLock bool   `json:"mutates_lock"`
 	MayPrompt   bool   `json:"may_prompt"`
+	MayRunHooks bool   `json:"may_run_hooks"`
 	Purpose     string `json:"purpose"`
 }
 
@@ -150,7 +152,7 @@ func describeCmd() *cobra.Command {
 		Short:   "For agents: the live spec of every command, or of one. Writes nothing",
 		Long: `describe reads the commands this gap binary has and prints, for one command, its
 arguments, flags (type, default, required, exclusive), safety (read only, changes the lock,
-may ask), the flags that skip every question, and examples. With no command it lists every
+may ask, may run package hooks), the flags that skip every question, and examples. With no command it lists every
 command with its safety, the global flags, and the error codes. It prints TOON unless
 --format or GAP_FORMAT says otherwise.`,
 		RunE: func(cmd *cobra.Command, args []string) error { return describe(cmd.Root(), args) },
@@ -219,7 +221,7 @@ func describeAll(root *cobra.Command) describeIndex {
 	for _, c := range walkCommands(root) {
 		b := commandBrief{Command: c.CommandPath(), Purpose: c.Short}
 		if s := safetyOf(c); s != nil {
-			b.ReadOnly, b.MutatesLock, b.MayPrompt = s.ReadOnly, s.MutatesLock, s.MayPrompt
+			b.ReadOnly, b.MutatesLock, b.MayPrompt, b.MayRunHooks = s.ReadOnly, s.MutatesLock, s.MayPrompt, s.MayRunHooks
 		}
 		idx.Commands = append(idx.Commands, b)
 	}
@@ -242,7 +244,9 @@ func describeOne(cmd *cobra.Command) commandSpec {
 		if !strings.HasPrefix(line, cmd.Root().Name()+" ") {
 			continue
 		}
-		if axiRun.flags != "" {
+		if before, after, ok := strings.Cut(line, " > "); ok {
+			line = before + " --format human > " + after
+		} else if axiRun.flags != "" {
 			line += " " + axiRun.flags
 		}
 		spec.Examples = append(spec.Examples, line)
@@ -347,7 +351,7 @@ func dashboard(root *cobra.Command) (*dashboardData, []nextStep) {
 		}
 	}
 	if stale {
-		step("gap sync --yes", "publish the policy to harnesses whose copy is stale or missing")
+		step("gap sync --only policy --yes", "publish the policy to harnesses whose copy is stale or missing")
 	}
 	step("gap describe <command>", "exact arguments, flags, and safety for one command")
 	return data, next

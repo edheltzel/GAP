@@ -510,7 +510,9 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		}
 		copied := opt
 		copied.Eve = d.Eve
-		if installErr = renderSkill(src, d.Dir, copied); installErr != nil {
+		installErr = renderSkill(src, d.Dir, copied)
+		markIfPresent(d.Dir)
+		if installErr != nil {
 			break
 		}
 		results = append(results, destResult{Dir: d.Dir, Agents: d.Agents})
@@ -525,7 +527,9 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		result := destResult{Dir: d.Dir, Agents: d.Agents, Linked: true}
 		if linkSkill(d.LinkTo, d.Dir) != nil {
 			result.Linked, result.LinkFailed = false, true
-			if installErr = errors.Join(os.RemoveAll(d.Dir), renderSkill(src, d.Dir, opt)); installErr != nil {
+			installErr = errors.Join(os.RemoveAll(d.Dir), renderSkill(src, d.Dir, opt))
+			markIfPresent(d.Dir)
+			if installErr != nil {
 				break
 			}
 		}
@@ -1252,11 +1256,13 @@ func refreshJcodeShadows(home string, e manifestEntry, name string) error {
 	}
 	if err := renameJcodeShadow(staged, shadow); err != nil {
 		if back := renameJcodeShadow(saved, shadow); back != nil {
+			markMutated()
 			return errors.Join(err, fmt.Errorf("the old copy is still at %s: %w", saved, back))
 		}
 		os.RemoveAll(stage)
 		return err
 	}
+	markMutated()
 	if err := os.RemoveAll(stage); err != nil {
 		return fmt.Errorf("refreshed %s, but could not remove staging directory %s: %w", shadow, stage, err)
 	}

@@ -126,7 +126,7 @@ func checkComponents(id string) error {
 		}
 	}
 	if id != "" && len(ids) == 0 {
-		return notFoundf("package %s is not in gap.toml or added with gap add", id)
+		return missingPackage(home, repoRoot, projectRoot, id, "package %s is not in gap.toml or added with gap add")
 	}
 	checks, err := readChecks(home)
 	if err != nil {
@@ -218,6 +218,7 @@ func updateDistro(id string) (int, error) {
 	}
 	out := newReport(os.Stdout)
 	moved := 0
+	var movedIDs []string
 	activeProgress.add(len(ids))
 	for _, cid := range ids {
 		c := d.Components[cid]
@@ -247,6 +248,7 @@ func updateDistro(id string) (int, error) {
 		}
 		checks[cid] = checkRecord{Pin: tip, Tip: tip, Checked: time.Now().UTC()}
 		moved++
+		movedIDs = append(movedIDs, cid)
 		if pinned {
 			out.done(true, fmt.Sprintf("%s moved from %s to %s @ %s", cid, short(prev.Commit), tip[:7], c.Ref))
 		} else {
@@ -261,7 +263,7 @@ func updateDistro(id string) (int, error) {
 	}
 	if moved > 0 {
 		out.next("commit gap.lock in "+repoRoot+" and merge it    gap sync installs a lock only from origin/HEAD",
-			"gap sync    install the new locked versions after the merge")
+			syncStep(movedIDs, "install the new locked versions after the merge"))
 	}
 	return moved, nil
 }

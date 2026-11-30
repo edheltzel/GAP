@@ -781,8 +781,7 @@ func statusAll() error {
 		return err
 	}
 	bad := false
-	missing := false
-	changed := false
+	var missing, changed []string
 	behind := false
 	var pinSteps []string
 	var rows []statusRow
@@ -799,8 +798,12 @@ func statusAll() error {
 			pinSteps = append(pinSteps, lockRepair(id, c)+"    create the missing lock entry")
 		}
 		bad = bad || row.store != storeOK || row.drifted > 0
-		changed = changed || row.store == storeChanged
-		missing = missing || row.store == storeMissing
+		if row.store == storeChanged {
+			changed = append(changed, id)
+		}
+		if row.store == storeMissing {
+			missing = append(missing, id)
+		}
 		behind = behind || row.pending > 0
 		if !out.tty {
 			work.end()
@@ -830,11 +833,11 @@ func statusAll() error {
 	if behind {
 		steps = append(steps, "gap update    move the packages with new commits, as of the last gap check")
 	}
-	if missing {
-		steps = append(steps, "gap sync    fetch each missing source checkout and install it")
+	if len(missing) > 0 {
+		steps = append(steps, syncStep(missing, "fetch each missing source checkout and install it"))
 	}
-	if changed {
-		steps = append(steps, "gap sync    replace changed source checkouts from the lock; inspect local changes first")
+	if len(changed) > 0 {
+		steps = append(steps, syncStep(changed, "replace changed source checkouts from the lock; inspect local changes first"))
 	}
 	noteStatus(d.Profile, rows)
 	out.next(steps...)
@@ -867,7 +870,7 @@ func restoreAll(id string) error {
 	}
 	if id != "" {
 		if _, ok := d.Components[id]; !ok {
-			return notFoundf("package %s is not in gap.toml", id)
+			return missingPackage(home, repoRoot, projectRoot, id, "package %s is not in gap.toml")
 		}
 	}
 	ok := true

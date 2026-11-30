@@ -269,6 +269,7 @@ func parseAddArgs(args []string) (addOptions, error) {
 
 func runAdd(args []string) error {
 	opts, parseErr := parseAddArgs(args)
+	parseErr = validationError(parseErr, "add")
 	if !opts.JSON {
 		if parseErr != nil {
 			return parseErr

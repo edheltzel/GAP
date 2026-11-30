@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -94,24 +95,37 @@ func parseFormat(value, source string) (outputFormat, error) {
 }
 
 func resolveFormat(args []string, env string) (format outputFormat, full bool, flags string, err error) {
-	value, axiFlag := "", false
+	if len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd) {
+		return formatHuman, false, "", nil
+	}
+	value, formatSet, axiFlag := "", false, false
 	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
+		a := args[i]
+		name, v, hasValue := strings.Cut(a, "=")
+		switch {
 		case a == "--":
 			i = len(args)
-		case a == "--axi":
-			axiFlag = true
-		case a == "--full":
-			full = true
+		case name == "--axi" || name == "--full":
+			on := true
+			if hasValue {
+				if on, err = strconv.ParseBool(v); err != nil {
+					return "", false, "", fmt.Errorf("%s must be true or false, not %q", name, v)
+				}
+			}
+			if name == "--axi" {
+				axiFlag = on
+			} else {
+				full = on
+			}
 		case a == "--format" && i+1 < len(args):
 			i++
-			value = args[i]
-		case strings.HasPrefix(a, "--format="):
-			value = strings.TrimPrefix(a, "--format=")
+			value, formatSet = args[i], true
+		case name == "--format" && hasValue:
+			value, formatSet = v, true
 		}
 	}
 	switch {
-	case value != "":
+	case formatSet:
 		format, err = parseFormat(value, "--format")
 		flags = "--format " + value
 	case axiFlag:
@@ -141,10 +155,12 @@ func agentEntry(args []string) bool {
 func stripOutputFlags(args []string) []string {
 	var out []string
 	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
+		a := args[i]
+		name, _, hasValue := strings.Cut(a, "=")
+		switch {
 		case a == "--":
 			return append(out, args[i:]...)
-		case a == "--axi" || a == "--full" || strings.HasPrefix(a, "--format="):
+		case name == "--axi" || name == "--full" || name == "--format" && hasValue:
 		case a == "--format" && i+1 < len(args):
 			i++
 		default:
@@ -159,7 +175,16 @@ func addOutputFlags(root *cobra.Command) {
 	flags.String("format", string(formatHuman), "output format: human, toon (compact, for agents), or json; GAP_FORMAT sets the default")
 	flags.Bool("axi", false, "agent mode: same as --format toon; never prompts, reports errors with a code and a retry command")
 	flags.Bool("full", false, "with --format toon, print every row and the whole text instead of cutting long output")
-	root.PersistentPreRun = func(*cobra.Command, []string) { axiRun.running = true }
+	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return err
+		}
+		axiRun.running = true
+		return nil
+	}
 }
 
 func readOnly(cmd *cobra.Command) *cobra.Command {
@@ -188,8 +213,50 @@ func noteNext(steps []string) {
 	}
 	for _, step := range steps {
 		cmd, why, _ := strings.Cut(step, "    ")
-		axiRun.next = append(axiRun.next, nextStep{Cmd: strings.TrimSpace(cmd), Why: strings.TrimSpace(why)})
+		cmd = strings.TrimSpace(cmd)
+		if strings.HasPrefix(cmd, "gap ") {
+			cmd = withOutputFlags(cmd)
+		}
+		axiRun.next = append(axiRun.next, nextStep{Cmd: cmd, Why: strings.TrimSpace(why)})
 	}
+}
+
+func withOutputFlags(line string) string {
+	if axiRun.flags == "" {
+		return line
+	}
+	if before, after, ok := strings.Cut(line, " -- "); ok {
+		return before + " " + axiRun.flags + " -- " + after
+	}
+	return line + " " + axiRun.flags
+}
+
+func syncStep(ids []string, why string) string {
+	if !agentMode() {
+		return "gap sync    " + why
+	}
+	only := strings.Join(ids, ",")
+	if only == "" {
+		only, why = "policy", why+"; add package ids to --only to install them too"
+	}
+	args := []string{"sync", "--only", only, "--yes"}
+	if strings.HasPrefix(only, "-") {
+		args = []string{"sync", "--only=" + only, "--yes"}
+	}
+	return commandLine(args) + "    " + why
+}
+
+func validationError(err error, command string) error {
+	if err == nil {
+		return nil
+	}
+	return &axiError{Code: codeValidation, Message: err.Error(), Hint: "gap help " + command + " shows the usage"}
+}
+
+func humanCommand(exe string, args ...string) *exec.Cmd {
+	cmd := exec.Command(exe, args...)
+	cmd.Env = append(os.Environ(), "GAP_FORMAT=human")
+	return cmd
 }
 
 var plainArg = regexp.MustCompile(`^[A-Za-z0-9_./:@=,+%-]+$`)
@@ -206,11 +273,14 @@ func commandLine(args []string) string {
 }
 
 func retryCmd(args ...string) string {
-	line := commandLine(args)
 	if axiRun.flags != "" {
-		line += " " + axiRun.flags
+		end := slices.Index(args, "--")
+		if end < 0 {
+			end = len(args)
+		}
+		args = slices.Insert(slices.Clone(args), end, strings.Fields(axiRun.flags)...)
 	}
-	return line
+	return commandLine(args)
 }
 
 func retryWith(extra ...string) string {
@@ -260,9 +330,36 @@ func addInteraction() error {
 func syncInteraction(ids []string) error {
 	return &axiError{
 		Code:     codeInteraction,
-		Message:  "gap sync needs a yes to publish in agent mode; nothing was written",
-		Hint:     "--yes syncs every group; --only or --skip picks from: " + strings.Join(ids, ", "),
+		Message:  "gap sync needs a selection to publish in agent mode; nothing was written",
+		Hint:     "--only policy --yes publishes only the policy; --only or --skip picks from: " + strings.Join(ids, ", ") + "; --yes alone syncs every group and runs their installers",
+		RetryCmd: retryWith("--only", "policy", "--yes"),
+	}
+}
+
+func crewInteraction(projectRoot string) error {
+	return &axiError{
+		Code:     codeInteraction,
+		Message:  "gap sync with the crew profile writes .gap/gap.toml and AGENTS.md in " + projectRoot + " and needs a yes in agent mode; nothing was written",
+		Hint:     "--yes writes the crew project files; crew sync installs no package",
 		RetryCmd: retryWith("--yes"),
+	}
+}
+
+func missingPackage(home, repoRoot, projectRoot, id, format string) error {
+	if d, _, err := readPins(repoRoot); err == nil {
+		if view, err := overrideView(d, home, repoRoot, projectRoot); err == nil && view.Components[id].Disabled {
+			return disabledPackage(id)
+		}
+	}
+	return notFoundf(format, id)
+}
+
+func disabledPackage(id string) error {
+	return &axiError{
+		Code:     codeValidation,
+		Message:  fmt.Sprintf("package %s is disabled: enabled = false in gap.toml", id),
+		Hint:     "set enabled = true under [components." + id + "] in ~/.config/gap/gap.toml or the repo's .gap/gap.toml, then retry",
+		RetryCmd: retryCmd("list"),
 	}
 }
 
@@ -281,8 +378,11 @@ func hookIssue(c component, hook string) {
 
 func restoreRetry(id string) string {
 	retry := []string{"restore"}
+	if strings.HasPrefix(id, "-") {
+		retry = append(retry, "--")
+	}
 	if id != "" {
-		retry = append(retry, cliArg(id))
+		retry = append(retry, id)
 	}
 	return retryCmd(retry...)
 }

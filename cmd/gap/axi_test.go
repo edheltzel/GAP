@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -73,6 +74,13 @@ func TestFormatResolve(t *testing.T) {
 		{[]string{"describe", "--format", "human"}, "", formatHuman, false, "--format human"},
 		{[]string{"axi"}, "json", formatJSON, false, ""},
 		{[]string{"help", "axi"}, "", formatHuman, false, ""},
+		{[]string{"--axi=true", "--version"}, "", formatTOON, false, "--axi"},
+		{[]string{"status", "--axi=false"}, "json", formatJSON, false, ""},
+		{[]string{"status", "--axi", "--axi=0"}, "", formatHuman, false, ""},
+		{[]string{"status", "--format=json", "--full=true"}, "", formatJSON, true, "--format json"},
+		{[]string{"status", "--axi", "--full", "--full=false"}, "", formatTOON, false, "--axi"},
+		{[]string{"__complete", "--format", "json", "st"}, "json", formatHuman, false, ""},
+		{[]string{"__completeNoDesc", "st"}, "toon", formatHuman, false, ""},
 	}
 	for _, c := range cases {
 		format, full, flags, err := resolveFormat(c.args, c.env)
@@ -86,7 +94,10 @@ func TestFormatResolve(t *testing.T) {
 	if _, _, _, err := resolveFormat(nil, "xml"); err == nil || !strings.Contains(err.Error(), "GAP_FORMAT") {
 		t.Fatalf("bad env: %v", err)
 	}
-	got := stripOutputFlags([]string{"owner/repo", "--axi", "-y", "--format", "json", "--format=toon", "--full", "--", "--axi"})
+	if _, _, _, err := resolveFormat([]string{"--axi=maybe"}, ""); err == nil || !strings.Contains(err.Error(), "--axi") {
+		t.Fatalf("bad bool: %v", err)
+	}
+	got := stripOutputFlags([]string{"owner/repo", "--axi=true", "-y", "--format", "json", "--format=toon", "--full=false", "--", "--axi"})
 	if strings.Join(got, " ") != "owner/repo -y -- --axi" {
 		t.Fatalf("strip = %v", got)
 	}
@@ -375,7 +386,7 @@ func TestAXIDoctorAndCheck(t *testing.T) {
 	env, _, code = agentRun(t, rootCmd(), "check", "util", "--format", "json")
 	var check checkData
 	data, _ = json.Marshal(env.Data)
-	if err := json.Unmarshal(data, &check); err != nil || code != 0 || len(check.Packages) != 1 || check.Packages[0].ID != "util" || check.Packages[0].New != 1 || len(check.Commits) != 1 || len(env.NextSteps) != 1 || env.NextSteps[0].Cmd != "gap update util" {
+	if err := json.Unmarshal(data, &check); err != nil || code != 0 || len(check.Packages) != 1 || check.Packages[0].ID != "util" || check.Packages[0].New != 1 || len(check.Commits) != 1 || len(env.NextSteps) != 1 || env.NextSteps[0].Cmd != "gap update util --format json" {
 		t.Fatalf("check: code %d env %+v data %s", code, env, data)
 	}
 	env, _, code = agentRun(t, rootCmd(), "update", "nosuch", "--format", "json")
@@ -581,5 +592,201 @@ func TestAXISkillStub(t *testing.T) {
 	}
 	if !seen["axi"] || !seen["describe"] {
 		t.Fatalf("SKILL.md must send agents to gap axi and gap describe:\n%s", body)
+	}
+}
+
+func TestAXIDoctorRunsHooksAndReportsWrites(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n[hooks]\ndoctor = \"touch \\\"$HOME/doctored\\\"; exit 1\"\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	env, _, code := agentRun(t, rootCmd(), "doctor", "--format", "json")
+	if code != 1 || env.Error == nil || !env.Error.Mutated || !e.exists("doctored") {
+		t.Fatalf("doctor hook wrote and failed: code %d env %+v", code, env)
+	}
+	env, _, _ = agentRun(t, rootCmd(), "describe", "doctor", "--format", "json")
+	var spec commandSpec
+	dataAs(t, env, &spec)
+	if spec.Safety == nil || spec.Safety.ReadOnly || !spec.Safety.MayRunHooks {
+		t.Fatalf("doctor safety = %+v", spec.Safety)
+	}
+}
+
+func TestAXIMutatedOnlyAfterCommit(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(func() { mutatedMark.Store(false) })
+	blocked := filepath.Join(dir, "blocked")
+	write(t, filepath.Join(blocked, "keep"), "x\n")
+	mutatedMark.Store(false)
+	if err := writeAtomic(blocked, "text\n"); err == nil || mutatedMark.Load() {
+		t.Fatalf("failed rename: err %v mutated %v", err, mutatedMark.Load())
+	}
+	if err := writeStaged(filepath.Join(dir, "same"), "text\n", func(string) error { return nil }); err != nil || mutatedMark.Load() {
+		t.Fatalf("unchanged destination: err %v mutated %v", err, mutatedMark.Load())
+	}
+	src := filepath.Join(dir, "src", "skill")
+	write(t, filepath.Join(src, "SKILL.md"), "---\nname: skill\n---\n")
+	rendered, cleanup, err := renderFrom(manifestEntry{ID: "x"}, src, "skill", false)
+	if err != nil || mutatedMark.Load() {
+		t.Fatalf("scratch render: err %v mutated %v", err, mutatedMark.Load())
+	}
+	cleanup()
+	if exists(rendered) {
+		t.Fatal("scratch render left its copy")
+	}
+	if err := writeAtomic(filepath.Join(dir, "new"), "text\n"); err != nil || !mutatedMark.Load() {
+		t.Fatalf("committed write: err %v mutated %v", err, mutatedMark.Load())
+	}
+}
+
+func TestAXIInvalidFlagsAreValidationErrors(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, args := range [][]string{
+		{"sync", "--only", "policy", "--skip", "policy", "--format", "json"},
+		{"add", "owner/repo", "-g", "-p", "--format", "json"},
+		{"add", "owner/repo", "-g", "--local", "--format", "json"},
+	} {
+		env, _, code := agentRun(t, rootCmd(), args...)
+		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || env.Error.Mutated {
+			t.Fatalf("%v: code %d env %+v", args, code, env)
+		}
+	}
+}
+
+func TestAXIRetryPutsFlagsBeforeTerminator(t *testing.T) {
+	inAgentMode(t)
+	axiRun.flags = "--format json"
+	if got := restoreRetry("-h"); got != "gap restore --format json -- -h" {
+		t.Fatalf("restore retry = %q", got)
+	}
+	if got := restoreRetry("util"); got != "gap restore util --format json" {
+		t.Fatalf("restore retry = %q", got)
+	}
+	noteNext([]string{"gap update -- -h    move it", "gap pin -- '-x@main'    lock it", "commit gap.lock in /repo    then merge"})
+	want := []string{"gap update --format json -- -h", "gap pin --format json -- '-x@main'", "commit gap.lock in /repo"}
+	for i, step := range axiRun.next {
+		if step.Cmd != want[i] {
+			t.Fatalf("next step %d = %q, want %q", i, step.Cmd, want[i])
+		}
+	}
+	if got := syncStep(nil, "publish"); got != "gap sync --only policy --yes    publish; add package ids to --only to install them too" {
+		t.Fatalf("sync step = %q", got)
+	}
+	if got := syncStep([]string{"a", "b"}, "fetch"); got != "gap sync --only a,b --yes    fetch" {
+		t.Fatalf("sync step = %q", got)
+	}
+	axiRun.format = ""
+	if got := syncStep([]string{"a"}, "fetch"); got != "gap sync    fetch" {
+		t.Fatalf("human sync step = %q", got)
+	}
+}
+
+func TestAXIStatusMissingStoreNamesTheGroup(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(storePath(e.home, "util", lk.Components["util"].Commit)); err != nil {
+		t.Fatal(err)
+	}
+	env, _, _ := agentRun(t, rootCmd(), "status", "--format", "json")
+	if !hasStep(env, "gap sync --only util --yes --format json") || hasStep(env, "gap sync --format json") || hasStep(env, "gap sync") {
+		t.Fatalf("missing store steps = %+v", env.NextSteps)
+	}
+}
+
+func TestAXIDisabledPackageIsNotUnknown(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	config, err := withEnabled(readString(t, userConfigFile(e.home)), "util", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(e.home), config)
+	for _, cmd := range []string{"check", "restore"} {
+		env, _, code := agentRun(t, rootCmd(), cmd, "util", "--format", "json")
+		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Message, "disabled") || env.Error.RetryCmd != "gap list --format json" {
+			t.Fatalf("%s disabled: code %d env %+v", cmd, code, env)
+		}
+	}
+	env, _, _ := agentRun(t, rootCmd(), "check", "nosuch", "--format", "json")
+	if env.Error == nil || env.Error.Code != codeNotFound {
+		t.Fatalf("unknown id: %+v", env)
+	}
+}
+
+func TestAXISyncCrewNeedsYes(t *testing.T) {
+	selectionFixture(t)
+	project, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(project, ".gap", "gap.toml"), "profile = \"crew\"\n")
+	noPrompt(t)
+	env, _, code := agentRun(t, rootCmd(), "sync", "--format", "json")
+	if code != 1 || env.Error == nil || env.Error.Code != codeInteraction || env.Error.Mutated || env.Error.RetryCmd != "gap sync --format json --yes" {
+		t.Fatalf("crew sync without --yes: code %d env %+v", code, env)
+	}
+	if exists(filepath.Join(project, "AGENTS.md")) {
+		t.Fatal("crew sync without --yes wrote AGENTS.md")
+	}
+}
+
+func TestAXITOONKeepsCommandsAndDoctorTail(t *testing.T) {
+	long := "gap add /" + strings.Repeat("p", 300) + " -y --axi"
+	data := &doctorData{Packages: []doctorPackage{}, Harnesses: []doctorHarness{}}
+	for i := range 60 {
+		data.Output = append(data.Output, packageLine{Package: "util", Line: "line-" + strconv.Itoa(i)})
+	}
+	env := axiEnvelope{Command: "gap doctor", Data: data, Error: &axiError{Code: codeInteraction, RetryCmd: long}, NextSteps: []nextStep{{Cmd: long, Why: "retry"}}}
+	text, err := encodeTOON(env, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(text, long) != 2 || !strings.Contains(text, "line-59") || strings.Contains(text, "line-19\n") || !strings.Contains(text, "output keeps the last 40 of 60 lines") {
+		t.Fatalf("toon:\n%s", text)
+	}
+}
+
+func TestDescribeAddAndCompletion(t *testing.T) {
+	spec := func(name string) commandSpec {
+		env, _, _ := agentRun(t, rootCmd(), "describe", name, "--format", "json")
+		var s commandSpec
+		dataAs(t, env, &s)
+		return s
+	}
+	add := spec("add")
+	exclusive := map[string]string{}
+	for _, f := range add.Flags {
+		exclusive[f.Name] = f.ExclusiveWith
+	}
+	if !slices.Equal(add.Safety.NonInteractiveFlags, []string{"yes", "all"}) || exclusive["global"] != "project local" || exclusive["project"] != "global" || exclusive["local"] != "global" {
+		t.Fatalf("add spec: %+v flags %v", add.Safety, exclusive)
+	}
+	if completion := spec("completion"); !slices.Contains(completion.Examples, "gap completion zsh --format human > _gap") {
+		t.Fatalf("completion examples: %v", completion.Examples)
+	}
+}
+
+func TestHumanCommandOverridesFormat(t *testing.T) {
+	t.Setenv("GAP_FORMAT", "json")
+	cmd := humanCommand("gap", "man")
+	if cmd.Env[len(cmd.Env)-1] != "GAP_FORMAT=human" {
+		t.Fatalf("env = %v", cmd.Env)
 	}
 }

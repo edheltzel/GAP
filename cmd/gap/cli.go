@@ -414,13 +414,13 @@ func pinCmd() *cobra.Command {
 }
 
 func doctorCmd() *cobra.Command {
-	return readOnly(&cobra.Command{
+	return &cobra.Command{
 		Use:     "doctor",
 		Example: "  gap doctor",
 		Short:   "Run each package's doctor and report which harnesses are present",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return finish(doctorAll()) },
-	})
+	}
 }
 
 func addCmd() *cobra.Command {
@@ -476,6 +476,8 @@ removes the package everywhere, including every project copy.`,
 	flags.StringSlice("subagent", nil, "Eve subagents to install to, space-separated or repeated")
 	flags.String("rename", "", "install the one selected skill under this new name")
 	flags.String("id", "", "package id to record (default: the repo name, lowercased)")
+	cmd.MarkFlagsMutuallyExclusive("global", "project")
+	cmd.MarkFlagsMutuallyExclusive("global", "local")
 	return cmd
 }
 

@@ -147,7 +147,7 @@ func selfUpdate(out *report) error {
 	}
 	installManual(out, exe)
 	installTldrFrom(out, exe)
-	out.next("gap sync    publish the updated policy and install the locked packages")
+	out.next(syncStep(nil, "publish the updated policy and install the locked packages"))
 	return nil
 }
 

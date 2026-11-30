@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -100,11 +101,15 @@ func truncateTOON(obj toonObject) toonObject {
 	var cuts toonCuts
 	out := make(toonObject, 0, len(obj)+1)
 	for _, f := range obj {
-		if lines, ok := f.val.([]any); ok && f.key == "output" && len(lines) > toonMaxOutput {
-			cuts.output = fmt.Sprintf("output keeps the last %d of %d lines", toonMaxOutput, len(lines))
-			f.val = lines[len(lines)-toonMaxOutput:]
+		f.val = cuts.tail(f.key, f.val)
+		if inner, ok := f.val.(toonObject); ok && f.key == "data" {
+			inner = slices.Clone(inner)
+			for i := range inner {
+				inner[i].val = cuts.tail(inner[i].key, inner[i].val)
+			}
+			f.val = inner
 		}
-		f.val = cuts.cut(f.val)
+		f.val = cuts.cut(f.key, f.val)
 		out = append(out, f)
 	}
 	var notes []string
@@ -123,7 +128,19 @@ func truncateTOON(obj toonObject) toonObject {
 	return out
 }
 
-func (c *toonCuts) cut(v any) any {
+func (c *toonCuts) tail(key string, v any) any {
+	lines, ok := v.([]any)
+	if !ok || key != "output" || len(lines) <= toonMaxOutput {
+		return v
+	}
+	c.output = fmt.Sprintf("output keeps the last %d of %d lines", toonMaxOutput, len(lines))
+	return lines[len(lines)-toonMaxOutput:]
+}
+
+func (c *toonCuts) cut(key string, v any) any {
+	if key == "retry_cmd" || key == "cmd" {
+		return v
+	}
 	switch t := v.(type) {
 	case string:
 		if utf8.RuneCountInString(t) > toonMaxString {
@@ -133,7 +150,7 @@ func (c *toonCuts) cut(v any) any {
 	case toonObject:
 		out := make(toonObject, len(t))
 		for i, f := range t {
-			out[i] = toonField{key: f.key, val: c.cut(f.val)}
+			out[i] = toonField{key: f.key, val: c.cut(f.key, f.val)}
 		}
 		return out
 	case []any:
@@ -143,7 +160,7 @@ func (c *toonCuts) cut(v any) any {
 		}
 		out := make([]any, len(t))
 		for i, item := range t {
-			out[i] = c.cut(item)
+			out[i] = c.cut("", item)
 		}
 		return out
 	}

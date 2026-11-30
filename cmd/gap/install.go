@@ -16,7 +16,6 @@ type renderOpts struct {
 }
 
 func renderSkill(src, dst string, opt renderOpts) error {
-	markMutated()
 	root, err := filepath.EvalSymlinks(src)
 	if err != nil {
 		return err
@@ -40,6 +39,12 @@ func renderSkill(src, dst string, opt renderOpts) error {
 		return os.WriteFile(file, []byte(renamed), info.Mode().Perm())
 	}
 	return nil
+}
+
+func markIfPresent(path string) {
+	if _, err := os.Lstat(path); err == nil {
+		markMutated()
+	}
 }
 
 func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts) error {

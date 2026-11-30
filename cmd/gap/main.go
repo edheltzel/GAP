@@ -74,6 +74,9 @@ func syncAll(opts syncOptions) error {
 		if opts.RemoveLegacy {
 			return errors.New("crew sync cannot remove home-directory Codex policy")
 		}
+		if agentMode() && !opts.Yes {
+			return crewInteraction(projectRoot)
+		}
 		return initProject(projectRoot, "crew", false)
 	}
 	_, statErr := os.Stat(projectConfigFile(projectRoot))
@@ -849,8 +852,23 @@ func writeStaged(path, text string, commit func(string) error) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	markMutated()
-	return commit(tmp)
+	err = commit(tmp)
+	if committed(tmp, path) {
+		markMutated()
+	}
+	return err
+}
+
+func committed(tmp, path string) bool {
+	staged, err := os.Lstat(tmp)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	live, err := os.Lstat(path)
+	return err == nil && os.SameFile(staged, live)
 }
 
 func copyFile(src, dst string) error {

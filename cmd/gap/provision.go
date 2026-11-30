@@ -126,7 +126,7 @@ func doctorAll() error {
 	out := newReport(os.Stdout)
 	data := newDoctorData()
 	bad := false
-	missing := false
+	var missing []string
 	var rows [][]string
 	ids := sortedIDs(d.Components)
 	for i, id := range ids {
@@ -153,7 +153,7 @@ func doctorAll() error {
 			data.add(id, "store "+state, detail)
 			bad = true
 			if state == storeMissing {
-				missing = true
+				missing = append(missing, id)
 			}
 			continue
 		}
@@ -207,8 +207,8 @@ func doctorAll() error {
 	}
 	setResult(data)
 	out.doctorTable(harnesses)
-	if missing {
-		out.next("gap sync    fetch each missing source checkout, then rerun gap doctor")
+	if len(missing) > 0 {
+		out.next(syncStep(missing, "fetch each missing source checkout, then rerun gap doctor"))
 	}
 	if bad {
 		return errSkipped
