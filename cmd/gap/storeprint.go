@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -100,6 +101,7 @@ func storePrint(dir string) (string, bool) {
 	if !printGitInputs(h, start, filepath.Join(dir, ".git", "config")) {
 		return "", false
 	}
+	attributes := filepath.Join(".git", "info", "attributes")
 	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -115,6 +117,9 @@ func storePrint(dir string) (string, bool) {
 		if !printEntry(h, rel, path, false, start) {
 			return errPrintMiss
 		}
+		if (d.Name() == ".gitattributes" || rel == attributes) && !d.IsDir() && namesFilter(path) {
+			return errPrintMiss
+		}
 		return nil
 	})
 	if err != nil {
@@ -124,6 +129,9 @@ func storePrint(dir string) (string, bool) {
 }
 
 func printGitInputs(w io.Writer, start time.Time, local ...string) bool {
+	if !gitPathsAbsolute() {
+		return false
+	}
 	var env []string
 	for _, kv := range slices.Sorted(slices.Values(gitEnv())) {
 		if storePrintEnv(kv) {
@@ -146,7 +154,33 @@ func printGitInputs(w io.Writer, start time.Time, local ...string) bool {
 			return false
 		}
 	}
+	for _, path := range append(system.inputs, inputs...) {
+		if (slices.Contains(system.inputs, path) || filepath.Base(path) == "attributes") && namesFilter(path) {
+			return false
+		}
+	}
 	return true
+}
+
+func gitPathsAbsolute() bool {
+	for _, name := range []string{"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "XDG_CONFIG_HOME", "HOME"} {
+		if value := os.Getenv(name); value != "" && !filepath.IsAbs(value) {
+			return false
+		}
+	}
+	return true
+}
+
+func namesFilter(path string) bool {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	return err != nil || hasFilter(data)
+}
+
+func hasFilter(data []byte) bool {
+	return bytes.Contains(data, []byte("filter="))
 }
 
 type gitFiles struct {
@@ -211,9 +245,12 @@ func printConfig(w io.Writer, path string, depth int, start time.Time) bool {
 		if !ok {
 			return false
 		}
-		if key == "path" {
+		switch key {
+		case "path":
 			ok = printConfig(w, ref, depth+1, start)
-		} else {
+		case "attributesfile":
+			ok = printEntry(w, "input "+ref, ref, true, start) && !namesFilter(ref)
+		default:
 			ok = printEntry(w, "input "+ref, ref, true, start)
 		}
 		if !ok {
@@ -234,9 +271,6 @@ func gitTrue(value string) bool {
 
 func configPath(config, value string, relative bool) (string, bool) {
 	value = strings.TrimSpace(value)
-	if unquoted, err := strconv.Unquote(value); err == nil {
-		value = unquoted
-	}
 	if value == "" || strings.ContainsAny(value, "\"\\;#%") || slices.Contains(strings.Split(filepath.ToSlash(value), "/"), "..") {
 		return "", false
 	}

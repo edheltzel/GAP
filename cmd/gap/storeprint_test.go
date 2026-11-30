@@ -299,3 +299,88 @@ func TestStoreStateWritesNoPrint(t *testing.T) {
 		t.Fatal("store checks outside sync must not write a fingerprint")
 	}
 }
+
+func TestStorePrintRefusesUnplainGitPaths(t *testing.T) {
+	cases := map[string]func(t *testing.T){
+		"relative GIT_CONFIG_GLOBAL": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_GLOBAL", "gitconfig")
+		},
+		"relative XDG_CONFIG_HOME": func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", "config")
+		},
+		"quoted include": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[include]\n\tpath = \"local\"\n"))
+		},
+		"escaped include": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[include]\n\tpath = lo\\tcal\n"))
+		},
+		"quoted includeIf": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[includeIf \"gitdir:/nowhere/\"]\n\tpath = \"local\"\n"))
+		},
+	}
+	for name, set := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, tree, _ := printedStore(t)
+			set(t)
+			if _, ok := storePrint(dir); ok {
+				t.Fatalf("%s must not print", name)
+			}
+			if got, err := storeState(dir, tree); err != nil || got != storeOK {
+				t.Fatalf("store state: got %q err %v", got, err)
+			}
+		})
+	}
+}
+
+func gitConfigFile(t *testing.T, body string) string {
+	path := filepath.Join(t.TempDir(), "gitconfig")
+	write(t, path, body)
+	return path
+}
+
+func TestStorePrintRefusesFilterAttributes(t *testing.T) {
+	cases := map[string]func(t *testing.T, dir string){
+		"tracked .gitattributes": func(t *testing.T, dir string) {
+			write(t, filepath.Join(dir, "skills", ".gitattributes"), "*.md filter=lfs\n")
+		},
+		"info/attributes": func(t *testing.T, dir string) {
+			write(t, filepath.Join(dir, ".git", "info", "attributes"), "*.md filter=lfs\n")
+		},
+		"global attributes": func(t *testing.T, dir string) {
+			xdg := t.TempDir()
+			write(t, filepath.Join(xdg, "git", "attributes"), "*.md filter=lfs\n")
+			t.Setenv("XDG_CONFIG_HOME", xdg)
+		},
+		"configured attributesfile": func(t *testing.T, dir string) {
+			attrs := filepath.Join(t.TempDir(), "attrs")
+			write(t, attrs, "*.md filter=lfs\n")
+			t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[core]\n\tattributesfile = "+attrs+"\n"))
+		},
+	}
+	for name, set := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir, _, _ := printedStore(t)
+			set(t, dir)
+			settle()
+			if _, ok := storePrint(dir); ok {
+				t.Fatalf("%s naming filter= must not print", name)
+			}
+		})
+	}
+	t.Run("attributes without filter", func(t *testing.T) {
+		dir, _, _ := printedStore(t)
+		write(t, filepath.Join(dir, ".git", "info", "attributes"), "*.md text\n")
+		settle()
+		if _, ok := storePrint(dir); !ok {
+			t.Fatal("attributes without filter= must print")
+		}
+	})
+}
+
+func TestStorePrintKeepsFilterConfig(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\tprocess = git-lfs filter-process\n\trequired = true\n"))
+	dir, tree, _ := printedStore(t)
+	if !storePrintMatches(dir, tree) {
+		t.Fatal("filter.lfs config without filter= attributes must print and match")
+	}
+}

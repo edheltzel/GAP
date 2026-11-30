@@ -106,7 +106,10 @@ func (c *gitInitCache) print() (string, bool) {
 }
 
 func probeGitInit() (string, bool) {
-	tmp, err := os.MkdirTemp("", "gap-init-")
+	if !gitPathsAbsolute() {
+		return "", false
+	}
+	tmp, err := os.MkdirTemp("", "gap-tree-")
 	if err != nil {
 		return "", false
 	}
@@ -220,6 +223,9 @@ func printScratchAttributes(w io.Writer, tmp string) bool {
 	if err != nil {
 		return false
 	}
+	if hasFilter(data) {
+		return false
+	}
 	fmt.Fprintf(w, "attributes %q %d\n", path, len(data))
 	_, err = w.Write(data)
 	return err == nil
@@ -241,7 +247,7 @@ func printScratchFile(w io.Writer, root, rel string) bool {
 		fmt.Fprintf(w, "absent %q\n", rel)
 		return true
 	}
-	if err != nil {
+	if err != nil || rel == filepath.Join("info", "attributes") && hasFilter(data) {
 		return false
 	}
 	fmt.Fprintf(w, "file %q %d\n", rel, len(data))

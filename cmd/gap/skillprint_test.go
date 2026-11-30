@@ -431,3 +431,43 @@ func TestScratchAttributesDefaultPath(t *testing.T) {
 		t.Fatalf("an absolute missing default must print, got %q", w.String())
 	}
 }
+
+func TestSkillPrintRefusesUnplainGitPaths(t *testing.T) {
+	cases := map[string]func(t *testing.T){
+		"relative GIT_CONFIG_GLOBAL": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_GLOBAL", "gitconfig")
+		},
+		"quoted include": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[include]\n\tpath = \"local\"\n"))
+		},
+		"template attributes naming filter": func(t *testing.T) {
+			template := t.TempDir()
+			write(t, filepath.Join(template, "info", "attributes"), "*.md filter=lfs\n")
+			t.Setenv("GIT_TEMPLATE_DIR", template)
+		},
+	}
+	for name, set := range cases {
+		t.Run(name, func(t *testing.T) {
+			e, home, dest, _ := printedSkill(t)
+			set(t)
+			resetGitInit(t)
+			if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); ok {
+				t.Fatalf("%s must not print", name)
+			}
+			if name == "relative GIT_CONFIG_GLOBAL" {
+				return
+			}
+			if n := entryDriftCount(e, home, "do-todo"); n != 0 {
+				t.Fatalf("drift count %d", n)
+			}
+		})
+	}
+}
+
+func TestSkillPrintKeepsFilterConfig(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", gitConfigFile(t, "[filter \"lfs\"]\n\tclean = git-lfs clean -- %f\n\trequired = true\n"))
+	e, _, dest, _ := printedSkill(t)
+	if _, ok := skillPrint(realSkillDir(e, "do-todo"), dest, nil); !ok {
+		t.Fatal("filter.lfs config without filter= attributes must print")
+	}
+}
