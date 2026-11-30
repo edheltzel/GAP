@@ -49,7 +49,7 @@ type axiError struct {
 func (e *axiError) Error() string { return e.Message }
 
 func notFoundf(format string, args ...any) error {
-	return &axiError{Code: codeNotFound, Message: fmt.Sprintf(format, args...)}
+	return &axiError{Code: codeNotFound, Message: fmt.Sprintf(format, args...), Hint: "gap list shows the id of every package", RetryCmd: retryCmd("list")}
 }
 
 type nextStep struct {

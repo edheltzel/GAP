@@ -379,7 +379,7 @@ func TestAXIDoctorAndCheck(t *testing.T) {
 		t.Fatalf("check: code %d env %+v data %s", code, env, data)
 	}
 	env, _, code = agentRun(t, rootCmd(), "update", "nosuch", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeNotFound || env.Error.Mutated {
+	if code != 1 || env.Error == nil || env.Error.Code != codeNotFound || env.Error.Mutated || env.Error.RetryCmd != "gap list --format json" || env.Error.Hint == "" {
 		t.Fatalf("update nosuch: code %d env %+v", code, env)
 	}
 }
