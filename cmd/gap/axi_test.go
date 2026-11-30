@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,6 +67,11 @@ func TestFormatResolve(t *testing.T) {
 		{[]string{"status", "--format=json", "--full"}, "toon", formatJSON, true, "--format json"},
 		{[]string{"status", "--format", "human"}, "json", formatHuman, false, "--format human"},
 		{[]string{"add", "x", "--", "--axi"}, "", formatHuman, false, ""},
+		{[]string{"axi"}, "", formatTOON, false, "--axi"},
+		{[]string{"--full", "describe", "sync"}, "", formatTOON, true, "--axi"},
+		{[]string{"describe", "--format", "human"}, "", formatHuman, false, "--format human"},
+		{[]string{"axi"}, "json", formatJSON, false, ""},
+		{[]string{"help", "axi"}, "", formatHuman, false, ""},
 	}
 	for _, c := range cases {
 		format, full, flags, err := resolveFormat(c.args, c.env)
@@ -369,5 +376,174 @@ func TestAXIDoctorAndCheck(t *testing.T) {
 	data, _ = json.Marshal(env.Data)
 	if err := json.Unmarshal(data, &check); err != nil || code != 0 || len(check.Packages) != 1 || check.Packages[0].ID != "util" || check.Packages[0].New != 1 || len(check.Commits) != 1 || len(env.NextSteps) != 1 || env.NextSteps[0].Cmd != "gap update util" {
 		t.Fatalf("check: code %d env %+v data %s", code, env, data)
+	}
+}
+
+func dataAs(t *testing.T, env axiEnvelope, v any) {
+	t.Helper()
+	b, err := json.Marshal(env.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+}
+
+func hasStep(env axiEnvelope, cmd string) bool {
+	return slices.ContainsFunc(env.NextSteps, func(s nextStep) bool { return s.Cmd == cmd })
+}
+
+func TestAXIDashboard(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	_, text, code := agentRun(t, rootCmd(), "axi")
+	if code != 0 || !strings.HasPrefix(text, "command: gap axi\nok: true\n") || !strings.Contains(text, "inspect: axi describe doctor list search source") || !strings.Contains(text, "gap describe <command> --axi,") {
+		t.Fatalf("default toon dashboard (%d):\n%s", code, text)
+	}
+	type dash struct {
+		Version, Source, Project string
+		Commands                 string
+		Harnesses                []dashboardHarness
+		Packages                 dashboardPackages
+		Unknown                  []string
+	}
+	env, _, code := agentRun(t, rootCmd(), "axi", "--format", "json")
+	var d dash
+	dataAs(t, env, &d)
+	if code != 0 || !env.OK || d.Version == "" || d.Source == unknownSection || d.Project == unknownSection || d.Unknown != nil || d.Packages.User != 1 || d.Packages.Total != d.Packages.User+d.Packages.Distro || d.Packages.Drifted != 0 || !hasStep(env, "gap describe <command> --format json") {
+		t.Fatalf("dashboard: code %d env %+v data %+v", code, env, d)
+	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md"), "edited\n")
+	env, _, code = agentRun(t, rootCmd(), "axi", "--format", "json")
+	d = dash{}
+	dataAs(t, env, &d)
+	if code != 0 || !env.OK || d.Packages.Drifted != 1 || !hasStep(env, "gap restore --format json") || len(env.NextSteps) == 0 {
+		t.Fatalf("drifted dashboard: code %d env %+v data %+v", code, env, d)
+	}
+	write(t, userConfigFile(e.home), "[[[ not toml\n")
+	env, _, code = agentRun(t, rootCmd(), "axi", "--format", "json")
+	var raw map[string]any
+	dataAs(t, env, &raw)
+	unknown, _ := raw["unknown"].([]any)
+	if code != 0 || !env.OK || raw["packages"] != unknownSection || raw["source"] == unknownSection || raw["harnesses"] == unknownSection || len(unknown) != 1 || !strings.HasPrefix(unknown[0].(string), "packages: ") || !hasStep(env, "gap doctor --format json") {
+		t.Fatalf("unreadable packages must degrade alone: code %d env %+v", code, env)
+	}
+}
+
+func TestDescribeCoversEveryCommand(t *testing.T) {
+	root := rootCmd()
+	env, _, code := agentRun(t, rootCmd(), "describe", "--format", "json")
+	var idx describeIndex
+	dataAs(t, env, &idx)
+	if code != 0 || !env.OK || len(idx.ErrorCodes) != len(errorCodes) || !slices.ContainsFunc(idx.GlobalFlags, func(f flagSpec) bool { return f.Name == "format" }) {
+		t.Fatalf("describe index: code %d env %+v", code, env)
+	}
+	listed := map[string]bool{}
+	for _, b := range idx.Commands {
+		listed[b.Command] = true
+	}
+	for _, c := range walkCommands(root) {
+		path := c.CommandPath()
+		if !listed[path] {
+			t.Errorf("gap describe does not list %s", path)
+		}
+		env, _, code := agentRun(t, rootCmd(), append(append([]string{"describe"}, strings.Fields(commandKey(c))...), "--format", "json")...)
+		var spec commandSpec
+		dataAs(t, env, &spec)
+		if code != 0 || spec.Command != path || spec.Safety == nil {
+			t.Errorf("%s: code %d, no safety metadata; add %q to safetyTable", path, code, commandKey(c))
+			continue
+		}
+		s := spec.Safety
+		if s.ReadOnly && s.MutatesLock {
+			t.Errorf("%s is read only but changes the lock", path)
+		}
+		if !s.MayPrompt && len(s.NonInteractiveFlags) > 0 {
+			t.Errorf("%s never asks but names flags that skip questions", path)
+		}
+		for _, f := range s.NonInteractiveFlags {
+			if c.Flags().Lookup(f) == nil {
+				t.Errorf("%s has no flag %q", path, f)
+			}
+		}
+		if c.Runnable() && !c.Hidden && c.Name() != "help" && len(spec.Examples) == 0 {
+			t.Errorf("%s has no example", path)
+		}
+	}
+	for key := range safetyTable {
+		c, rest, err := root.Find(strings.Fields(key))
+		if err != nil || len(rest) > 0 || commandKey(c) != key {
+			t.Errorf("safetyTable names %q, which is not a command", key)
+		}
+	}
+}
+
+func TestDescribeSpecs(t *testing.T) {
+	spec := func(args ...string) (commandSpec, axiEnvelope, int) {
+		env, _, code := agentRun(t, rootCmd(), append(append([]string{"describe"}, args...), "--format", "json")...)
+		var s commandSpec
+		dataAs(t, env, &s)
+		return s, env, code
+	}
+	sync, _, _ := spec("sync")
+	only := slices.IndexFunc(sync.Flags, func(f flagSpec) bool { return f.Name == "only" })
+	yes := slices.IndexFunc(sync.Flags, func(f flagSpec) bool { return f.Name == "yes" })
+	if only < 0 || sync.Flags[only].ExclusiveWith != "skip" || sync.Flags[only].Type != "stringSlice" || yes < 0 || sync.Flags[yes].Short != "y" || !sync.Safety.MayPrompt || sync.Safety.MutatesLock || sync.Safety.ReadOnly || !slices.Contains(sync.Examples, "gap sync --only policy --format json") {
+		t.Fatalf("sync spec: %+v", sync)
+	}
+	if pin, _, _ := spec("pin"); len(pin.Args) != 1 || pin.Args[0] != (argSpec{Name: "id@ref", Required: true}) || !pin.Safety.MutatesLock || pin.Usage != "gap pin <id>@<ref>" {
+		t.Fatalf("pin spec: %+v", pin)
+	}
+	if add, _, _ := spec("i"); add.Command != "gap add" || !slices.Contains(add.Aliases, "install") || !slices.ContainsFunc(add.Flags, func(f flagSpec) bool { return f.Name == "global" && f.Short == "g" }) {
+		t.Fatalf("add by alias: %+v", add)
+	}
+	if status, _, _ := spec("status"); !status.Safety.ReadOnly || status.Safety.MayPrompt || len(status.Args) != 0 {
+		t.Fatalf("status spec: %+v", status)
+	}
+	if axi, _, _ := spec("axi"); !slices.Equal(axi.Subcommands, []string{"gap axi schema"}) {
+		t.Fatalf("axi spec: %+v", axi)
+	}
+	direct, _, _ := spec("restore")
+	env, _, code := agentRun(t, rootCmd(), "axi", "schema", "restore", "--format", "json")
+	var alias commandSpec
+	dataAs(t, env, &alias)
+	if code != 0 || !reflect.DeepEqual(alias, direct) || direct.Args[0] != (argSpec{Name: "id"}) {
+		t.Fatalf("axi schema restore = %+v, describe restore = %+v", alias, direct)
+	}
+	_, env, code = spec("nope")
+	if code != 1 || env.Error == nil || env.Error.Code != codeNotFound || env.Error.RetryCmd != "gap describe --format json" || env.Error.Mutated {
+		t.Fatalf("unknown command: code %d env %+v", code, env)
+	}
+	_, text, code := agentRun(t, rootCmd(), "describe", "status")
+	if code != 0 || !strings.Contains(text, "  command: gap status\n") || !strings.Contains(text, "    read_only: true\n") {
+		t.Fatalf("default toon describe (%d):\n%s", code, text)
+	}
+}
+
+func TestDescribeHumanFormat(t *testing.T) {
+	out, _ := captureStd(t, func() {
+		root := rootCmd()
+		root.SetArgs([]string{"describe", "status", "--format", "human"})
+		if err := root.Execute(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.HasPrefix(out, "data:\n  command: gap status\n") {
+		t.Fatalf("human describe:\n%s", out)
+	}
+}
+
+func TestBareGapPointsAgentsAtAXI(t *testing.T) {
+	exitCode = 0
+	t.Cleanup(func() { exitCode = 0 })
+	out, err := runGap(t)
+	if err != nil || exitCode != 2 || !strings.Contains(out, "gap axi") || !strings.Contains(out, "gap describe <command>") {
+		t.Fatalf("bare gap without a terminal: exit %d err %v\n%s", exitCode, err, out)
 	}
 }

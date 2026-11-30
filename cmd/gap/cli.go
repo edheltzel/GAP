@@ -163,19 +163,24 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 				return runTUI()
 			}
 			exitCode = 2
-			return cmd.Help()
+			if err := cmd.Help(); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Agents: gap axi prints live state and next steps; gap describe <command> prints exact flags.")
+			return nil
 		},
 	}
 	addOutputFlags(root)
 	for _, g := range commandGroups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
 	}
-	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), selfUpdateCmd(), completionCmd(), conceptsCmd())
+	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
 	root.SetHelpCommandGroupID("inspect")
 	root.AddCommand(manCmd(), tldrCmd())
 	root.InitDefaultHelpCmd()
 	if help, _, err := root.Find([]string{"help"}); err == nil && help != root {
 		help.Example = "  gap help sync\n  gap help concepts"
+		readOnly(help)
 	}
 	for _, c := range root.Commands() {
 		for _, g := range commandGroups {
@@ -193,7 +198,7 @@ var commandGroups = []struct {
 }{
 	{"start", "get started", []string{"sync", "status", "tui", "add"}},
 	{"manage", "manage", []string{"update", "remove", "check", "pin", "restore"}},
-	{"inspect", "inspect", []string{"list", "source", "doctor", "search"}},
+	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "axi", "describe"}},
 	{"setup", "setup", []string{"init", "completion", "self-update", "uninstall"}},
 }
 

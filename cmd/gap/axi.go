@@ -118,10 +118,24 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 		format, flags = formatTOON, "--axi"
 	case env != "":
 		format, err = parseFormat(env, "GAP_FORMAT")
+	case agentEntry(args):
+		format, flags = formatTOON, "--axi"
 	default:
 		format = formatHuman
 	}
 	return format, full, flags, err
+}
+
+func agentEntry(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if !strings.HasPrefix(a, "-") {
+			return a == "axi" || a == "describe"
+		}
+	}
+	return false
 }
 
 func stripOutputFlags(args []string) []string {
