@@ -126,13 +126,14 @@ func checkComponents(id string) error {
 		}
 	}
 	if id != "" && len(ids) == 0 {
-		return fmt.Errorf("package %s is not in gap.toml or added with gap add", id)
+		return notFoundf("package %s is not in gap.toml or added with gap add", id)
 	}
 	checks, err := readChecks(home)
 	if err != nil {
 		return err
 	}
 	out := newReport(os.Stdout)
+	data := newCheckData()
 	behind, failed := 0, false
 	for i, cid := range ids {
 		c := d.Components[cid]
@@ -141,6 +142,7 @@ func checkComponents(id string) error {
 		tip, commits, diverged, err := pendingCommits(home, c, pin.Commit)
 		work.end()
 		if err != nil {
+			data.add(checkPackage{ID: cid, Ref: c.Ref, Locked: short(pin.Commit), Error: err.Error()}, nil)
 			out.done(false, err.Error())
 			failed = true
 			continue
@@ -165,7 +167,9 @@ func checkComponents(id string) error {
 			behind++
 		}
 		checks[cid] = rec
+		data.add(checkPackage{ID: cid, Ref: c.Ref, Locked: short(pin.Commit), Tip: short(tip), New: rec.New, Diverged: diverged}, commits)
 	}
+	setResult(data)
 	if err := writeChecks(home, checks); err != nil {
 		return err
 	}

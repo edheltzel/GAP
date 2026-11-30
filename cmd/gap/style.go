@@ -222,6 +222,7 @@ func (r *report) next(steps ...string) {
 	if len(steps) == 0 {
 		return
 	}
+	noteNext(steps)
 	r.heading("Next")
 	if !r.tty {
 		for _, step := range steps {
@@ -270,7 +271,9 @@ func printHarnessLines() error {
 	if err != nil {
 		return err
 	}
-	for _, s := range harnessReport(home, repoRoot) {
+	states := harnessReport(home, repoRoot)
+	noteHarnesses(states)
+	for _, s := range states {
 		if s.detail != "" {
 			out.printf("harness=%s installed=%t policy=%s detail=%q\n", s.name, s.installed, s.policy, s.detail)
 			continue

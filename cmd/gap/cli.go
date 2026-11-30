@@ -23,6 +23,14 @@ import (
 var version string
 
 func main() {
+	format, full, flags, err := resolveFormat(os.Args[1:], os.Getenv("GAP_FORMAT"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gap:", err)
+		os.Exit(2)
+	}
+	if format != formatHuman {
+		os.Exit(runAgent(rootCmd(), os.Args[1:], format, full, flags, os.Stdout))
+	}
 	root := rootCmd()
 	if err := withoutHelpQuery(root, os.Args[1:], func() error {
 		return fang.Execute(context.Background(), root, fangOptions(root)...)
@@ -147,6 +155,10 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if agentMode() {
+				exitCode = 2
+				return &axiError{Code: codeValidation, Message: "no command given", Hint: "gap help lists the commands; gap status shows the state of every package", RetryCmd: retryCmd("status")}
+			}
 			if tuiReady() {
 				return runTUI()
 			}
@@ -154,6 +166,7 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 			return cmd.Help()
 		},
 	}
+	addOutputFlags(root)
 	for _, g := range commandGroups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
 	}
@@ -260,6 +273,10 @@ The Status view shows gap status. The Projects view lists each repo recorded in
 Plain gap opens it too when stdin and stdout are a terminal and NO_COLOR and TERM=dumb are unset.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if agentMode() {
+				exitCode = 2
+				return &axiError{Code: codeInteraction, Message: "gap tui needs a person at a terminal", Hint: "gap status and gap list report the same state without a terminal", RetryCmd: retryCmd("status")}
+			}
 			if !tuiReady() {
 				exitCode = 2
 				fmt.Fprintln(os.Stderr, "gap tui needs a terminal on stdin and stdout, with NO_COLOR and TERM=dumb unset; use gap list and gap status instead.")
@@ -299,7 +316,7 @@ a flag leaves it out.`,
 }
 
 func statusCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "status",
 		Example: "  gap status",
 		Short:   "Show each package's locked version, store, and skill drift. Writes nothing",
@@ -317,7 +334,7 @@ func statusCmd() *cobra.Command {
 			}
 			return finish(err)
 		},
-	}
+	})
 }
 
 var recallTimeout = 5 * time.Second
@@ -341,11 +358,12 @@ func printRecallCandidates() {
 	if json.Unmarshal(out, &report) != nil || report.Candidates == nil {
 		return
 	}
+	noteRecall(len(report.Candidates))
 	fmt.Printf("recall: %d promotion candidates\n", len(report.Candidates))
 }
 
 func sourceCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "source",
 		Example: "  gap source\n  cd \"$(gap source)\"",
 		Short:   "Print the GAP checkout that sync publishes from. Writes nothing",
@@ -355,10 +373,11 @@ func sourceCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			setResult(&sourceData{Path: root})
 			fmt.Println(root)
 			return nil
 		},
-	}
+	})
 }
 
 func restoreCmd() *cobra.Command {
@@ -390,13 +409,13 @@ func pinCmd() *cobra.Command {
 }
 
 func doctorCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "doctor",
 		Example: "  gap doctor",
 		Short:   "Run each package's doctor and report which harnesses are present",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return finish(doctorAll()) },
-	}
+	})
 }
 
 func addCmd() *cobra.Command {
@@ -429,6 +448,7 @@ Commands, hooks, and MCP servers are machine-wide in both scopes. gap remove <id
 removes the package everywhere, including every project copy.`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			args = stripOutputFlags(args)
 			if addWantsHelp(args) {
 				return cmd.Help()
 			}
@@ -455,7 +475,7 @@ removes the package everywhere, including every project copy.`,
 }
 
 func checkCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "check [id]",
 		Example: "  gap check\n  gap check do-skills",
 		Short:   "List the commits waiting on each package's ref. Changes no lock",
@@ -471,7 +491,7 @@ check. A package with pin = true is skipped unless it is named.`,
 			}
 			return finish(checkComponents(id))
 		},
-	}
+	})
 }
 
 func updateCmd() *cobra.Command {
@@ -531,23 +551,29 @@ every step succeeds; a failure exits 1 and keeps them so the command can run aga
 }
 
 func searchCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "search [query]",
 		Example: "  gap search\n  gap search review",
 		Short:   "Search the package catalog",
 		Args:    cobra.MaximumNArgs(1),
-		RunE:    func(cmd *cobra.Command, args []string) error { exitCode = runSearch(args); return nil },
-	}
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if agentMode() {
+				return searchAgent(args)
+			}
+			exitCode = runSearch(args)
+			return nil
+		},
+	})
 }
 
 func listCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "list",
 		Example: "  gap list",
 		Short:   "List every package with its source, locked version, and hook trust",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return finish(listUtilities()) },
-	}
+	})
 }
 
 func initCommand() *cobra.Command {

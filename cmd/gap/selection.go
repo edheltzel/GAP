@@ -113,7 +113,7 @@ func chooseGroups(groups []syncGroup, only, skip []string, yes bool) (map[string
 	for _, id := range ids {
 		sel[id] = (len(only) == 0 || slices.Contains(only, id)) && !slices.Contains(skip, id)
 	}
-	if yes || len(only) > 0 || len(skip) > 0 || !termReady() {
+	if yes || len(only) > 0 || len(skip) > 0 || agentMode() || !termReady() {
 		printPreview(groups, sel)
 		return sel, nil
 	}

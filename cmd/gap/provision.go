@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,11 +89,16 @@ func initProject(root, profile string, adopt bool) error {
 }
 
 func runComponentCommand(dir, command string) error {
+	return runComponentCommandTo(dir, command, os.Stdout)
+}
+
+func runComponentCommandTo(dir, command string, stdout io.Writer) error {
 	var err error
+	markMutated()
 	activeProgress.suspended(func() {
 		cmd := exec.Command("sh", "-c", command)
 		cmd.Dir = dir
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, os.Stderr
 		err = cmd.Run()
 	})
 	return err
@@ -117,6 +124,7 @@ func doctorAll() error {
 		return err
 	}
 	out := newReport(os.Stdout)
+	data := newDoctorData()
 	bad := false
 	missing := false
 	var rows [][]string
@@ -126,6 +134,7 @@ func doctorAll() error {
 		pin, pinned := lk.Components[id]
 		if !pinned {
 			rows = append(rows, []string{id, "no locked version; run " + lockRepair(id, c)})
+			data.add(id, "unlocked", rows[len(rows)-1][1])
 			bad = true
 			continue
 		}
@@ -141,6 +150,7 @@ func doctorAll() error {
 				detail += " after inspecting local changes"
 			}
 			rows = append(rows, []string{id, detail})
+			data.add(id, "store "+state, detail)
 			bad = true
 			if state == storeMissing {
 				missing = true
@@ -149,19 +159,30 @@ func doctorAll() error {
 		}
 		if c.Doctor == "" {
 			rows = append(rows, []string{id, "no doctor configured"})
+			data.add(id, "none", "no doctor configured")
 			continue
 		}
 		work.end()
 		if !gate.approve(c, "doctor", c.Doctor) {
 			rows = append(rows, []string{id, "doctor hook not approved"})
+			data.add(id, "untrusted", "doctor hook not approved")
 			bad = true
 			continue
 		}
 		rows = append(rows, []string{id, c.Doctor})
-		if err := runComponentCommand(dir, c.Doctor); err != nil {
-			fmt.Fprintf(os.Stderr, "%s doctor: %v\n", id, err)
-			bad = true
+		var stdout io.Writer = os.Stdout
+		var hookOut bytes.Buffer
+		if data != nil {
+			stdout = &hookOut
 		}
+		if err := runComponentCommandTo(dir, c.Doctor, stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "%s doctor: %v\n", id, err)
+			data.add(id, "failed", c.Doctor+": "+err.Error())
+			bad = true
+		} else {
+			data.add(id, "ok", c.Doctor)
+		}
+		data.output(id, hookOut.String())
 		if id == "echo" && !c.User {
 			if err := recordEchoAdapters(home, dir, lk); err != nil {
 				return err
@@ -174,12 +195,17 @@ func doctorAll() error {
 	}
 	var harnesses [][]string
 	for _, harness := range []string{"claude", "omp", "pi", "codex", "cursor", "empryo", "jcode", "grok"} {
-		if path, err := exec.LookPath(harness); err == nil {
+		path, err := exec.LookPath(harness)
+		if err == nil {
 			harnesses = append(harnesses, []string{harness, "present (" + path + ")"})
 		} else {
 			harnesses = append(harnesses, []string{harness, "absent; install this harness separately if needed"})
 		}
+		if data != nil {
+			data.Harnesses = append(data.Harnesses, doctorHarness{Name: harness, Present: err == nil, Path: path})
+		}
 	}
+	setResult(data)
 	out.doctorTable(harnesses)
 	if missing {
 		out.next("gap sync    fetch each missing source checkout, then rerun gap doctor")

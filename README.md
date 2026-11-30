@@ -94,6 +94,11 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 
 Use `gap --help` or `gap <command> --help` for usage and flags. Help and terminal reports use GAP's light or dark palette; status, list, and search show framed tables with totals. Git ref lookups and store fetching show spinners on terminal stderr. On a terminal, `gap sync` and `gap update` render a live inline Bubble Tea v2 progress view on stderr: a step checklist (completed steps with durations such as `✓ do-skills  1.3s`, the active step with a MiniDot spinner, current item such as `42/156 do-commit`, and live git/fetch detail, plus upcoming planned steps) above a gradient progress bar showing percent, steps done, ticking elapsed time, and estimated time left. Terminal report lines print above the live view, interactive prompts and package hooks pause and resume the view cleanly, and nothing is drawn when output is redirected or `TERM=dumb`; long lines truncate to the terminal width. Set `NO_COLOR=1` or `TERM=dumb` to suppress report colors and spinners while keeping terminal layouts. Redirected reports use plain text. Add, update, restore, pin, remove, and uninstall outcome lines also appear when redirected.
 
+### Agent output
+
+`--format toon|json` (or `--axi`, which means `--format toon`) turns any command into one structured result on stdout for an agent; `GAP_FORMAT=toon|json` sets the default and `--format human` overrides it. `status`, `list`, `doctor`, `check`, `search`, `source`, and `pin` return typed `data`; other commands return their report as `output` lines. TOON keeps the first 50 rows of a list, the last 40 output lines, and 200 characters of a value, and says so in `truncated`; `--full` prints everything. A failure carries `error` with `code` (`INTERACTION_REQUIRED`, `VALIDATION_ERROR`, `UNTRUSTED_HOOK`, `DRIFT_DETECTED`, `NOT_FOUND`, `IO_ERROR`, `INCOMPLETE`, `FAILED`), `message`, `hint`, `retry_cmd`, and `mutated` (whether anything was written before it stopped). Agent mode never reads stdin: a prompt fails at once with `INTERACTION_REQUIRED`, an untrusted hook is skipped with `UNTRUSTED_HOOK`, and `retry_cmd` names the exact command to run instead. Without these flags, output is unchanged.
+
+
 ## Update vs self-update
 
 They are different commands that update different things.

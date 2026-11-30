@@ -248,6 +248,7 @@ func mcpCommand(home, configEnv, target, bin string, args []string) *exec.Cmd {
 }
 
 func runMCP(home string, cli *mcpCLI, target string, args []string) error {
+	markMutated()
 	cmd := mcpCommand(home, cli.configEnv, target, cli.bin, args)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

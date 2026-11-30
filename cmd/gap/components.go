@@ -772,6 +772,7 @@ func statusAll() error {
 	out := newReport(os.Stdout)
 	if d.Profile == "crew" {
 		work.end()
+		noteStatus("crew", nil)
 		out.heading("crew: project files only")
 		return errCrew
 	}
@@ -835,6 +836,7 @@ func statusAll() error {
 	if changed {
 		steps = append(steps, "gap sync    replace changed source checkouts from the lock; inspect local changes first")
 	}
+	noteStatus(d.Profile, rows)
 	out.next(steps...)
 	if bad {
 		return errSkipped
@@ -865,7 +867,7 @@ func restoreAll(id string) error {
 	}
 	if id != "" {
 		if _, ok := d.Components[id]; !ok {
-			return fmt.Errorf("package %s is not in gap.toml", id)
+			return notFoundf("package %s is not in gap.toml", id)
 		}
 	}
 	ok := true
@@ -941,7 +943,7 @@ func pinComponent(spec string) error {
 	}
 	c, found := d.Components[id]
 	if !found {
-		return fmt.Errorf("package %s is not in gap.toml; move a package added with gap add using `gap update %s`", id, cliArg(id))
+		return notFoundf("package %s is not in gap.toml; move a package added with gap add using `gap update %s`", id, cliArg(id))
 	}
 	url, err := cloneURL(c.Repo)
 	if err != nil {
@@ -964,6 +966,7 @@ func pinComponent(spec string) error {
 	if err := writeLock(repoRoot, lk); err != nil {
 		return err
 	}
+	setResult(&pinData{ID: id, Ref: pin.Ref, Commit: pin.Commit, Previous: prev.Commit, Changed: !pinned || prev.Commit != pin.Commit || prev.Ref != pin.Ref})
 	out := newReport(os.Stdout)
 	switch {
 	case pinned && prev.Commit == pin.Commit && prev.Ref == pin.Ref:

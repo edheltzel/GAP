@@ -590,6 +590,7 @@ func listUtilities() error {
 	if err != nil {
 		return err
 	}
+	noteList(items)
 	var rows [][]string
 	for _, r := range items {
 		rows = append(rows, []string{r.ID, r.Source, r.Repo, r.Ref, r.Commit, r.Hooks})
@@ -662,7 +663,7 @@ func setComponentEnabled(home, repoRoot, id string, enabled bool) error {
 	c, ok := d.Components[id]
 	switch {
 	case !ok:
-		return fmt.Errorf("package %s is not in gap.toml", id)
+		return notFoundf("package %s is not in gap.toml", id)
 	case c.User:
 		return fmt.Errorf("%s is a package you added; run gap remove %s instead", id, id)
 	}
@@ -788,7 +789,7 @@ func removeUtility(id string) error {
 		if ok {
 			return fmt.Errorf("%s is a distro package; set enabled = false under [components.%s] in %s to leave it out", id, id, userConfigFile(home))
 		}
-		return fmt.Errorf("package %s is not added", id)
+		return notFoundf("package %s is not added", id)
 	}
 	config := userConfigFile(home)
 	text, err := readOptional(config)

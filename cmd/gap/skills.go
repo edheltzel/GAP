@@ -339,7 +339,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 			}
 		}
 	}()
-	tty := termReady()
+	tty := termReady() && !agentMode()
 	ok := true
 	n, total := 0, skillCount(entries)
 	for _, e := range entries {
@@ -399,6 +399,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 				}
 			}
 			if !tty {
+				driftIssue(e.ID, name)
 				ok = false
 				continue
 			}

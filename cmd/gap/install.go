@@ -16,6 +16,7 @@ type renderOpts struct {
 }
 
 func renderSkill(src, dst string, opt renderOpts) error {
+	markMutated()
 	root, err := filepath.EvalSymlinks(src)
 	if err != nil {
 		return err
@@ -137,6 +138,7 @@ func linkSkill(target, link string) error {
 	if realTarget == realLink {
 		return nil
 	}
+	markMutated()
 	if filepath.Join(realOr(filepath.Dir(target)), filepath.Base(target)) == filepath.Join(realOr(filepath.Dir(link)), filepath.Base(link)) {
 		return nil
 	}

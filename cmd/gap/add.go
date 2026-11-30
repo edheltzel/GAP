@@ -374,6 +374,9 @@ func kebabTitle(s string) string {
 type promptChoice struct{ label, value, hint string }
 
 func runPrompt(field huh.Field) error {
+	if agentMode() {
+		return addInteraction()
+	}
 	if !termReady() {
 		return errPromptNeedsTTY
 	}
