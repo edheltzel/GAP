@@ -34,7 +34,9 @@ func agentRun(t *testing.T, root *cobra.Command, args ...string) (axiEnvelope, s
 func inAgentMode(t *testing.T) {
 	t.Helper()
 	axiRun.format = formatJSON
-	t.Cleanup(func() { axiRun.format, axiRun.issues, axiRun.data, axiRun.next = "", nil, nil, nil })
+	t.Cleanup(func() {
+		axiRun.format, axiRun.flags, axiRun.args, axiRun.issues, axiRun.data, axiRun.next = "", "", nil, nil, nil, nil
+	})
 }
 
 func noPrompt(t *testing.T) {
@@ -203,6 +205,49 @@ func TestAXIAddNeverPrompts(t *testing.T) {
 	}
 	if e.exists("installed") {
 		t.Fatal("agent mode ran an untrusted install hook")
+	}
+}
+
+func TestAXIRemoveUntrustedHookNeverPrompts(t *testing.T) {
+	e := newUtilityEnv(t, hookManifest)
+	e.tty, e.answers = true, []string{"y"}
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	noPrompt(t)
+	env, _, code := agentRun(t, rootCmd(), "remove", "util", "--format", "json")
+	if code != 1 || env.Error == nil || env.Error.Code != codeUntrusted || env.Error.Mutated || len(env.MoreErrors) != 0 || env.Error.RetryCmd != "gap remove util --format json" || !strings.Contains(env.Error.Message, "nothing removed") || !strings.Contains(env.Error.Hint, "[trust] repos") {
+		t.Fatalf("remove: code %d env %+v", code, env)
+	}
+	if e.exists("uninstalled") || !e.exists(".agents/skills/util-skill/SKILL.md") {
+		t.Fatal("agent mode ran an untrusted uninstall hook or removed the package")
+	}
+}
+
+func TestAXISyncDriftNeedsPerson(t *testing.T) {
+	home, store := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	write(t, filepath.Join(store, "skills", "global", "core", "do-todo", "SKILL.md"), "pinned\n")
+	entry := manifestEntry{ID: "tools", Source: "owner/tools", Skills: []string{"do-todo"}, Path: store}
+	if !installSkills(home, []manifestEntry{entry}) {
+		t.Fatal("install failed")
+	}
+	edited := filepath.Join(home, ".agents", "skills", "do-todo", "SKILL.md")
+	write(t, edited, "my edit\n")
+	noPrompt(t)
+	inAgentMode(t)
+	axiRun.args, axiRun.flags = []string{"sync", "--format", "json"}, "--format json"
+	var ok bool
+	var err error
+	captureStd(t, func() { ok, err = checkDrift(home, []manifestEntry{entry}) })
+	if err != nil || ok || readString(t, edited) != "my edit\n" {
+		t.Fatalf("drift in agent mode: ok %v err %v, file %q", ok, err, readString(t, edited))
+	}
+	if len(axiRun.issues) != 1 || axiRun.issues[0].Code != codeInteraction || axiRun.issues[0].RetryCmd != "gap restore tools --format json" || !strings.Contains(axiRun.issues[0].Hint, "gap sync --format json") {
+		t.Fatalf("issues = %+v", axiRun.issues)
 	}
 }
 

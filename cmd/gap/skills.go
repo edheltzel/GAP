@@ -399,7 +399,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 				}
 			}
 			if !tty {
-				driftIssue(e.ID, name)
+				driftChoiceIssue(e.ID, name)
 				ok = false
 				continue
 			}

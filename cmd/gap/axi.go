@@ -243,25 +243,42 @@ func addInteraction() error {
 	}
 }
 
-func hookIssue(c component, hook string) {
-	raise(&axiError{
+func untrustedHook(c component, message string) *axiError {
+	return &axiError{
 		Code:     codeUntrusted,
-		Message:  fmt.Sprintf("%s: skipped its %s hook; %s is not trusted", c.ID, hook, repoIdentity(c.Repo)),
+		Message:  message,
 		Hint:     fmt.Sprintf("Add %q to [trust] repos in ~/.config/gap/gap.toml, or run the command in a terminal to approve it once", repoIdentity(c.Repo)),
 		RetryCmd: retryWith(),
-	})
+	}
 }
 
-func driftIssue(id string, skills ...string) {
+func hookIssue(c component, hook string) {
+	raise(untrustedHook(c, fmt.Sprintf("%s: skipped its %s hook; %s is not trusted", c.ID, hook, repoIdentity(c.Repo))))
+}
+
+func restoreRetry(id string) string {
 	retry := []string{"restore"}
 	if id != "" {
 		retry = append(retry, cliArg(id))
 	}
+	return retryCmd(retry...)
+}
+
+func driftIssue(id string, skills ...string) {
 	raise(&axiError{
 		Code:     codeDrift,
 		Message:  strings.Join(skills, ", ") + " drifted from the locked source of " + cmp.Or(id, "its package"),
 		Hint:     "gap restore reinstalls it from the lock; to keep the edited copy, run gap sync in a terminal and answer k",
-		RetryCmd: retryCmd(retry...),
+		RetryCmd: restoreRetry(id),
+	})
+}
+
+func driftChoiceIssue(id, skill string) {
+	raise(&axiError{
+		Code:     codeInteraction,
+		Message:  skill + " drifted from the locked source of " + cmp.Or(id, "its package") + "; keeping or replacing it needs a person; left as is",
+		Hint:     "gap restore takes the source without asking, then rerun " + retryWith() + "; to keep the edited copy, run gap sync in a terminal and answer k",
+		RetryCmd: restoreRetry(id),
 	})
 }
 

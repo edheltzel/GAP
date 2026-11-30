@@ -849,6 +849,9 @@ func removeUtility(id string) error {
 		}
 		work.end()
 		if hooks.Uninstall != "" {
+			if agentMode() && !gate.trusted(c) {
+				return untrustedHook(c, fmt.Sprintf("%s: uninstall hook not approved; %s is not trusted; nothing removed", id, repoIdentity(c.Repo)))
+			}
 			if !gate.approve(c, "uninstall", hooks.Uninstall) {
 				return fmt.Errorf("%s: uninstall hook not approved; nothing removed", id)
 			}
