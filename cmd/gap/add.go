@@ -521,7 +521,7 @@ type addRun struct {
 	home, repoRoot, projectRoot, cwd string
 	hostName, scope                  string
 	src                              skillSource
-	explicitRef, note, track         string
+	explicitRef, note, track, held   string
 	id, repo, url, ref, commit       string
 	store                            string
 	pin, prev                        lockEntryM1
@@ -660,6 +660,7 @@ func (r *addRun) fetch() error {
 
 func (r *addRun) resolve() error {
 	var err error
+	var head, checkout string
 	r.explicitRef, r.repo, r.ref = r.src.Ref, sourceRepo(r.src), r.src.Ref
 	if r.src.Kind == "local" {
 		local, err := resolveLocalSource(r.src.Local)
@@ -670,6 +671,7 @@ func (r *addRun) resolve() error {
 			r.note = fmt.Sprintf("Note: %s has uncommitted changes; gap installs commit %s", r.src.Local, local.commit[:7])
 		}
 		r.repo, r.url, r.ref, r.commit, r.src.Subpath, r.explicitRef = local.root, local.root, local.ref, local.commit, local.sub, ""
+		head, checkout = local.commit, local.ref
 	} else if r.url, err = cloneURL(r.repo); err != nil {
 		return err
 	}
@@ -681,39 +683,44 @@ func (r *addRun) resolve() error {
 		return err
 	}
 	_, r.readd = r.d.Components[r.id]
-	if r.readd {
-		view, err := readDistro(r.repoRoot)
-		if err != nil {
+	r.prev = r.lk.Components[r.id]
+	existing := r.d.Components[r.id]
+	reuse := r.readd && existing.ProjectOnly && r.prev.Commit != ""
+	if r.opts.List {
+		reuse = reuse && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath)
+	}
+	if r.readd && (!r.opts.List || reuse) {
+		if err := r.readTrack(existing); err != nil {
 			return err
 		}
-		if view, err = mergeOverrides(view, r.home, r.repoRoot, r.projectRoot, ""); err != nil {
-			return err
-		}
-		r.track = view.Components[r.id].Ref
 	}
 	if !r.opts.List {
 		if err := r.checkExisting(); err != nil {
 			return err
 		}
 	}
-	r.prev = r.lk.Components[r.id]
-	existing := r.d.Components[r.id]
-	reuse := r.readd && existing.ProjectOnly && r.prev.Commit != ""
 	if r.opts.List {
-		reuse = reuse && r.prev.Ref == r.track && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath) && (r.explicitRef == "" || r.explicitRef == r.track)
+		reuse = reuse && r.prev.Ref == r.track && (r.explicitRef == "" || r.explicitRef == r.track)
 	}
 	if reuse {
 		if r.prev.Ref != r.track {
-			return fmt.Errorf("package %s tracks %s but is locked on %s; run %s first", r.id, r.track, r.prev.Ref, lockRepair(r.id, component{User: true}))
+			repair := lockRepair(r.id, component{User: true})
+			if r.held != "" {
+				repair += " from " + r.projectRoot
+			}
+			return fmt.Errorf("package %s tracks %s but is locked on %s; run %s first", r.id, r.track, r.prev.Ref, repair)
 		}
 		r.repo, r.ref, r.commit = existing.Repo, r.track, r.prev.Commit
 		r.url, _ = cloneURL(existing.Repo)
-	} else if r.src.Kind != "local" {
+	} else if r.src.Kind != "local" || (r.held != "" && r.ref != checkout) {
 		if r.url, r.ref, r.commit, err = resolveRemote(r.url, r.ref); err != nil {
 			return err
 		}
 		if strings.HasPrefix(r.url, "git@") {
 			r.repo = r.url
+		}
+		if head != "" && r.commit != head {
+			r.note = fmt.Sprintf("Note: %s tracks %s in %s; gap installs its commit %s, not the checkout of %s", r.id, r.track, r.projectRoot, r.commit[:7], r.src.Local)
 		}
 	}
 	c := component{ID: r.id, Repo: r.repo, Ref: r.ref, User: true}
@@ -722,6 +729,19 @@ func (r *addRun) resolve() error {
 	}
 	r.store, err = ensureStore(r.home, c, r.pin)
 	return err
+}
+
+func (r *addRun) readTrack(existing component) error {
+	text, err := readOptional(projectConfigFile(r.projectRoot))
+	if err != nil {
+		return err
+	}
+	cc, _, err := readComponentConfig(text, r.id)
+	if err != nil {
+		return fmt.Errorf("%s: %w", projectConfigFile(r.projectRoot), err)
+	}
+	r.held, r.track = cc.Ref, cmp.Or(cc.Ref, existing.Ref)
+	return nil
 }
 
 func (r *addRun) checkExisting() error {
@@ -750,7 +770,7 @@ func (r *addRun) checkExisting() error {
 		return fmt.Errorf("package %s is already added from %s; pass --id to add %s under another id", r.id, e.Repo, r.opts.Source)
 	case e.SkillPath != cleanSubpath(r.src.Subpath):
 		return fmt.Errorf("package %s is already added with path %s; pass --id to add another path", r.id, cmp.Or(e.SkillPath, "."))
-	case r.explicitRef != "" && r.explicitRef != r.track && r.track != e.Ref:
+	case r.explicitRef != "" && r.explicitRef != r.track && r.held != "":
 		return fmt.Errorf("package %s tracks %s in %s; to track %s there, set ref = %s for it in %s, then run gap update %s from %s (all projects share one lock), or pass --id to add %s separately with its own skill, command and MCP server names", r.id, r.track, r.projectRoot, r.explicitRef, tomlString(r.explicitRef), projectConfigFile(r.projectRoot), cliArg(r.id), r.projectRoot, r.opts.Source)
 	case r.explicitRef != "" && r.explicitRef != r.track:
 		return fmt.Errorf("package %s tracks %s; to track %s, set ref = %s for it in %s, remove or match any ref for it in a project's .gap/gap.toml, then run gap update %s (all projects share one lock), or pass --id to add %s separately with its own skill, command and MCP server names", r.id, e.Ref, r.explicitRef, tomlString(r.explicitRef), userConfigFile(r.home), cliArg(r.id), r.opts.Source)
@@ -758,8 +778,10 @@ func (r *addRun) checkExisting() error {
 		return scopeMismatch(r.id, e.ProjectOnly)
 	}
 	r.scope, r.repo = existingScope, e.Repo
-	if r.src.Kind != "local" {
+	if r.src.Kind != "local" || r.held != "" {
 		r.ref = r.track
+	}
+	if r.src.Kind != "local" {
 		r.url, _ = cloneURL(e.Repo)
 	}
 	return nil
@@ -1239,7 +1261,7 @@ func (r *addRun) persist() error {
 		return err
 	}
 	ref := r.ref
-	if r.readd && r.src.Kind != "local" {
+	if r.held != "" {
 		ref = r.d.Components[r.id].Ref
 	}
 	if err := writeAddConfig(r.home, r.projectRoot, r.id, global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
