@@ -184,6 +184,9 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		if m.mode != modeDetail {
 			t.Fatalf("enter on %s left mode %v", p.Root, m.mode)
 		}
+		if help := m.helpBody(60); !strings.Contains(help, "copy fix") {
+			t.Fatalf("detail help lacks y:\n%s", help)
+		}
 		cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
 		got := ""
 		if cmd != nil {

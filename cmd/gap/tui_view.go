@@ -299,7 +299,11 @@ func (m *tuiModel) helpGroups() [][]key.Binding {
 	}
 	nav := []key.Binding{k.Up, k.Down, k.Top, k.Bottom, b("ctrl+d/u", "half page"), b("ctrl+f/b", "full page")}
 	if m.mode == modeDetail {
-		return [][]key.Binding{append(nav, b("pgup/pgdn", "page")), {b("esc/enter/q", "back"), k.Help}}
+		general := []key.Binding{b("esc/enter/q", "back"), k.Help}
+		if m.tab == tabProjects {
+			general = append(general, k.Copy)
+		}
+		return [][]key.Binding{append(nav, b("pgup/pgdn", "page")), general}
 	}
 	if m.tab != tabStatus {
 		nav = append(nav, b("H/M/L", "screen top/mid/bottom"))
