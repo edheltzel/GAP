@@ -1,23 +1,14 @@
 package main
 
-import "slices"
-
-type gapHookIdentity struct{ Package, Name, Tree, Command string }
-
-func preflightGapHooks(operator, opted, required bool, hooks []gapHookIdentity, approved map[gapHookIdentity]bool) ([]gapHookIdentity, error) {
+func gapHookDenied(id string) error {
+	return &axiError{Code: codeUntrusted, Message: id + ": hook approval not available in M2"}
+}
+func preflightGapHooks(operator, opted, required bool, id string) error {
+	if id != "" && (required || opted) {
+		return gapHookDenied(id)
+	}
 	if opted && !operator {
-		return nil, &axiError{Code: "HOOKS_DISABLED", Message: "The operator has not enabled hooks."}
+		return &axiError{Code: "HOOKS_DISABLED", Message: "The operator has not enabled hook requests."}
 	}
-	if !opted {
-		if required && len(hooks) > 0 {
-			return nil, &axiError{Code: "HOOK_APPROVAL_REQUIRED", Message: "The selected operation requires a hook."}
-		}
-		return nil, nil
-	}
-	for _, h := range hooks {
-		if !isHexLen(h.Tree, 40) || h.Command == "" || !approved[h] {
-			return nil, &axiError{Code: codeUntrusted, Message: "A selected hook has no approval for its exact content."}
-		}
-	}
-	return slices.Clone(hooks), nil
+	return nil
 }

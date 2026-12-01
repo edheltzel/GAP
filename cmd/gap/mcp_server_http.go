@@ -171,6 +171,8 @@ func gapAccept(headers []string) bool {
 	return jsonOK && sseOK
 }
 
+var gapWireVersion = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+
 func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token string, next http.Handler) (http.Handler, error) {
 	hosts, origins := map[string]bool{}, map[string]bool{}
 	for _, raw := range append(slices.Clone(allowedHosts), bound) {
@@ -230,13 +232,14 @@ func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token 
 			http.Error(w, "Expected application/json", 415)
 			return
 		}
+		var rpcID json.RawMessage = []byte("null")
 		mismatch := func() {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(400)
-			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":null,"error":{"code":%d,"message":"HeaderMismatch"}}`, mcp.CodeHeaderMismatch)
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":%d,"message":"HeaderMismatch"}}`, rpcID, mcp.CodeHeaderMismatch)
 		}
 		method := r.Header.Get("Mcp-Method")
-		if len(r.Header.Values("Mcp-Protocol-Version")) != 1 || r.Header.Get("Mcp-Protocol-Version") != gapMCPProtocol || len(r.Header.Values("Mcp-Method")) != 1 || method == "" || method == "initialize" {
+		if len(r.Header.Values("Mcp-Protocol-Version")) != 1 || !gapWireVersion.MatchString(r.Header.Get("Mcp-Protocol-Version")) || len(r.Header.Values("Mcp-Method")) != 1 || method == "" || method == "initialize" {
 			mismatch()
 			return
 		}
@@ -260,7 +263,8 @@ func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token 
 			return
 		}
 		var msg struct {
-			Method string `json:"method"`
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
 			Params struct {
 				Name string                     `json:"name"`
 				Meta map[string]json.RawMessage `json:"_meta"`
@@ -270,8 +274,23 @@ func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token 
 			http.Error(w, "Invalid JSON request", 400)
 			return
 		}
+		if len(msg.ID) > 0 && len(msg.ID) <= 128 && (msg.ID[0] == '"' || msg.ID[0] == '-' || msg.ID[0] >= '0' && msg.ID[0] <= '9') {
+			rpcID = msg.ID
+		}
 		var version string
-		if msg.Method != method || json.Unmarshal(msg.Params.Meta[mcp.MetaKeyProtocolVersion], &version) != nil || version != gapMCPProtocol {
+		if json.Unmarshal(msg.Params.Meta[mcp.MetaKeyProtocolVersion], &version) != nil || version == "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(400)
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32602,"message":"Missing or invalid protocol version"}}`, rpcID)
+			return
+		}
+		if version == r.Header.Get("Mcp-Protocol-Version") && version != gapMCPProtocol {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(400)
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":%d,"message":"Unsupported protocol version","data":{"supported":["2026-07-28"],"requested":%q}}}`, rpcID, mcp.CodeUnsupportedProtocolVersion, version)
+			return
+		}
+		if msg.Method != method || version != r.Header.Get("Mcp-Protocol-Version") {
 			mismatch()
 			return
 		}

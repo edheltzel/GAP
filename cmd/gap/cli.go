@@ -23,6 +23,9 @@ import (
 var version string
 
 func main() {
+	if runMCPEntry(os.Args[1:]) {
+		return
+	}
 	format, full, flags, err := resolveFormat(os.Args[1:], os.Getenv("GAP_FORMAT"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gap:", err)
@@ -176,7 +179,7 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 	}
 	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
 	root.SetHelpCommandGroupID("inspect")
-	root.AddCommand(manCmd(), tldrCmd())
+	root.AddCommand(manCmd(), tldrCmd(), newGapMCPCommand())
 	root.InitDefaultHelpCmd()
 	if help, _, err := root.Find([]string{"help"}); err == nil && help != root {
 		help.Example = "  gap help sync\n  gap help concepts"
@@ -520,7 +523,8 @@ check. A package with pin = true is skipped unless it is named.`,
 }
 
 func updateCmd() *cobra.Command {
-	return &cobra.Command{
+	var from, to string
+	cmd := &cobra.Command{
 		Use:     "update [id]",
 		Example: "  gap update\n  gap update do-skills",
 		Short:   "Move packages to their newest commits (does not update gap itself)",
@@ -537,9 +541,17 @@ pin = true is skipped unless it is named.`,
 			if len(args) == 1 {
 				id = args[0]
 			}
+			if cmd.Flags().Changed("tui-from-ref") || cmd.Flags().Changed("tui-to-ref") {
+				return finish(updateSelectedRef(id, from, to))
+			}
 			return finish(updateUtilities(id))
 		},
 	}
+	cmd.Flags().StringVar(&from, "tui-from-ref", "", "previous TUI ref")
+	cmd.Flags().StringVar(&to, "tui-to-ref", "", "selected TUI ref")
+	cmd.Flags().MarkHidden("tui-from-ref")
+	cmd.Flags().MarkHidden("tui-to-ref")
+	return cmd
 }
 
 func removeCmd() *cobra.Command {

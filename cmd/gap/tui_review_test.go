@@ -333,8 +333,8 @@ func TestVersionEditRestoresWhenTerminalHandoffAborts(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no handoff")
 	}
-	if got := readString(t, cfg); !strings.Contains(got, "ref = \"nope\"") {
-		t.Fatalf("new ref not saved before the handoff:\n%s", got)
+	if got := readString(t, cfg); !strings.Contains(got, "ref = \"main\"") {
+		t.Fatalf("ref changed before the child held the mutation lock:\n%s", got)
 	}
 	m.Update(handedBackMsg{err: errors.New("release terminal: bad tty"), after: func(err error) string { return m.restoreVersion("x", "main", "nope") }})
 	if got := readString(t, cfg); !strings.Contains(got, "ref = \"main\"") {

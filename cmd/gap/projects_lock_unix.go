@@ -22,6 +22,9 @@ func lockGapMutations(home string) (func(), error) {
 		mode = syscall.LOCK_EX
 	}
 	parent, err := flockDirectory(filepath.Dir(home), mode)
+	if mode == syscall.LOCK_SH && os.IsPermission(err) {
+		return flockDirectory(home, syscall.LOCK_EX)
+	}
 	if err != nil {
 		return nil, err
 	}

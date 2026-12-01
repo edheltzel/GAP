@@ -34,7 +34,7 @@ func mcpReadFixture(t *testing.T) (*gapReadApp, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &gapReadApp{Project: p}, base
+	return &gapReadApp{Project: p, catalog: func(context.Context) ([]byte, error) { return os.ReadFile(filepath.Join(source, "catalog.toml")) }}, base
 }
 
 func mcpFixtureTree(t *testing.T, root string) map[string]string {

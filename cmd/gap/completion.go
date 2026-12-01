@@ -49,6 +49,15 @@ install script runs gap completion --install for you.`,
 			if !install {
 				return writeCompletion(cmd.Root(), shell, os.Stdout)
 			}
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return err
+			}
+			release, err := lockLocalMutation(home)
+			if err != nil {
+				return err
+			}
+			defer release()
 			return installCompletion(cmd.Root(), shell, newReport(os.Stdout))
 		},
 	}

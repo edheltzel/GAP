@@ -1,0 +1,366 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"strconv"
+	"strings"
+)
+
+func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
+	p := a.Project
+	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}}
+	state, err := readState(p.Home)
+	if err != nil {
+		return err
+	}
+	ledgerPath := filepath.Join(p.Home, ".gap", "published.json")
+	ledger, err := readLedger(ledgerPath)
+	if err != nil {
+		return err
+	}
+	touchLedger := false
+	touchState := false
+	if in.Operation == "sync" {
+		co, e := readCheckout(p.Source)
+		if e != nil || refuseCheckout(co) != "" {
+			return &axiError{Code: codeValidation, Message: "Sync requires a clean primary GAP checkout."}
+		}
+	}
+	for _, id := range sel.IDs {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if id == "policy" {
+			if err := changes.policy(ctx, p, ledger); err != nil {
+				return err
+			}
+			touchLedger = true
+			continue
+		}
+		c, exists := sel.Config.Components[id]
+		old := sel.Lock.Components[id]
+		pin := old
+		if in.Operation == "add" {
+			if exists && (!c.User || !c.ProjectOnly || c.Repo != sel.Catalog.Repo) {
+				return &axiError{Code: "PROJECT_BOUNDARY", Message: "Package is already registered with a different scope or source."}
+			}
+			if !exists {
+				c = component{ID: id, Repo: sel.Catalog.Repo, Ref: "HEAD", User: true, ProjectOnly: true}
+			}
+			c.InProject, c.Named = true, true
+			c.Skills = appendMissing(c.Skills, in.Skills...)
+			c.Agents = appendMissing(c.Agents, in.Agents...)
+			c.Copy = in.Copy
+			if err := changes.projectAdd(ctx, p, c, in); err != nil {
+				return err
+			}
+		}
+		latest := in.Operation == "update" || in.Operation == "add" && pin.Commit == ""
+		if !latest && pin.Commit == "" {
+			return &axiError{Code: codeIncomplete, Message: "Selected package has no lock."}
+		}
+		if !latest && old.Ref != c.Ref {
+			return &axiError{Code: "MUTATION_CONFLICT", Message: "The configured ref does not match the lock."}
+		}
+		dir := ""
+		if !latest {
+			dir = storePath(p.Home, id, pin.Commit)
+			st, e := gapStoreCheck(ctx, dir, pin.Tree)
+			if e != nil {
+				return e
+			}
+			if st == storeChanged {
+				return &axiError{Code: codeChanged, Message: "Selected store differs from its lock."}
+			}
+			if st != storeOK {
+				dir = ""
+			}
+		}
+		if dir == "" {
+			dir, err = os.MkdirTemp(scratch, "package-")
+			if err != nil {
+				return err
+			}
+			fetch := a.fetch
+			if fetch == nil {
+				fetch = stageGapPackage
+			}
+			pin, err = fetch(ctx, dir, c, pin, latest)
+			if err != nil {
+				return err
+			}
+			if !isHexLen(pin.Commit, 40) || !isHexLen(pin.Tree, 40) {
+				return errors.New("invalid package identity")
+			}
+			if st, e := gapStoreCheck(ctx, dir, pin.Tree); e != nil || st != storeOK {
+				return &axiError{Code: codeChanged, Message: "Fetched package differs from the planned tree."}
+			}
+			dest := storePath(p.Home, id, pin.Commit)
+			st, e := gapStoreCheck(ctx, dest, pin.Tree)
+			if e != nil {
+				return e
+			}
+			if st == storeMissing {
+				if e = changes.add(ctx, id+":store", p.Home, dest, dir, false); e != nil {
+					return e
+				}
+			} else if st != storeOK {
+				return &axiError{Code: codeChanged, Message: "Existing store differs from the lock."}
+			}
+		}
+		c, err = applyManifest(c, dir)
+		if err != nil {
+			return err
+		}
+		if in.Operation != "restore" && (c.Install != "" || c.Update != "") {
+			return gapHookDenied(id)
+		}
+		if in.Operation != "restore" && len(c.MCP) > 0 {
+			return &axiError{Code: "PROJECT_BOUNDARY", Message: "This package requires machine-wide MCP registration. Use the local CLI."}
+		}
+		if in.Operation == "add" && len(c.Commands) > 0 {
+			return &axiError{Code: "PROJECT_BOUNDARY", Message: "This package installs machine-wide commands. Use the local CLI."}
+		}
+		if (in.Operation == "add" || in.Operation == "update") && pin != old {
+			root, base := p.Source, p.Source
+			if c.User {
+				root, base = userConfigDir(p.Home), p.Home
+			}
+			lk, e := readLock(root)
+			if e != nil {
+				return e
+			}
+			lk.Components[id] = pin
+			if e = changes.file(ctx, id+":lock", base, filepath.Join(root, "gap.lock"), writeLockTOML(lk.Components), true); e != nil {
+				return e
+			}
+		}
+		if in.Operation == "update" && !c.User {
+			continue
+		}
+		entry := state.Components[id]
+		for _, selection := range selectedEntries(c, dir, p.Root) {
+			target := entryHome(p.Home, selection)
+			for _, name := range selection.Skills {
+				if !gapSkillName.MatchString(name) {
+					return errors.New("invalid skill name")
+				}
+				src := realSkillDir(selection, name)
+				if src == "" || !withinRoot(dir, src) {
+					return errors.New("skill source not in the locked tree")
+				}
+				dests := entryDests(target, selection, name)
+				if len(dests) == 0 {
+					return errors.New("no destinations for selected skill")
+				}
+				for idx, d := range dests {
+					replace := in.Operation == "restore"
+					if !replace && old.Commit != "" && old.Commit != pin.Commit {
+						prior := selection
+						prior.Path = storePath(p.Home, id, old.Commit)
+						if st, e := gapStoreCheck(ctx, prior.Path, old.Tree); e != nil || st != storeOK {
+							return &axiError{Code: codeChanged, Message: "Previous store is unavailable for drift verification."}
+						}
+						prev := realSkillDir(prior, name)
+						if prev != "" {
+							prevRender, e := gapRendered(scratch, prev, prior, name, d)
+							if e != nil {
+								return e
+							}
+							left, e := gapFingerprint(ctx, prevRender, false)
+							if e != nil {
+								return e
+							}
+							right, e := gapFingerprint(ctx, d.Dir, false)
+							if e != nil {
+								return e
+							}
+							replace = left == right
+						}
+					}
+					stage, e := gapRendered(scratch, src, selection, name, d)
+					if e != nil {
+						return e
+					}
+					if err := changes.add(ctx, fmt.Sprintf("%s:%s:%d", id, name, idx), target, d.Dir, stage, replace); err != nil {
+						return err
+					}
+				}
+				addDests(&entry, target, name, destDirs(dests))
+				if selection.Project != "" {
+					addProjectSkill(&entry, target, name)
+				} else {
+					entry.Skills = appendMissing(entry.Skills, name)
+					if entry.SkillCopies == nil {
+						entry.SkillCopies = map[string]string{}
+					}
+					entry.SkillCopies[name] = pin.Commit
+				}
+			}
+		}
+		if in.Operation != "restore" {
+			for i, rel := range c.Commands {
+				b, e := readUtilityFile(dir, rel)
+				if e != nil {
+					return e
+				}
+				for j, path := range commandDests(p.Home, filepath.Base(rel)) {
+					if e = changes.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("%s:command:%d:%d", id, i, j)); e != nil {
+						return e
+					}
+					entry.Commands = appendMissing(entry.Commands, path)
+					touchLedger = true
+				}
+			}
+			entry.Installed = pin.Commit
+		}
+		state.Components[id] = entry
+		touchState = true
+	}
+	if touchLedger {
+		b, e := json.MarshalIndent(ledger, "", "  ")
+		if e != nil {
+			return e
+		}
+		if e = changes.file(ctx, "publication ledger", p.Home, ledgerPath, string(b)+"\n", true); e != nil {
+			return e
+		}
+	}
+	if touchState {
+		b, e := json.MarshalIndent(state, "", "  ")
+		if e != nil {
+			return e
+		}
+		return changes.file(ctx, "package ledger", p.Home, statePath(p.Home), string(b)+"\n", true)
+	}
+	return nil
+}
+
+func gapRendered(scratch, src string, e manifestEntry, name string, d skillDest) (string, error) {
+	tmp, err := os.MkdirTemp(scratch, "skill-")
+	if err != nil {
+		return "", err
+	}
+	stage := filepath.Join(tmp, "staged")
+	if d.LinkTo != "" {
+		rel, err := filepath.Rel(filepath.Dir(d.Dir), d.LinkTo)
+		if err != nil {
+			return "", err
+		}
+		return stage, os.Symlink(rel, stage)
+	}
+	rename := ""
+	if e.From[name] != "" {
+		rename = name
+	}
+	return stage, renderSkill(src, stage, renderOpts{Eve: d.Eve, Rename: rename, Quiet: true})
+}
+func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput) error {
+	id := item.ID
+	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy}
+	user, e := updatedConfig(userConfigFile(p.Home), "", id, func(cc componentConfig, _ bool) componentConfig {
+		cc.Repo, cc.Ref, cc.Load = item.Repo, item.Ref, "project"
+		return cc
+	})
+	if e != nil {
+		return e
+	}
+	initial := "profile = " + strconv.Quote(p.Profile) + "\nslug = " + strconv.Quote(filepath.Base(p.Root)) + "\n"
+	project, e := updatedConfig(projectConfigFile(p.Root), initial, id, func(cc componentConfig, declared bool) componentConfig {
+		cc.Load = "project"
+		return mergeSelection(cc, declared, sel)
+	})
+	if e != nil {
+		return e
+	}
+	if e = c.file(ctx, id+":user config", p.Home, userConfigFile(p.Home), user, true); e != nil {
+		return e
+	}
+	return c.file(ctx, id+":project config", p.Root, projectConfigFile(p.Root), project, true)
+}
+func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[string]string, path, text, label string) error {
+	old, e := gapLocalBytes(p.Home, path)
+	if e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	if !ours(string(old), e == nil, text, ledger[path]) {
+		return &axiError{Code: codeInteraction, Message: "A publication destination requires local approval."}
+	}
+	ledger[path] = digest(text)
+	return c.file(ctx, label, p.Home, path, text, true)
+}
+func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string]string) error {
+	raw, e := gapLocalBytes(p.Source, filepath.Join(p.Source, "global", "AGENTS.md"))
+	if e != nil {
+		return e
+	}
+	body := adaptDocs(string(raw), filepath.Join(p.Source, "global", "docs", "agents"), false)
+	for _, h := range harnesses {
+		path, e := harnessPolicyPath(h, p.Home)
+		if e != nil {
+			return e
+		}
+		if _, e = gapRelative(p.Home, path); e != nil {
+			return e
+		}
+		old, e := gapLocalBytes(p.Home, path)
+		if e != nil && !os.IsNotExist(e) {
+			return e
+		}
+		next, marked := replaceBlock(string(old), body)
+		if !marked {
+			if !ours(string(old), e == nil, adaptDocs(string(raw), filepath.Join(p.Source, "global", "docs", "agents"), h.cursor), ledger[path]) {
+				return &axiError{Code: codeInteraction, Message: "A foreign policy requires local approval."}
+			}
+			next = canonical(body, h.cursor)
+		}
+		if e = c.file(ctx, "policy:"+h.name, p.Home, path, next, true); e != nil {
+			return e
+		}
+		ledger[path] = digest(body)
+		if h.name == "codex" {
+			codex := filepath.Dir(filepath.Dir(path))
+			hp := filepath.Join(codex, "hooks.json")
+			b, e := gapLocalBytes(p.Home, hp)
+			if os.IsNotExist(e) {
+				b = []byte(`{"hooks":{}}`)
+			} else if e != nil {
+				return e
+			}
+			text, result := insertGapHook(string(b), path)
+			if result == hookMalformed {
+				return errors.New("invalid hooks configuration")
+			}
+			if result == hookChanged {
+				if e = c.file(ctx, "policy:Codex loading configuration", p.Home, hp, text, true); e != nil {
+					return e
+				}
+			}
+		}
+	}
+	files, e := os.ReadDir(filepath.Join(p.Source, "global", "commands"))
+	if e != nil && !os.IsNotExist(e) {
+		return e
+	}
+	for i, f := range files {
+		if f.IsDir() || !strings.HasSuffix(f.Name(), ".md") {
+			continue
+		}
+		b, e := gapLocalBytes(p.Source, filepath.Join(p.Source, "global", "commands", f.Name()))
+		if e != nil {
+			return e
+		}
+		for j, path := range commandDests(p.Home, f.Name()) {
+			if e = c.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("policy:command:%d:%d", i, j)); e != nil {
+				return e
+			}
+		}
+	}
+	return nil
+}

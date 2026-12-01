@@ -25,6 +25,7 @@ type gapMutationRequest struct {
 }
 
 type gapMutationPlan struct {
+	Cleanup  func()
 	Expected string
 	Digest   func() (string, error)
 	Result   func() (json.RawMessage, error)
@@ -46,6 +47,7 @@ type gapMutationReceipt struct {
 	Remaining []string        `json:"remaining_steps"`
 	InFlight  string          `json:"in_flight,omitempty"`
 	Code      string          `json:"error_code,omitempty"`
+	Message   string          `json:"message,omitempty"`
 	Manual    bool            `json:"manual_review_required"`
 	RetrySafe bool            `json:"retry_safe"`
 	Data      json.RawMessage `json:"data,omitempty"`
@@ -123,7 +125,14 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		}
 	}
 	plan, err := preflight(ctx)
+	if plan.Cleanup != nil {
+		defer plan.Cleanup()
+	}
 	if err != nil {
+		var issue *axiError
+		if errors.As(err, &issue) && issue.Code == codeUntrusted {
+			r.Message = issue.Message
+		}
 		return r.fail(mutateErrorCode(err), false)
 	}
 	if plan.Digest == nil || len(plan.Steps) > 100 {
@@ -174,13 +183,17 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		if err = saveGapReceipt(dir, filename, r, false); err != nil {
 			return r.fail(codeIO, false)
 		}
+		if err := ctx.Err(); err != nil {
+			r.InFlight = ""
+			return finish(r.fail(mutateErrorCode(err), false))
+		}
 		changed, applyErr := step.Apply(ctx)
 		r.Mutated = r.Mutated || changed
 		if errors.Is(applyErr, errMutationUncertain) {
 			return finish(r.fail("", true))
 		}
 		r.InFlight = ""
-		if applyErr == nil || changed {
+		if applyErr == nil {
 			r.Completed = append(r.Completed, step.Name)
 			r.Remaining = r.Remaining[1:]
 		}
@@ -197,7 +210,8 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 	}
 	if plan.Result != nil {
 		r.Data, err = plan.Result()
-		if err != nil || !json.Valid(r.Data) || len(r.Data) > 2<<20 {
+		encoded, e := json.Marshal(r)
+		if err != nil || e != nil || !json.Valid(r.Data) || len(encoded) > (2<<20)-256 {
 			r.Data = nil
 			return finish(r.fail(codeIncomplete, false))
 		}
@@ -213,7 +227,12 @@ func gapJournal(home string, create bool) (*os.Root, error) {
 	}
 	for _, name := range []string{".gap", "mcp", "operations"} {
 		if create {
-			if e := root.Mkdir(name, 0700); e != nil && !os.IsExist(e) {
+			if e := root.Mkdir(name, 0700); e == nil {
+				if e = syncGapDir(root, "."); e != nil {
+					root.Close()
+					return nil, e
+				}
+			} else if !os.IsExist(e) {
 				root.Close()
 				return nil, e
 			}

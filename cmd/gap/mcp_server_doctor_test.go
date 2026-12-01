@@ -12,7 +12,7 @@ func TestMCPServerDoctorBuiltins(t *testing.T) {
 	app, base := mcpReadFixture(t)
 	req := gapMutationRequest{Allowed: true, Confirm: true, Home: app.Project.Home, Project: app.Project.Root, Profile: app.Project.Profile, Source: app.Project.Source, Operation: "doctor", ID: "doctor-1234567890"}
 	before := mcpFixtureTree(t, base)
-	plan, err := app.doctor(t.Context(), nil, false, false, nil)
+	plan, err := app.doctor(t.Context(), nil, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,10 +40,10 @@ func TestMCPServerDoctorBuiltins(t *testing.T) {
 	if r.State != "not_started" || r.Code != "MUTATION_CONFLICT" {
 		t.Fatal(r)
 	}
-	if _, err := app.doctor(t.Context(), []string{"missing"}, false, false, nil); err == nil {
+	if _, err := app.doctor(t.Context(), []string{"missing"}, false, false); err == nil {
 		t.Fatal("unknown package allowed")
 	}
-	_, err = app.doctor(t.Context(), nil, false, true, nil)
+	_, err = app.doctor(t.Context(), nil, false, true)
 	var a *axiError
 	if !errors.As(err, &a) || a.Code != "HOOKS_DISABLED" {
 		t.Fatal(err)

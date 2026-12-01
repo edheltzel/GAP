@@ -5,6 +5,8 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -14,6 +16,12 @@ type gapMCPService struct {
 	options       gapMCPServerOptions
 	tools         map[string]bool
 	reads, writes chan struct{}
+	mu            sync.Mutex
+	closing       bool
+	active        sync.WaitGroup
+	life          context.Context
+	cancel        context.CancelFunc
+	uncertain     atomic.Bool
 }
 
 func newGapMCPService(p gapProject, options gapMCPServerOptions) (*gapMCPService, error) {
@@ -21,6 +29,7 @@ func newGapMCPService(p gapProject, options gapMCPServerOptions) (*gapMCPService
 		return nil, errors.New("--allow-hooks requires --allow-mutations")
 	}
 	s := &gapMCPService{project: p, options: options, tools: map[string]bool{"gap_dashboard": false, "gap_describe": false, "gap_list": false, "gap_search": false, "gap_source": false, "gap_status": false}, reads: make(chan struct{}, 32), writes: make(chan struct{}, 1)}
+	s.life, s.cancel = context.WithCancel(context.Background())
 	if options.AllowMutations {
 		s.tools["gap_manage"] = true
 		s.tools["gap_doctor"] = true
@@ -45,11 +54,36 @@ func (s *gapMCPService) admit(ctx context.Context, name string) (context.Context
 	if mutation {
 		slots, d, code = s.writes, 15*time.Minute, "MUTATION_CONFLICT"
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return nil, nil, errors.New("server shutting down")
+	}
 	select {
 	case slots <- struct{}{}:
 	default:
 		return nil, nil, &axiError{Code: code, Message: "The server has no free slot for this call."}
 	}
 	ctx, cancel := context.WithTimeout(ctx, d)
-	return ctx, func() { cancel(); <-slots }, nil
+	s.active.Add(1)
+	stop := context.AfterFunc(s.life, cancel)
+	return ctx, func() { stop(); cancel(); <-slots; s.active.Done() }, nil
+}
+
+func (s *gapMCPService) stop(ctx context.Context) error {
+	s.mu.Lock()
+	s.closing = true
+	s.cancel()
+	s.mu.Unlock()
+	done := make(chan struct{})
+	go func() { s.active.Wait(); close(done) }()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-done:
+		if s.uncertain.Load() {
+			return errors.New("a mutation outcome is unknown; inspect its receipt")
+		}
+		return nil
+	}
 }

@@ -251,39 +251,50 @@ func (m *tuiModel) editForm(r itemRow) tea.Cmd {
 	}, fields...)
 }
 
-// moveVersion saves the new ref and runs gap update. It puts the old ref back unless the
-// user lock now pins the new one, so a bad ref or failed fetch leaves a working setup.
 func (m *tuiModel) moveVersion(id, old, ref string) tea.Cmd {
-	release, err := lockLocalMutation(m.home)
-	if err != nil {
-		m.note = err.Error()
-		return nil
-	}
-	path := userConfigFile(m.home)
-	err = setComponentFields(path, id, []configField{{"ref", ref}})
-	release()
-	if err != nil {
-		m.note = err.Error()
-		return nil
-	}
-	return m.handOverThen("", []string{"update", "--", id}, func(error) string { return m.restoreVersion(id, old, ref) })
+	return m.handOverThen("", []string{"update", "--tui-from-ref=" + old, "--tui-to-ref=" + ref, "--", id}, func(error) string { return m.restoreVersion(id, old, ref) })
 }
 
-// restoreVersion keeps ref only when the user lock now pins it, and puts old back otherwise.
 func (m *tuiModel) restoreVersion(id, old, ref string) string {
-	release, err := lockLocalMutation(m.home)
-	if err != nil {
-		return err.Error()
-	}
-	defer release()
 	lk, err := readLock(userConfigDir(m.home))
 	if err == nil && lk.Components[id].Ref == ref {
 		return id + " now follows " + ref + "."
 	}
-	if err := setComponentFields(userConfigFile(m.home), id, []configField{{"ref", old}}); err != nil {
-		return "Could not put " + id + " back on " + old + ": " + err.Error()
-	}
 	return id + " stays on " + old + ": the locked version did not move to " + ref + "."
+}
+
+func updateSelectedRef(id, old, ref string) error {
+	if !validID(id) || old == "" || ref == "" {
+		return errors.New("a version edit needs one package and both refs")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	path := userConfigFile(home)
+	text, err := readOptional(path)
+	if err != nil {
+		return err
+	}
+	cc, ok, err := readComponentConfig(text, id)
+	if err != nil {
+		return err
+	}
+	if !ok || cc.Repo == "" || cc.Ref != old {
+		return errors.New("the selected package ref has changed; refresh the TUI")
+	}
+	if err := setComponentFields(path, id, []configField{{"ref", ref}}); err != nil {
+		return err
+	}
+	runErr := updateUtilities(id)
+	lk, err := readLock(userConfigDir(home))
+	if err != nil {
+		return errors.Join(runErr, err)
+	}
+	if lk.Components[id].Ref != ref {
+		return errors.Join(runErr, setComponentFields(path, id, []configField{{"ref", old}}))
+	}
+	return runErr
 }
 
 // enabledNow says where the item is on or off today, for every scope the form can save to.

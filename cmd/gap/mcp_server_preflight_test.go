@@ -9,33 +9,21 @@ import (
 
 func TestMCPServerHookPreflight(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	h := gapHookIdentity{Package: "fixture", Name: "doctor", Tree: strings.Repeat("a", 40), Command: "fixture-doctor"}
-	second := h
-	second.Name = "install"
-	second.Command = "fixture-install"
-	snapshot := map[gapHookIdentity]bool{h: true, second: true}
 	for _, tc := range []struct {
-		name                              string
-		operator, opted, required, change bool
-		code                              string
-	}{{"skipped", false, false, false, false, ""}, {"installer", true, false, true, false, "HOOK_APPROVAL_REQUIRED"}, {"permission", false, true, true, false, "HOOKS_DISABLED"}, {"changed", true, true, true, true, "UNTRUSTED_HOOK"}, {"approved", true, true, true, false, ""}} {
-		t.Run(tc.name, func(t *testing.T) {
-			hooks := []gapHookIdentity{h, second}
-			if tc.change {
-				hooks[1].Tree = strings.Repeat("b", 40)
+		operator, opted, required bool
+		pkg, code                 string
+	}{{false, false, false, "fixture", ""}, {true, false, true, "fixture", codeUntrusted}, {false, true, true, "fixture", codeUntrusted}, {true, true, false, "fixture", codeUntrusted}, {true, true, false, "", ""}, {false, true, false, "", "HOOKS_DISABLED"}} {
+		err := preflightGapHooks(tc.operator, tc.opted, tc.required, tc.pkg)
+		if tc.code == "" {
+			if err != nil {
+				t.Fatal(err)
 			}
-			approved, err := preflightGapHooks(tc.operator, tc.opted, tc.required, hooks, snapshot)
-			if tc.code != "" {
-				var issue *axiError
-				if !errors.As(err, &issue) || issue.Code != tc.code || len(approved) != 0 {
-					t.Fatal(approved, err)
-				}
-				return
-			}
-			if err != nil || len(approved) > 0 != tc.opted {
-				t.Fatal(approved, err)
-			}
-		})
+			continue
+		}
+		var issue *axiError
+		if !errors.As(err, &issue) || issue.Code != tc.code || !strings.Contains(issue.Message, tc.pkg) {
+			t.Fatal(tc, err)
+		}
 	}
 }
 

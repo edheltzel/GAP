@@ -33,7 +33,7 @@ func newGapProject(home, source, root, profile string) (gapProject, error) {
 		if err != nil {
 			return p, err
 		}
-		if !st.IsDir() {
+		if !st.IsDir() || !gapOwnedFile(st) || st.Mode().Perm()&0022 != 0 {
 			return p, errors.New("expected a directory")
 		}
 		*entry.dest = canonical
@@ -71,7 +71,11 @@ func (p gapProject) check(ctx context.Context) error {
 	return nil
 }
 
-type gapReadApp struct{ Project gapProject }
+type gapReadApp struct {
+	Project gapProject
+	fetch   gapFetch
+	catalog func(context.Context) ([]byte, error)
+}
 type gapFields = map[string]any
 
 type gapPackageRow struct {
@@ -109,7 +113,7 @@ func (a gapReadApp) read(ctx context.Context, name, command, query string) (any,
 	case "describe":
 		return a.describe(command)
 	case "search":
-		return a.search(query)
+		return a.search(ctx, query)
 	case "dashboard", "status", "list":
 		return a.inventory(ctx, name)
 	}
@@ -154,9 +158,9 @@ func (a gapReadApp) describe(command string) (gapFields, error) {
 	return out, nil
 }
 
-func (a gapReadApp) search(query string) (gapReadSearch, error) {
+func (a gapReadApp) search(ctx context.Context, query string) (gapReadSearch, error) {
 	out := gapReadSearch{Query: query, Matches: []gapCatalogMatch{}}
-	entries, distro, err := searchMatchesAt(a.Project.Source, query)
+	entries, distro, err := a.catalogMatches(ctx, query)
 	if err != nil {
 		return out, err
 	}
@@ -171,37 +175,29 @@ func (a gapReadApp) search(query string) (gapReadSearch, error) {
 
 func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 	p := a.Project
-	var items []itemRow
-	var err error
-	if name == "list" {
-		items, err = registeredRows(p.Home, p.Source)
-	} else {
-		items, err = inventoryFor(p.Home, p.Source, p.Root, p.Selector, newStoreCache())
-	}
+	items, views, err := p.packageRows(ctx, name != "list")
 	if err != nil {
 		return nil, err
 	}
 	if err = ctx.Err(); err != nil {
 		return nil, err
 	}
-	d, _, err := registeredPins(p.Source, p.Home)
-	if err != nil {
-		return nil, err
-	}
+
 	list := gapReadList{Packages: []gapPackageRow{}}
 	drift := []gapFields{}
 	installed := 0
 	for _, r := range items {
 		repo := "local"
-		if _, _, ok := githubIdentity(d.Components[r.ID].Repo); ok && !strings.ContainsAny(r.Repo, "@?#:\\") {
+		if _, _, ok := githubIdentity(views[r.ID].component.Repo); ok && !strings.ContainsAny(r.Repo, "@?#:\\") {
 			repo = r.Repo
 		}
-		c := d.Components[r.ID]
-		hooks := 0
-		for _, v := range []string{c.Install, c.Update, c.Doctor} {
-			if v != "" {
-				hooks++
+		hooks := views[r.ID].hooks
+		if name == "status" && !r.Off && r.Store != storeOK {
+			code := codeIncomplete
+			if r.Store == storeChanged {
+				code = codeChanged
 			}
+			return nil, &axiError{Code: code, Message: "A selected store requires local review."}
 		}
 		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off})
 		if r.Store == storeOK {
