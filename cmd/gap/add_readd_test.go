@@ -189,6 +189,23 @@ func TestReaddConfiguredSkillScope(t *testing.T) {
 	}
 }
 
+func TestReaddMaskedProjectOwnerAtHome(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	e.project = e.home
+	t.Chdir(e.home)
+	args := addGlobalArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"util-skill\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n")
+	write(t, filepath.Join(e.home, "astro.config.mjs"), "")
+	write(t, projectConfigFile(e.home), "[components.dist.skills.util-skill]\nload = \"off\"\n")
+	check := unchangedRegistration(t, e)
+	stderr := expectAddExit(t, 1, append(args, "-a", "windsurf"))
+	if !strings.Contains(stderr, "skill util-skill is already installed by dist") || e.exists(".codeium/windsurf/skills/util-skill/SKILL.md") {
+		t.Errorf("expected masked project owner to block home install: %s", stderr)
+	}
+	check()
+}
+
 func TestGlobalAddFromHomePreservesProjectSkill(t *testing.T) {
 	e := newUtilityEnv(t, readdManifest)
 	t.Chdir(e.home)
