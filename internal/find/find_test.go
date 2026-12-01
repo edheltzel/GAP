@@ -1,0 +1,546 @@
+package find
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"hash/fnv"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/richardwooding/bm25"
+)
+
+const fakeDims = 256
+
+type hashEmbedder struct {
+	rev   string
+	mu    sync.Mutex
+	calls int
+}
+
+func (e *hashEmbedder) Revision() string { return e.rev }
+
+func (e *hashEmbedder) Embed(texts []string) ([][]float32, error) {
+	e.mu.Lock()
+	e.calls++
+	e.mu.Unlock()
+	out := make([][]float32, len(texts))
+	for i, t := range texts {
+		v := make([]float32, fakeDims)
+		for _, tok := range bm25.Tokenize(t) {
+			h := fnv.New32a()
+			h.Write([]byte(tok))
+			v[h.Sum32()%fakeDims]++
+		}
+		out[i] = v
+	}
+	return out, nil
+}
+
+func repeatWord(w string, n int) string {
+	return strings.TrimSpace(strings.Repeat(w+" ", n))
+}
+
+func TestChunksHeadingsFencesAndMetadata(t *testing.T) {
+	body := strings.Join([]string{
+		repeatWord("alpha", 50),
+		"",
+		"# First",
+		"",
+		repeatWord("beta", 50),
+		"",
+		"```sh",
+		"# not a heading",
+		"```",
+		"",
+		"    # indented code",
+		"",
+		"## Second ##",
+		"",
+		repeatWord("gamma", 50),
+		"",
+		"~~~",
+		"## also not",
+		"~~~",
+	}, "\n")
+	chunks := Chunks("pkg", "skill", "skills/skill/SKILL.md", "does things", body)
+	var headings []string
+	for _, c := range chunks {
+		headings = append(headings, c.Heading)
+		if c.Pkg != "pkg" || c.Skill != "skill" || c.Path != "skills/skill/SKILL.md" || c.Description != "does things" {
+			t.Fatalf("chunk lost metadata: %+v", c)
+		}
+	}
+	if want := []string{"", "First", "Second"}; strings.Join(headings, "|") != strings.Join(want, "|") {
+		t.Fatalf("headings = %q, want %q", headings, want)
+	}
+	if !strings.Contains(chunks[1].Text, "# not a heading") || !strings.Contains(chunks[1].Text, "# indented code") {
+		t.Fatalf("fenced or indented line split the section: %q", chunks[1].Text)
+	}
+	if !strings.Contains(chunks[2].Text, "## also not") {
+		t.Fatalf("tilde fence split the section: %q", chunks[2].Text)
+	}
+	doc := chunks[2].Doc()
+	for _, part := range []string{"skill", "does things", "Second", "gamma"} {
+		if !strings.Contains(doc, part) {
+			t.Fatalf("Doc() = %q, missing %q", doc, part)
+		}
+	}
+}
+
+func TestChunksEmptyBodyKeepsMetadata(t *testing.T) {
+	chunks := Chunks("pkg", "skill", "SKILL.md", "desc", "")
+	if len(chunks) != 1 || chunks[0].Skill != "skill" || chunks[0].Description != "desc" || chunks[0].Text != "" {
+		t.Fatalf("chunks = %+v", chunks)
+	}
+}
+
+func TestChunksMergeSmall(t *testing.T) {
+	forward := Chunks("p", "s", "SKILL.md", "", "## Tiny\n\nshort words here\n\n## Big\n\n"+repeatWord("delta", 80))
+	if len(forward) != 1 || forward[0].Heading != "Tiny" {
+		t.Fatalf("small first section did not merge forward: %+v", forward)
+	}
+	for _, part := range []string{"short words here", "Big", "delta"} {
+		if !strings.Contains(forward[0].Text, part) {
+			t.Fatalf("merged text %q missing %q", forward[0].Text, part)
+		}
+	}
+	tail := Chunks("p", "s", "SKILL.md", "", "## Big\n\n"+repeatWord("delta", 80)+"\n\n## Tail\n\nend note")
+	if len(tail) != 1 || tail[0].Heading != "Big" || !strings.Contains(tail[0].Text, "Tail") || !strings.Contains(tail[0].Text, "end note") {
+		t.Fatalf("small last section did not merge back: %+v", tail)
+	}
+}
+
+func TestChunksSplitLarge(t *testing.T) {
+	paras := []string{repeatWord("one", 200), repeatWord("two", 200), repeatWord("three", 200), repeatWord("four", 200)}
+	chunks := Chunks("p", "s", "SKILL.md", "", "## Long\n\n"+strings.Join(paras, "\n\n"))
+	if len(chunks) != 4 {
+		t.Fatalf("got %d chunks, want 4 paragraph chunks", len(chunks))
+	}
+	for i, c := range chunks {
+		if c.Heading != "Long" || c.Text != paras[i] {
+			t.Fatalf("chunk %d = heading %q, text starts %q", i, c.Heading, c.Text[:min(len(c.Text), 20)])
+		}
+	}
+	words := Chunks("p", "s", "SKILL.md", "", "## Wall\n\n"+repeatWord("word", 1000))
+	if len(words) != 3 {
+		t.Fatalf("got %d chunks from one 1000-word paragraph, want 3", len(words))
+	}
+	total := 0
+	for _, c := range words {
+		if tokens(c.Text) > maxTokens {
+			t.Fatalf("chunk has %d tokens, over %d", tokens(c.Text), maxTokens)
+		}
+		if c.Heading != "Wall" {
+			t.Fatalf("split chunk lost heading: %q", c.Heading)
+		}
+		total += len(strings.Fields(c.Text))
+	}
+	if total != 1000 {
+		t.Fatalf("split kept %d words, want 1000", total)
+	}
+}
+
+func intp(n int) *int { return &n }
+
+func rankEq(got, want *int) bool {
+	if got == nil || want == nil {
+		return got == want
+	}
+	return *got == *want
+}
+
+func TestFuseRRFCollapseAndNilRanks(t *testing.T) {
+	idx := &Loaded{Chunks: []Chunk{
+		{Pkg: "p", Skill: "a", Heading: "Worse"},
+		{Pkg: "p", Skill: "a", Heading: "Better"},
+		{Pkg: "p", Skill: "b", Heading: "B"},
+		{Pkg: "p", Skill: "c", Heading: "C"},
+	}}
+	bm := []Hit{{Chunk: 1, Score: 3}, {Chunk: 2, Score: 2}, {Chunk: 0, Score: 1}}
+	vec := []Hit{{Chunk: 0, Score: 0.9}, {Chunk: 3, Score: 0.5}}
+	got := fuse(idx, [][]Hit{bm, vec}, 10)
+	want := []Result{
+		{Pkg: "p", Skill: "a", Heading: "Better", RRF: 1.0/61 + 1.0/61, BM25Rank: intp(1), VectorRank: intp(1)},
+		{Pkg: "p", Skill: "b", Heading: "B", RRF: 1.0 / 62, BM25Rank: intp(2)},
+		{Pkg: "p", Skill: "c", Heading: "C", RRF: 1.0 / 62, VectorRank: intp(2)},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d results, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		if g.Skill != w.Skill || g.Heading != w.Heading || math.Abs(g.RRF-w.RRF) > 1e-12 || !rankEq(g.BM25Rank, w.BM25Rank) || !rankEq(g.VectorRank, w.VectorRank) {
+			t.Fatalf("result %d = %+v (bm25 %v vector %v), want %+v", i, g, g.BM25Rank, g.VectorRank, w)
+		}
+	}
+	if top := fuse(idx, [][]Hit{bm, vec}, 1); len(top) != 1 || top[0].Skill != "a" {
+		t.Fatalf("k=1 gave %+v", top)
+	}
+}
+
+func TestBM25DropsZeroScores(t *testing.T) {
+	idx := &Loaded{Chunks: []Chunk{
+		{Pkg: "p", Skill: "deploy", Text: "deploy the service to production"},
+		{Pkg: "p", Skill: "logo", Text: "draw a logo for the brand"},
+	}, Vectors: [][]float32{nil, nil}, Revisions: []string{NoVectors}}
+	hits := BM25{}.Rank("deploy production", nil, idx)
+	if len(hits) != 1 || hits[0].Chunk != 0 || hits[0].Score <= 0 {
+		t.Fatalf("hits = %+v, want only the deploy chunk", hits)
+	}
+	resp := Search(idx, nil, "deploy production", 10)
+	if resp.Vector != VectorOff || resp.Reason != ReasonNoModel {
+		t.Fatalf("vector = %q reason = %q", resp.Vector, resp.Reason)
+	}
+	if len(resp.Results) != 1 || resp.Results[0].Skill != "deploy" || resp.Results[0].VectorRank != nil {
+		t.Fatalf("results = %+v", resp.Results)
+	}
+}
+
+func embedChunks(t *testing.T, emb Embedder, chunks []Chunk) [][]float32 {
+	t.Helper()
+	texts := make([]string, len(chunks))
+	for i, c := range chunks {
+		texts[i] = c.Doc()
+	}
+	vecs, err := emb.Embed(texts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range vecs {
+		Normalize(v)
+	}
+	return vecs
+}
+
+func corpus() []Chunk {
+	return []Chunk{
+		{Pkg: "p", Skill: "deploy", Heading: "Ship", Text: "deploy the service to production servers"},
+		{Pkg: "p", Skill: "review", Heading: "Review", Text: "review a pull request and leave code comments"},
+		{Pkg: "p", Skill: "logo", Heading: "Logo", Text: "design a logo for the brand"},
+	}
+}
+
+func TestSearchHybridOn(t *testing.T) {
+	emb := &hashEmbedder{rev: "fake-1"}
+	chunks := corpus()
+	idx := &Loaded{Chunks: chunks, Vectors: embedChunks(t, emb, chunks), Revisions: []string{"fake-1"}}
+	resp := Search(idx, emb, "review pull request", 10)
+	if resp.Vector != VectorOn || resp.Reason != "" {
+		t.Fatalf("vector = %q reason = %q", resp.Vector, resp.Reason)
+	}
+	if len(resp.Results) == 0 {
+		t.Fatal("no results")
+	}
+	top := resp.Results[0]
+	if top.Skill != "review" || !rankEq(top.BM25Rank, intp(1)) || !rankEq(top.VectorRank, intp(1)) || math.Abs(top.RRF-2.0/61) > 1e-12 {
+		t.Fatalf("top = %+v (bm25 %v vector %v)", top, top.BM25Rank, top.VectorRank)
+	}
+	for _, r := range resp.Results {
+		if math.IsNaN(r.RRF) || r.RRF <= 0 {
+			t.Fatalf("bad score %+v", r)
+		}
+	}
+}
+
+func TestSearchZeroQueryVectorTurnsVectorsOff(t *testing.T) {
+	if Normalize(make([]float32, fakeDims)) {
+		t.Fatal("Normalize accepted a zero vector")
+	}
+	emb := &hashEmbedder{rev: "fake-1"}
+	chunks := corpus()
+	idx := &Loaded{Chunks: chunks, Vectors: embedChunks(t, emb, chunks), Revisions: []string{"fake-1"}}
+	resp := Search(idx, emb, "?!", 10)
+	if resp.Vector != VectorOff || resp.Reason == "" {
+		t.Fatalf("vector = %q reason = %q, want off with a reason", resp.Vector, resp.Reason)
+	}
+	if len(resp.Results) != 0 {
+		t.Fatalf("results = %+v", resp.Results)
+	}
+}
+
+func baseKey() KeyInput {
+	return KeyInput{
+		Pkg:       "do-skills",
+		Commit:    "c1",
+		Tree:      "t1",
+		SkillPath: "skills",
+		From:      map[string]string{"a": "x", "b": "y"},
+		Skills:    []SkillRef{{Name: "one", Path: "skills/one/SKILL.md"}, {Name: "two", Path: "skills/two/SKILL.md"}},
+		Scope:     "skill",
+		Model:     "rev-1",
+	}
+}
+
+func TestKeyStableAndSensitive(t *testing.T) {
+	base := Key(baseKey())
+	if base != Key(baseKey()) {
+		t.Fatal("same input gave different keys")
+	}
+	reordered := baseKey()
+	reordered.Skills = []SkillRef{reordered.Skills[1], reordered.Skills[0]}
+	if Key(reordered) != base {
+		t.Fatal("skill order changed the key")
+	}
+	if !keyPattern.MatchString(base) {
+		t.Fatalf("key %q is not 64 hex", base)
+	}
+	cases := map[string]func(*KeyInput){
+		"pkg":        func(k *KeyInput) { k.Pkg = "other" },
+		"commit":     func(k *KeyInput) { k.Commit = "c2" },
+		"tree":       func(k *KeyInput) { k.Tree = "t2" },
+		"skill path": func(k *KeyInput) { k.SkillPath = "src" },
+		"discover":   func(k *KeyInput) { k.Discover = true },
+		"from":       func(k *KeyInput) { k.From = map[string]string{"a": "x"} },
+		"names": func(k *KeyInput) {
+			k.Skills = []SkillRef{{Name: "one", Path: "skills/one/SKILL.md"}, {Name: "three", Path: "skills/two/SKILL.md"}}
+		},
+		"resolved": func(k *KeyInput) {
+			k.Skills = []SkillRef{{Name: "one", Path: "skills/one/SKILL.md"}, {Name: "two", Path: "skills/two/README/SKILL.md"}}
+		},
+		"scope":       func(k *KeyInput) { k.Scope = "all" },
+		"model":       func(k *KeyInput) { k.Model = "rev-2" },
+		"model none":  func(k *KeyInput) { k.Model = "" },
+		"skill added": func(k *KeyInput) { k.Skills = append(k.Skills, SkillRef{Name: "z", Path: "z/SKILL.md"}) },
+	}
+	seen := map[string]string{base: "base"}
+	for name, mutate := range cases {
+		in := baseKey()
+		mutate(&in)
+		k := Key(in)
+		if prev, dup := seen[k]; dup {
+			t.Fatalf("%s gave the same key as %s", name, prev)
+		}
+		seen[k] = name
+	}
+	old := keyFormat
+	keyFormat = IndexFormat + 1
+	t.Cleanup(func() { keyFormat = old })
+	if Key(baseKey()) == base {
+		t.Fatal("IndexFormat change kept the key")
+	}
+}
+
+type fakeModel struct {
+	mu    sync.Mutex
+	files map[string][]byte
+}
+
+func (f *fakeModel) set(name string, data []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.files[name] = data
+}
+
+func (f *fakeModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	data, ok := f.files[strings.TrimPrefix(r.URL.Path, "/")]
+	f.mu.Unlock()
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Write(data)
+}
+
+func useFakeModel(t *testing.T) (*fakeModel, *httptest.Server, map[string][]byte) {
+	t.Helper()
+	good := map[string][]byte{safetensors: []byte("fake safetensors weights"), tokenizer: []byte(`{"fake":"tokenizer"}`)}
+	old := modelFiles
+	modelFiles = nil
+	for _, name := range []string{safetensors, tokenizer} {
+		sum := sha256.Sum256(good[name])
+		modelFiles = append(modelFiles, modelFile{Name: name, Size: int64(len(good[name])), SHA256: hex.EncodeToString(sum[:])})
+	}
+	t.Cleanup(func() { modelFiles = old })
+	fm := &fakeModel{files: map[string][]byte{}}
+	for k, v := range good {
+		fm.set(k, v)
+	}
+	srv := httptest.NewServer(fm)
+	t.Cleanup(srv.Close)
+	return fm, srv, good
+}
+
+func modelEntries(t *testing.T, modelsDir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(ModelDir(modelsDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func TestFetchChecksum(t *testing.T) {
+	fm, srv, good := useFakeModel(t)
+	ctx := context.Background()
+
+	bad := t.TempDir()
+	fm.set(tokenizer, []byte(strings.ToUpper(string(good[tokenizer]))))
+	err := Fetch(ctx, srv.Client(), srv.URL, bad)
+	if err == nil || !strings.Contains(err.Error(), "sha256") {
+		t.Fatalf("bad bytes: err = %v, want a sha256 mismatch", err)
+	}
+	if Verified(bad) {
+		t.Fatal("bad bytes left a verified model")
+	}
+	if names := modelEntries(t, bad); len(names) != 0 {
+		t.Fatalf("bad bytes left files: %v", names)
+	}
+
+	fm.set(tokenizer, append(append([]byte{}, good[tokenizer]...), 'x'))
+	if err := Fetch(ctx, srv.Client(), srv.URL, bad); err == nil || !strings.Contains(err.Error(), "bytes") {
+		t.Fatalf("long body: err = %v, want a size mismatch", err)
+	}
+	if Verified(bad) {
+		t.Fatal("long body left a verified model")
+	}
+
+	dir := t.TempDir()
+	fm.set(tokenizer, good[tokenizer])
+	if err := Fetch(ctx, srv.Client(), srv.URL+"/", dir); err != nil {
+		t.Fatal(err)
+	}
+	if !Verified(dir) {
+		t.Fatal("good bytes not verified")
+	}
+	for name, want := range good {
+		got, err := os.ReadFile(filepath.Join(ModelDir(dir), name))
+		if err != nil || string(got) != string(want) {
+			t.Fatalf("%s = %q, %v", name, got, err)
+		}
+	}
+	data, err := os.ReadFile(filepath.Join(ModelDir(dir), markerName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m marker
+	if err := json.Unmarshal(data, &m); err != nil || m.Revision != ModelRevision || m.SafetensorsSHA256 != modelFiles[0].SHA256 || m.TokenizerSHA256 != modelFiles[1].SHA256 {
+		t.Fatalf("marker = %s (%v)", data, err)
+	}
+
+	fm.set(safetensors, []byte(strings.ToUpper(string(good[safetensors]))))
+	if err := Fetch(ctx, srv.Client(), srv.URL, dir); err == nil {
+		t.Fatal("refetch with bad bytes succeeded")
+	}
+	if Verified(dir) {
+		t.Fatal("failed refetch kept the old marker")
+	}
+	for _, name := range modelEntries(t, dir) {
+		if strings.Contains(name, ".tmp-") || name == markerName {
+			t.Fatalf("failed refetch left %s", name)
+		}
+	}
+}
+
+func TestOpenEmbedderWithoutModel(t *testing.T) {
+	emb, reason := OpenEmbedder(t.TempDir())
+	if emb != nil || reason != ReasonNoModel {
+		t.Fatalf("emb = %v reason = %q", emb, reason)
+	}
+}
+
+func writeIndex(t *testing.T, dir string, segs map[string]Segment, revs map[string]string) map[string]string {
+	t.Helper()
+	m := NewManifest()
+	keys := map[string]string{}
+	var all []string
+	for pkg, seg := range segs {
+		key := Key(KeyInput{Pkg: pkg, Scope: "skill"})
+		keys[pkg] = key
+		all = append(all, key)
+		if err := WriteSegment(dir, key, seg); err != nil {
+			t.Fatal(err)
+		}
+		m.Segments[key] = SegmentInfo{Pkg: pkg, Vectors: revs[pkg]}
+	}
+	m.SetScope(HomeScope, all)
+	if err := WriteManifest(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+func TestLoadSkipsCorruptSegment(t *testing.T) {
+	dir := t.TempDir()
+	if idx, notes := Load(dir, []string{HomeScope}); idx != nil || notes != nil {
+		t.Fatalf("no index: idx = %+v notes = %v", idx, notes)
+	}
+	keys := writeIndex(t, dir, map[string]Segment{
+		"good":   {Chunks: []Chunk{{Pkg: "good", Skill: "g", Text: "fine"}}},
+		"broken": {Chunks: []Chunk{{Pkg: "broken", Skill: "b", Text: "lost"}}},
+	}, map[string]string{"good": NoVectors, "broken": NoVectors})
+	if err := os.WriteFile(segmentPath(dir, keys["broken"]), []byte("not a gob"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	idx, notes := Load(dir, []string{HomeScope})
+	if idx == nil || len(idx.Chunks) != 1 || idx.Chunks[0].Pkg != "good" {
+		t.Fatalf("idx = %+v", idx)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], keys["broken"]) || !strings.Contains(notes[0], "broken") {
+		t.Fatalf("notes = %v", notes)
+	}
+}
+
+func TestMixedVectorRevisionsTurnVectorsOff(t *testing.T) {
+	emb := &hashEmbedder{rev: "fake-1"}
+	chunks := corpus()
+	a, b := chunks[:2], chunks[2:]
+	cases := map[string]struct {
+		bSeg Segment
+		bRev string
+		on   bool
+	}{
+		"no vectors":     {Segment{Chunks: b}, NoVectors, false},
+		"other revision": {Segment{Chunks: b, Vectors: embedChunks(t, emb, b)}, "fake-0", false},
+		"same revision":  {Segment{Chunks: b, Vectors: embedChunks(t, emb, b)}, "fake-1", true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeIndex(t, dir, map[string]Segment{
+				"a": {Chunks: a, Vectors: embedChunks(t, emb, a)},
+				"b": tc.bSeg,
+			}, map[string]string{"a": "fake-1", "b": tc.bRev})
+			idx, notes := Load(dir, []string{HomeScope})
+			if len(notes) != 0 {
+				t.Fatalf("notes = %v", notes)
+			}
+			emb.mu.Lock()
+			emb.calls = 0
+			emb.mu.Unlock()
+			resp := Search(idx, emb, "design a logo", 10)
+			if (resp.Vector == VectorOn) != tc.on {
+				t.Fatalf("vector = %q reason = %q, want on=%v", resp.Vector, resp.Reason, tc.on)
+			}
+			if !tc.on {
+				if !strings.Contains(resp.Reason, "reindex") {
+					t.Fatalf("reason = %q", resp.Reason)
+				}
+				if emb.calls != 0 {
+					t.Fatalf("embedded the query %d times with vectors off", emb.calls)
+				}
+				for _, r := range resp.Results {
+					if r.VectorRank != nil {
+						t.Fatalf("vector rank with vectors off: %+v", r)
+					}
+				}
+			}
+			if len(resp.Results) == 0 || resp.Results[0].Skill != "logo" {
+				t.Fatalf("results = %+v", resp.Results)
+			}
+		})
+	}
+}
