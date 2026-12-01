@@ -73,6 +73,10 @@ func readDistro(repoRoot string) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
+	return parseDistroBytes(b)
+}
+
+func parseDistroBytes(b []byte) (distro, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return distro{}, fmt.Errorf("gap.toml: %w", err)
@@ -312,6 +316,10 @@ func readLock(repoRoot string) (lockFile, error) {
 	if err != nil {
 		return lockFile{}, err
 	}
+	return parseLockBytes(b)
+}
+
+func parseLockBytes(b []byte) (lockFile, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return lockFile{}, fmt.Errorf("gap.lock: %w", err)

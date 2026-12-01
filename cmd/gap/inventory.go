@@ -96,6 +96,9 @@ func registeredRowsLock(home, repoRoot string) ([]itemRow, lockFile, error) {
 	if err != nil {
 		return nil, lockFile{}, err
 	}
+	return registeredRowsFor(d, lk, trust), lk, nil
+}
+func registeredRowsFor(d distro, lk lockFile, trust []string) []itemRow {
 	var rows []itemRow
 	for _, id := range sortedIDs(d.Components) {
 		c := d.Components[id]
@@ -114,7 +117,7 @@ func registeredRowsLock(home, repoRoot string) ([]itemRow, lockFile, error) {
 		}
 		rows = append(rows, row)
 	}
-	return rows, lk, nil
+	return rows
 }
 
 func componentStatus(home, projectRoot, id string, c component, e lockEntryM1, pinned bool, checks map[string]checkRecord, stores *storeCache) (statusRow, error) {

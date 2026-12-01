@@ -36,11 +36,7 @@ func (a gapReadApp) selectManage(ctx context.Context, in gapManageInput) (gapMan
 	if p.Profile == "crew" {
 		return target, &axiError{Code: codeCrew, Message: "Package changes are disabled in crew projects."}
 	}
-	d, lk, err := registeredPins(p.Source, p.Home)
-	if err != nil {
-		return target, err
-	}
-	d, err = mergeOverridesFromPins(p)
+	d, lk, err := p.config(true)
 	if err != nil {
 		return target, err
 	}
@@ -107,11 +103,4 @@ func (a gapReadApp) selectManage(ctx context.Context, in gapManageInput) (gapMan
 		}
 	}
 	return target, nil
-}
-func mergeOverridesFromPins(p gapProject) (distro, error) {
-	d, err := readDistro(p.Source)
-	if err != nil {
-		return d, err
-	}
-	return mergeOverrides(d, p.Home, p.Source, p.Root, p.Selector)
 }

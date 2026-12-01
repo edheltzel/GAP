@@ -234,6 +234,9 @@ func updatedConfig(path, initial, id string, update func(componentConfig, bool) 
 	if err != nil {
 		return "", err
 	}
+	return updatedConfigText(text, path, initial, id, update)
+}
+func updatedConfigText(text, path, initial, id string, update func(componentConfig, bool) componentConfig) (string, error) {
 	if text == "" {
 		text = initial
 	}

@@ -21,7 +21,7 @@ func (a gapReadApp) manage(ctx context.Context, in gapManageInput, allowHooks bo
 	if err != nil {
 		return plan, err
 	}
-	state, err := readState(p.Home)
+	state, err := p.state()
 	if err != nil {
 		return plan, err
 	}

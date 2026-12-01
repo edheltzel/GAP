@@ -13,6 +13,7 @@ type renderOpts struct {
 	Eve    bool
 	Rename string
 	Quiet  bool
+	budget *gapRenderBudget
 }
 
 func renderSkill(src, dst string, opt renderOpts) error {
@@ -31,7 +32,7 @@ func renderSkill(src, dst string, opt renderOpts) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
-	b, err := os.ReadFile(file)
+	b, err := opt.budget.read(file)
 	if err != nil {
 		return err
 	}
@@ -65,6 +66,9 @@ func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts)
 		return err
 	}
 	for _, entry := range entries {
+		if err := opt.budget.entry(); err != nil {
+			return err
+		}
 		name := entry.Name()
 		isDir := entry.IsDir()
 		if skillCopyExcluded(name, isDir) {
@@ -97,7 +101,7 @@ func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts)
 			}
 			continue
 		}
-		b, err := os.ReadFile(from)
+		b, err := opt.budget.read(from)
 		if err != nil {
 			return err
 		}

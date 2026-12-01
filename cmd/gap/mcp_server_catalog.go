@@ -47,7 +47,7 @@ func (a gapReadApp) catalogMatches(ctx context.Context, query string) ([]catalog
 	if e != nil {
 		return nil, nil, e
 	}
-	d, e := readDistro(a.Project.Source)
+	d, e := a.Project.distro()
 	if e != nil {
 		return nil, nil, e
 	}

@@ -25,13 +25,14 @@ type gapMutationRequest struct {
 }
 
 type gapMutationPlan struct {
-	Inputs      gapInputs
-	Transitions map[string][2]string
-	Cleanup     func()
-	Expected    string
-	Digest      func() (string, error)
-	Result      func() (json.RawMessage, error)
-	Steps       []gapMutationStep
+	Preconditions []func(context.Context) error
+	Inputs        gapInputs
+	Transitions   map[string][2]string
+	Cleanup       func()
+	Expected      string
+	Digest        func() (string, error)
+	Result        func() (json.RawMessage, error)
+	Steps         []gapMutationStep
 }
 
 type gapMutationStep struct {
@@ -115,12 +116,17 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 			if old.Key != r.Key {
 				return r.fail("IDEMPOTENCY_CONFLICT", false)
 			}
+			if old.State == "writes_complete" {
+				old.State = "committed"
+				old.Code = codeIncomplete
+				old.Manual = true
+				old.Message = "Managed writes completed. Receipt finalization was interrupted."
+				return old
+			}
 			if old.InFlight != "" {
 				old = old.fail("", true)
 			} else if old.Code == "" && old.State != "committed" {
-				if len(old.Remaining) == 0 {
-					old.Remaining = []string{"verify and finalize receipt"}
-				}
+
 				old = old.fail(codeIncomplete, false)
 			}
 			return old
@@ -180,7 +186,23 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		}
 		return out
 	}
+	check := func() error {
+		for _, f := range plan.Preconditions {
+			if err := f(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return finish(r.fail(mutateErrorCode(err), false))
+	}
 	for _, step := range plan.Steps {
+		if step.Name == "package ledger" || step.Name == "publication ledger" {
+			if err := check(); err != nil {
+				return finish(r.fail(mutateErrorCode(err), false))
+			}
+		}
 		if err := ctx.Err(); err != nil {
 			return finish(r.fail(mutateErrorCode(err), false))
 		}
@@ -220,6 +242,12 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		}
 		if applyErr != nil {
 			return finish(r.fail(mutateErrorCode(applyErr), false))
+		}
+		if len(r.Remaining) == 0 {
+			if err := check(); err != nil {
+				return finish(r.fail(mutateErrorCode(err), false))
+			}
+			r.State = "writes_complete"
 		}
 		if err = saveGapReceipt(dir, filename, r, false); err != nil {
 			return r.fail("", true)

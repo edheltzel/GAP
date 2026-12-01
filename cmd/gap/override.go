@@ -73,6 +73,10 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
+	return mergeOverrideBytes(d, path, user, b)
+}
+
+func mergeOverrideBytes(d distro, path string, user bool, b []byte) (distro, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return distro{}, err

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
@@ -14,22 +15,25 @@ import (
 )
 
 func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
+	ctx = gapRenderContext(ctx)
 	p := a.Project
 	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}}
-	state, err := readState(p.Home)
+	state, err := p.state()
 	if err != nil {
 		return err
 	}
 	ledgerPath := filepath.Join(p.Home, ".gap", "published.json")
-	ledger, err := readLedger(ledgerPath)
+	ledger, err := p.ledger()
 	if err != nil {
 		return err
 	}
 	selected := map[string]component{}
 	touchLedger := false
+	checkClaims := false
 	touchState := false
+	publication := map[string][]byte{}
 	if in.Operation == "sync" {
-		if !p.publishable(ctx) {
+		if !p.publishable(ctx, publication) {
 			return &axiError{Code: codeValidation, Message: "Sync requires a clean primary GAP checkout."}
 		}
 	}
@@ -38,7 +42,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			return ctx.Err()
 		}
 		if id == "policy" {
-			if err := changes.policy(ctx, p, ledger); err != nil {
+			if err := changes.policy(ctx, p, ledger, publication); err != nil {
 				return err
 			}
 			touchLedger = true
@@ -47,6 +51,16 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		c, exists := sel.Config.Components[id]
 		old := sel.Lock.Components[id]
 		pin := old
+		if in.Operation == "update" && !c.User {
+			d, e := p.distro()
+			if e != nil {
+				return e
+			}
+			if d.Components[id].Ref != c.Ref {
+				return &axiError{Code: "MUTATION_CONFLICT", Message: "Project ref cannot replace a shared distro lock."}
+			}
+		}
+		preserveAll := exists && c.InProject && !c.Named
 		if in.Operation == "add" {
 			if exists && (!c.User || !c.ProjectOnly || c.Repo != sel.Catalog.Repo) {
 				return &axiError{Code: "PROJECT_BOUNDARY", Message: "Package is already registered with a different scope or source."}
@@ -58,9 +72,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			c.Skills = appendMissing(c.Skills, in.Skills...)
 			c.Agents = appendMissing(c.Agents, in.Agents...)
 			c.Copy = in.Copy
-			if err := changes.projectAdd(ctx, p, c, in); err != nil {
-				return err
-			}
+
 		}
 		latest := in.Operation == "update" || in.Operation == "add" && pin.Commit == ""
 		if !latest && pin.Commit == "" {
@@ -122,8 +134,26 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		if err != nil {
 			return err
 		}
+		if in.Operation == "add" {
+			var declared []string
+			if c.Manifest {
+				m, e := readUtilityManifest(dir)
+				if e != nil {
+					return e
+				}
+				declared = m.Skills
+				if preserveAll {
+					c.Named = false
+					c.Skills = declared
+				}
+			}
+			if e := changes.projectAdd(ctx, p, c, in, declared); e != nil {
+				return e
+			}
+		}
 		c.Store = dir
 		selected[id] = c
+		checkClaims = checkClaims || len(c.Commands) > 0
 		_, neededHook := installHook(c, state.Components[id])
 		if in.Operation != "restore" && neededHook != "" && state.Components[id].Installed != pin.Commit {
 			return gapHookDenied(id)
@@ -139,7 +169,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			if c.User {
 				root, base = userConfigDir(p.Home), p.Home
 			}
-			lk, e := readLock(root)
+			lk, e := gapLocalLock(base, root)
 			if e != nil {
 				return e
 			}
@@ -174,19 +204,22 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						if other == id {
 							continue
 						}
-						for _, owned := range rec.Dests[target] {
-							if slices.Contains(owned, d.Dir) {
-								return &axiError{Code: "MUTATION_CONFLICT", Message: "Another package owns the selected skill destination."}
-							}
+						if gapLegacyOwner(rec, p.Home, d.Dir) {
+							return &axiError{Code: "MUTATION_CONFLICT", Message: "Another package owns the selected skill destination."}
 						}
+
 					}
 					if len(categoryConflict(d.Dir)) > 0 {
 						return &axiError{Code: codeInteraction, Message: "A skill destination is a category directory."}
 					}
 					replace := in.Operation == "restore"
 					priorPin := old
-					if in.Operation == "sync" && entry.Installed != "" && entry.Installed != pin.Commit && isHexLen(entry.Installed, 40) {
-						priorPin.Commit = entry.Installed
+					baseline := entry.Installed
+					if selection.Project == "" && entry.SkillCopies[name] != "" {
+						baseline = entry.SkillCopies[name]
+					}
+					if !replace && baseline != pin.Commit && isHexLen(baseline, 40) {
+						priorPin.Commit = baseline
 						prevDir := storePath(p.Home, id, priorPin.Commit)
 						tree, e := gapGit(ctx, prevDir, "rev-parse", priorPin.Commit+"^{tree}")
 						if e != nil {
@@ -202,7 +235,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						}
 						prev := realSkillDir(prior, name)
 						if prev != "" {
-							prevRender, e := gapRendered(scratch, prev, prior, name, d)
+							prevRender, e := gapRendered(ctx, scratch, prev, prior, name, d)
 							if e != nil {
 								return e
 							}
@@ -210,18 +243,18 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 							if e != nil {
 								return e
 							}
-							right, e := gapFingerprint(ctx, d.Dir, false)
+							right, e := gapFingerprint(ctx, d.Dir, true)
 							if e != nil {
 								return e
 							}
 							replace = left == right
 						}
 					}
-					stage, e := gapRendered(scratch, src, selection, name, d)
+					stage, e := gapRendered(ctx, scratch, src, selection, name, d)
 					if e != nil {
 						return e
 					}
-					if err := changes.add(ctx, fmt.Sprintf("%s:%s:%d", id, name, idx), target, d.Dir, stage, replace); err != nil {
+					if err := changes.add(ctx, fmt.Sprintf("%s:%s:%d", id, name, idx), target, d.Dir, stage, replace, true); err != nil {
 						return err
 					}
 				}
@@ -256,19 +289,24 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		state.Components[id] = entry
 		touchState = true
 	}
-	if touchLedger {
-		views, e := p.packageViews(ctx)
+	if touchLedger || checkClaims {
+		views, e := p.packageViews(ctx, func(id string, _ component) bool { _, staged := selected[id]; return !staged })
 		if e != nil {
 			return e
 		}
 		for id, v := range views {
 			if _, ok := selected[id]; !ok {
+				if v.component.Store == "" && !v.component.Disabled {
+					return &axiError{Code: codeIncomplete, Message: "Cannot verify a registered command owner."}
+				}
 				selected[id] = v.component
 			}
 		}
 		if e = checkResolvedCommandOwners(p.Source, distro{Components: selected}, state); e != nil {
 			return e
 		}
+	}
+	if touchLedger {
 		b, e := json.MarshalIndent(ledger, "", "  ")
 		if e != nil {
 			return e
@@ -287,7 +325,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 	return nil
 }
 
-func gapRendered(scratch, src string, e manifestEntry, name string, d skillDest) (string, error) {
+func gapRendered(ctx context.Context, scratch, src string, e manifestEntry, name string, d skillDest) (string, error) {
 	tmp, err := os.MkdirTemp(scratch, "skill-")
 	if err != nil {
 		return "", err
@@ -304,12 +342,13 @@ func gapRendered(scratch, src string, e manifestEntry, name string, d skillDest)
 	if e.From[name] != "" {
 		rename = name
 	}
-	return stage, renderSkill(src, stage, renderOpts{Eve: d.Eve, Rename: rename, Quiet: true})
+	budget, _ := ctx.Value(gapRenderKey{}).(*gapRenderBudget)
+	return stage, renderSkill(src, stage, renderOpts{Eve: d.Eve, Rename: rename, Quiet: true, budget: budget})
 }
-func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput) error {
+func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput, manifest []string) error {
 	id := item.ID
-	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy}
-	user, e := updatedConfig(userConfigFile(p.Home), "", id, func(cc componentConfig, declared bool) componentConfig {
+	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy, manifest: manifest}
+	user, e := gapConfigEdit(p.Home, userConfigFile(p.Home), "", id, func(cc componentConfig, declared bool) componentConfig {
 		if !declared {
 			cc.Repo, cc.Ref = item.Repo, item.Ref
 		}
@@ -320,7 +359,7 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 		return e
 	}
 	initial := "profile = " + strconv.Quote(p.Profile) + "\nslug = " + strconv.Quote(filepath.Base(p.Root)) + "\n"
-	project, e := updatedConfig(projectConfigFile(p.Root), initial, id, func(cc componentConfig, declared bool) componentConfig {
+	project, e := gapConfigEdit(p.Root, projectConfigFile(p.Root), initial, id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Load = "project"
 		return mergeSelection(cc, declared, sel)
 	})
@@ -337,16 +376,19 @@ func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[strin
 	if e != nil && !os.IsNotExist(e) {
 		return e
 	}
+	if err := c.rememberFile(path, old, e == nil); err != nil {
+		return err
+	}
 	if !ours(string(old), e == nil, text, ledger[path]) {
 		return &axiError{Code: codeInteraction, Message: "A publication destination requires local approval."}
 	}
 	ledger[path] = digest(text)
 	return c.file(ctx, label, p.Home, path, text, true)
 }
-func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string]string) error {
-	raw, e := gapLocalBytes(p.Source, filepath.Join(p.Source, "global", "AGENTS.md"))
-	if e != nil {
-		return e
+func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string]string, publication map[string][]byte) error {
+	raw, ok := publication["global/AGENTS.md"]
+	if !ok {
+		return errors.New("policy is not in the verified revision")
 	}
 	body := adaptDocs(string(raw), filepath.Join(p.Source, "global", "docs", "agents"), false)
 	for _, h := range harnesses {
@@ -360,6 +402,9 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 		old, e := gapLocalBytes(p.Home, path)
 		if e != nil && !os.IsNotExist(e) {
 			return e
+		}
+		if err := c.rememberFile(path, old, e == nil); err != nil {
+			return err
 		}
 		next, marked := replaceBlock(string(old), body)
 		if !marked {
@@ -376,6 +421,9 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 			codex := filepath.Dir(filepath.Dir(path))
 			hp := filepath.Join(codex, "hooks.json")
 			b, e := gapLocalBytes(p.Home, hp)
+			if err := c.rememberFile(hp, b, e == nil); err != nil {
+				return err
+			}
 			if os.IsNotExist(e) {
 				b = []byte(`{"hooks":{}}`)
 			} else if e != nil {
@@ -392,20 +440,13 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 			}
 		}
 	}
-	files, e := os.ReadDir(filepath.Join(p.Source, "global", "commands"))
-	if e != nil && !os.IsNotExist(e) {
-		return e
-	}
-	for i, f := range files {
-		if f.IsDir() || !strings.HasSuffix(f.Name(), ".md") {
+	for i, rel := range slices.Sorted(maps.Keys(publication)) {
+		if !strings.HasPrefix(rel, "global/commands/") {
 			continue
 		}
-		b, e := gapLocalBytes(p.Source, filepath.Join(p.Source, "global", "commands", f.Name()))
-		if e != nil {
-			return e
-		}
-		for j, path := range commandDests(p.Home, f.Name()) {
-			if e = c.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("policy:command:%d:%d", i, j)); e != nil {
+		b := publication[rel]
+		for j, path := range commandDests(p.Home, filepath.Base(rel)) {
+			if e := c.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("policy:command:%d:%d", i, j)); e != nil {
 				return e
 			}
 		}

@@ -45,11 +45,7 @@ func newGapProject(home, source, root, profile string) (gapProject, error) {
 	return p, err
 }
 func (p gapProject) profile() (string, error) {
-	d, err := readDistro(p.Source)
-	if err != nil {
-		return "", err
-	}
-	d, err = mergeOverrides(d, p.Home, p.Source, p.Root, p.Selector)
+	d, _, err := p.config(true)
 	return cmp.Or(d.Profile, p.Selector, "machine"), err
 }
 func (p gapProject) check(ctx context.Context) error {

@@ -14,12 +14,8 @@ type gapPackageView struct {
 	hooks     int
 }
 
-func (p gapProject) packageViews(ctx context.Context) (map[string]gapPackageView, error) {
-	d, e := mergeOverridesFromPins(p)
-	if e != nil {
-		return nil, e
-	}
-	_, lk, e := registeredPins(p.Source, p.Home)
+func (p gapProject) packageViews(ctx context.Context, filter ...func(string, component) bool) (map[string]gapPackageView, error) {
+	d, lk, e := p.config(true)
 	if e != nil {
 		return nil, e
 	}
@@ -32,6 +28,9 @@ func (p gapProject) packageViews(ctx context.Context) (map[string]gapPackageView
 			return nil, fmt.Errorf("package limit exceeded")
 		}
 		c := d.Components[id]
+		if len(filter) > 0 && !filter[0](id, c) {
+			continue
+		}
 		v := gapPackageView{component: c, pin: lk.Components[id], state: storeUnpinned}
 		var uninst string
 		if v.pin.Commit != "" {
@@ -69,7 +68,9 @@ func (p gapProject) packageViews(ctx context.Context) (map[string]gapPackageView
 	return out, nil
 }
 func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, map[string]gapPackageView, error) {
-	rows, e := registeredRows(p.Home, p.Source)
+	ctx = gapRenderContext(ctx)
+	d, lk, e := p.config(false)
+	rows := registeredRowsFor(d, lk, nil)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -121,7 +122,7 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 					if e != nil {
 						return nil, nil, e
 					}
-					stage, e := gapRendered(scratch, src, entry, name, dest)
+					stage, e := gapRendered(ctx, scratch, src, entry, name, dest)
 					if e != nil {
 						return nil, nil, e
 					}
@@ -129,7 +130,7 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 					if e != nil {
 						return nil, nil, e
 					}
-					got, e := gapFingerprint(ctx, dest.Dir, false)
+					got, e := gapFingerprint(ctx, dest.Dir, true)
 					if e != nil {
 						return nil, nil, e
 					}

@@ -25,7 +25,11 @@ func TestMCPServerEveryPackageStepFault(t *testing.T) {
 						a, base := mcpReadFixture(t)
 						id := "demo"
 						repo := filepath.Join(base, "package")
-						writeUtilityRepo(t, repo, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\"]\n")
+						manifest := "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\"]\n"
+						if op == "sync" || op == "update" {
+							manifest += "commands = [\"commands/util-cmd.md\"]\n"
+						}
+						writeUtilityRepo(t, repo, manifest)
 						head, tree := commitAll(t, repo)
 						pin := lockEntryM1{Ref: "master", Commit: head, Tree: tree}
 						if op != "add" {

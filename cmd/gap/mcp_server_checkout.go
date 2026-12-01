@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"fmt"
@@ -12,7 +13,7 @@ import (
 	"strings"
 )
 
-func (p gapProject) publishable(ctx context.Context) bool {
+func (p gapProject) publishable(ctx context.Context, publication map[string][]byte) bool {
 	primary, e := gapGit(ctx, p.Source, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
 	if e != nil || !strings.HasPrefix(primary, "origin/") {
 		return false
@@ -76,9 +77,21 @@ func (p gapProject) publishable(ctx context.Context) bool {
 			defer f.Close()
 			h := sha1.New()
 			fmt.Fprintf(h, "blob %d\x00", info.Size())
-			n, e := io.Copy(h, io.LimitReader(f, info.Size()+1))
+			var captured bytes.Buffer
+			var dst io.Writer = h
+			keep := rel == filepath.Join("global", "AGENTS.md") || filepath.Dir(rel) == filepath.Join("global", "commands") && filepath.Ext(rel) == ".md"
+			if keep {
+				if info.Size() > 2<<20 {
+					return errPolicyChanged
+				}
+				dst = io.MultiWriter(h, &captured)
+			}
+			n, e := io.Copy(dst, io.LimitReader(f, info.Size()+1))
 			if e != nil || n != info.Size() || fmt.Sprintf("%x", h.Sum(nil)) != fields[2] {
 				return errPolicyChanged
+			}
+			if keep {
+				publication[filepath.ToSlash(rel)] = captured.Bytes()
 			}
 			delete(expected, filepath.ToSlash(rel))
 			return nil

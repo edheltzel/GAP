@@ -1,0 +1,81 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+)
+
+func (p gapProject) distro() (distro, error) {
+	b, e := gapLocalBytes(p.Source, filepath.Join(p.Source, "gap.toml"))
+	if os.IsNotExist(e) {
+		return distro{Components: map[string]component{}}, nil
+	}
+	if e != nil {
+		return distro{}, e
+	}
+	return parseDistroBytes(b)
+}
+func gapLocalLock(base, dir string) (lockFile, error) {
+	b, e := gapLocalBytes(base, filepath.Join(dir, "gap.lock"))
+	if os.IsNotExist(e) {
+		return lockFile{Components: map[string]lockEntryM1{}}, nil
+	}
+	if e != nil {
+		return lockFile{}, e
+	}
+	return parseLockBytes(b)
+}
+func (p gapProject) config(project bool) (distro, lockFile, error) {
+	d, e := p.distro()
+	if e != nil {
+		return d, lockFile{}, e
+	}
+	lk, e := gapLocalLock(p.Source, p.Source)
+	if e != nil {
+		return d, lk, e
+	}
+	layer := func(base, path string, user, required bool) error {
+		b, e := gapLocalBytes(base, path)
+		if os.IsNotExist(e) && !required {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		d, e = mergeOverrideBytes(d, path, user, b)
+		return e
+	}
+	if e = layer(p.Home, userConfigFile(p.Home), true, false); e != nil {
+		return d, lk, e
+	}
+	userLock, e := gapLocalLock(p.Home, userConfigDir(p.Home))
+	if e != nil {
+		return d, lk, e
+	}
+	for id, c := range d.Components {
+		if c.User {
+			delete(lk.Components, id)
+			if pin, ok := userLock.Components[id]; ok {
+				lk.Components[id] = pin
+			}
+		}
+	}
+	if project {
+		if e = layer(p.Root, projectConfigFile(p.Root), false, false); e != nil {
+			return d, lk, e
+		}
+		if p.Selector != "" || d.Profile == "crew" {
+			sel := p.Selector
+			if sel == "" {
+				sel = "crew"
+			}
+			if !gapPackageID.MatchString(sel) {
+				return d, lk, &axiError{Code: codeValidation, Message: "Invalid operator profile."}
+			}
+			if e = layer(p.Source, filepath.Join(p.Source, "profiles", sel+".toml"), false, p.Selector != ""); e != nil {
+				return d, lk, e
+			}
+		}
+	}
+	return d, lk, nil
+}
