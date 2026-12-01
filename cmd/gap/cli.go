@@ -183,6 +183,10 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 		readOnly(help)
 	}
 	for _, c := range root.Commands() {
+		switch c.Name() {
+		case "sync", "update", "add", "restore", "doctor", "init", "remove", "pin", "check", "self-update", "uninstall":
+			guardLocalMutation(c)
+		}
 		for _, g := range commandGroups {
 			if slices.Contains(g.cmds, c.Name()) {
 				c.GroupID = g.id
@@ -346,26 +350,36 @@ func statusCmd() *cobra.Command {
 var recallTimeout = 5 * time.Second
 
 func printRecallCandidates() {
+	n, ok := recallCandidateCount(context.Background(), "")
+	if ok {
+		noteRecall(n)
+		fmt.Printf("recall: %d promotion candidates\n", n)
+	}
+}
+
+func recallCandidateCount(parent context.Context, project string) (int, bool) {
 	recall, err := exec.LookPath("recall")
 	if err != nil {
-		return
+		return 0, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), recallTimeout*4/5)
+	ctx, cancel := context.WithTimeout(parent, recallTimeout*4/5)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, recall, "promote", "--json")
 	cmd.WaitDelay = recallTimeout / 5
-	out, err := cmd.Output()
-	if err != nil {
-		return
+	out := gapBoundedOutput{Limit: 1 << 20}
+	cmd.Dir = project
+	cmd.Stdout = &out
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, "GAP_MCP_TOKEN=") })
+	if err := cmd.Run(); err != nil || out.Truncated {
+		return 0, false
 	}
 	var report struct {
 		Candidates []json.RawMessage `json:"candidates"`
 	}
-	if json.Unmarshal(out, &report) != nil || report.Candidates == nil {
-		return
+	if json.Unmarshal(out.buf.Bytes(), &report) != nil || report.Candidates == nil {
+		return 0, false
 	}
-	noteRecall(len(report.Candidates))
-	fmt.Printf("recall: %d promotion candidates\n", len(report.Candidates))
+	return len(report.Candidates), true
 }
 
 func sourceCmd() *cobra.Command {

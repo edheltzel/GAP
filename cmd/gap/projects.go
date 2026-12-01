@@ -125,6 +125,11 @@ func coalesceProjects(list []projectRecord, home string) []projectRecord {
 }
 
 func forgetProject(home, root string) error {
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	unlock, err := lockProjects(home)
 	if err != nil {
 		return err

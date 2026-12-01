@@ -656,6 +656,11 @@ func removeTOMLComponent(text, id string) (string, bool) {
 }
 
 func setComponentEnabled(home, repoRoot, id string, enabled bool) error {
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	d, _, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err

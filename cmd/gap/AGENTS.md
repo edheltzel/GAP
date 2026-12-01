@@ -48,6 +48,8 @@ The setup breadcrumb contract, including the crew exception, and the Echo adapte
 
 ### MCP servers
 
+`mcp_server_*` is the GAP server work, separate from package registration. The [reviewed specification](../../docs/plans/2026-12-01-gap-mcp-spec.md) gates transport wiring on typed operations and exact-content hook preflight. Repository trust, including automatic distro trust, is not a record of an operator approving a specific hook tree and command. Do not substitute a lock hash for that approval. Request-scoped reads must not call `runAgent` or redirect process stdio. Mutation plans journal the in-flight step before applying it; a replay never executes an interrupted step. Use the same process lock as CLI mutations and TUI config edits. No user-home sync is an acceptable server test.
+
 `mcp.go` implements the [MCP manifest and lifecycle contract](../../README.md#publish-a-package) through the `mcp` field of `harnesses`. `stateEntry.MCP` maps `<harness>:<name>` to a `mcpRegistration` containing the expanded server's digest and absolute configuration target. Presence checks read `mcpServers` from `.claude.json` or `mcp.json` under that target, or run `codex mcp list --json` with that target as `CODEX_HOME`. One run lists Codex servers once per target with `codex mcp list --json` and keeps that inventory current after each add and remove, because each list call also checks every configured server's auth. `gap remove` records a finished uninstall hook (clears `Installed`) before MCP cleanup, so a retry after an MCP failure does not run the hook again.
 
 ### Project setup and doctor

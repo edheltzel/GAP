@@ -17,6 +17,7 @@ GAP is one set of rules that every coding agent on your machine follows. You, or
 
 - macOS or Linux. `gap` builds on Windows, but its harness paths and tests are not checked there.
 - git and curl on your `PATH`. Go is optional; the installer can download a release binary.
+- On macOS and Linux, run one package or configuration change at a time for the same home. If another CLI or TUI change holds the lock, GAP stops before writing. Wait for the first change to finish, then retry.
 
 ## Install `gap`
 

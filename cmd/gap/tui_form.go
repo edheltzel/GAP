@@ -254,8 +254,15 @@ func (m *tuiModel) editForm(r itemRow) tea.Cmd {
 // moveVersion saves the new ref and runs gap update. It puts the old ref back unless the
 // user lock now pins the new one, so a bad ref or failed fetch leaves a working setup.
 func (m *tuiModel) moveVersion(id, old, ref string) tea.Cmd {
+	release, err := lockLocalMutation(m.home)
+	if err != nil {
+		m.note = err.Error()
+		return nil
+	}
 	path := userConfigFile(m.home)
-	if err := setComponentFields(path, id, []configField{{"ref", ref}}); err != nil {
+	err = setComponentFields(path, id, []configField{{"ref", ref}})
+	release()
+	if err != nil {
 		m.note = err.Error()
 		return nil
 	}
@@ -264,6 +271,11 @@ func (m *tuiModel) moveVersion(id, old, ref string) tea.Cmd {
 
 // restoreVersion keeps ref only when the user lock now pins it, and puts old back otherwise.
 func (m *tuiModel) restoreVersion(id, old, ref string) string {
+	release, err := lockLocalMutation(m.home)
+	if err != nil {
+		return err.Error()
+	}
+	defer release()
 	lk, err := readLock(userConfigDir(m.home))
 	if err == nil && lk.Components[id].Ref == ref {
 		return id + " now follows " + ref + "."
@@ -286,6 +298,11 @@ func saveItem(home, path string, project bool, root, id string, set []configFiel
 	if len(set) == 0 {
 		return nil
 	}
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if project {
 		if err := ensureProjectConfig(root); err != nil {
 			return err
@@ -327,16 +344,23 @@ func (m *tuiModel) editorForm(project string) tea.Cmd {
 }
 
 func (m *tuiModel) openEditor(path, project string) tea.Cmd {
+	release, err := lockLocalMutation(m.home)
+	if err != nil {
+		m.note = err.Error()
+		return nil
+	}
 	if project != "" {
 		if err := ensureProjectConfig(project); err != nil {
+			release()
 			m.note = err.Error()
 			return nil
 		}
 	} else if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		release()
 		m.note = err.Error()
 		return nil
 	}
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	cmd := exec.Command(editor[0], append(editor[1:], path)...)
-	return tea.ExecProcess(cmd, func(err error) tea.Msg { return handedBackMsg{err: err, edited: path} })
+	return tea.ExecProcess(cmd, func(err error) tea.Msg { release(); return handedBackMsg{err: err, edited: path} })
 }
