@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -650,11 +651,15 @@ func effectivePins(repoRoot, home, projectRoot, profile string) (distro, lockFil
 }
 
 func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *storeCache) (distro, lockFile, error) {
+	return resolveEffectivePins(repoRoot, home, projectRoot, profile, stores, nil, nil)
+}
+
+func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *storeCache, files map[string]string, pins map[string]lockEntryM1) (distro, lockFile, error) {
 	d, lk, err := readPins(repoRoot)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	d, err = applyOverrides(d, home, repoRoot, projectRoot, profile)
+	d, err = configuredDistro(d, home, repoRoot, projectRoot, profile, files)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
@@ -662,6 +667,7 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 	if err != nil {
 		return distro{}, lockFile{}, fmt.Errorf("%s: %w", filepath.Join(userConfigDir(home), "gap.lock"), err)
 	}
+	maps.Copy(userLk.Components, pins)
 	for id, c := range d.Components {
 		if !c.User {
 			continue

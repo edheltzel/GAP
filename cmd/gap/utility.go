@@ -270,8 +270,9 @@ func updatedConfig(path, projectRoot, id string, update func(componentConfig, bo
 	return next, nil
 }
 
-func writeAddConfig(home, projectRoot, id string, global bool, base componentConfig, sel addSelection) error {
-	user, err := updatedConfig(userConfigFile(home), "", id, func(cc componentConfig, declared bool) componentConfig {
+func (r *addRun) writeConfig(global bool, base componentConfig, sel addSelection) error {
+	userPath, projectPath := userConfigFile(r.home), projectConfigFile(r.projectRoot)
+	user, err := updatedConfig(userPath, "", r.id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Repo, cc.Ref, cc.Path = base.Repo, base.Ref, base.Path
 		if global {
 			cc.Load = ""
@@ -284,23 +285,30 @@ func writeAddConfig(home, projectRoot, id string, global bool, base componentCon
 	if err != nil {
 		return err
 	}
-	if global {
-		return writeAtomic(userConfigFile(home), user)
+	files := map[string]string{userPath: user}
+	if !global {
+		files[projectPath], err = updatedConfig(projectPath, r.projectRoot, r.id, func(cc componentConfig, declared bool) componentConfig {
+			cc.Load = "project"
+			return mergeSelection(cc, declared, sel)
+		})
+		if err != nil {
+			return err
+		}
 	}
-	project, err := updatedConfig(projectConfigFile(projectRoot), projectRoot, id, func(cc componentConfig, declared bool) componentConfig {
-		cc.Load = "project"
-		return mergeSelection(cc, declared, sel)
-	})
-	if err != nil {
+	if r.readd {
+		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, map[string]lockEntryM1{r.id: r.pin}); err != nil {
+			return err
+		}
+	}
+	if err := writeAtomic(userPath, user); err != nil {
 		return err
 	}
-	if err := writeAtomic(userConfigFile(home), user); err != nil {
-		return err
+	if !global {
+		if err := writeAtomic(projectPath, files[projectPath]); err != nil {
+			return err
+		}
+		noteProject(r.projectRoot)
 	}
-	if err := writeAtomic(projectConfigFile(projectRoot), project); err != nil {
-		return err
-	}
-	noteProject(projectRoot)
 	return nil
 }
 
@@ -459,7 +467,7 @@ func updateUtilities(id string) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "")
+	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "", nil)
 	if err != nil {
 		return err
 	}

@@ -1284,7 +1284,7 @@ func (r *addRun) persist() error {
 	if r.held != "" {
 		ref = r.d.Components[r.id].Ref
 	}
-	if err := writeAddConfig(r.home, r.projectRoot, r.id, global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
+	if err := r.writeConfig(global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
 		return err
 	}
 	if err := setUserPin(r.home, r.id, r.pin); err != nil {

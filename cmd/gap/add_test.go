@@ -1115,6 +1115,16 @@ func TestReaddInProjectFollowsRefOverride(t *testing.T) {
 }
 
 func TestReaddInvalidOverrideKeepsSharedLock(t *testing.T) {
+	for _, tc := range []struct{ name, override, reason string }{
+		{"invalid-pin", "pin = \"invalid\"", "pin must be true or false"},
+		{"unknown-skill", "[components.util.skills.missing]\nload = \"always\"", "skill missing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { rejectedOverrideKeepsLock(t, tc.override, tc.reason) })
+	}
+}
+
+func rejectedOverrideKeepsLock(t *testing.T, override, reason string) {
+	t.Helper()
 	e, source, _ := newOverrideEnv(t)
 	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
 		t.Fatalf("add exited %d", code)
@@ -1122,10 +1132,10 @@ func TestReaddInvalidOverrideKeepsSharedLock(t *testing.T) {
 	config := userConfigFile(e.home)
 	lock := filepath.Join(userConfigDir(e.home), "gap.lock")
 	originalConfig, originalLock := readString(t, config), readString(t, lock)
-	write(t, projectConfigFile(e.project), "[components.util]\nref = \"next\"\npin = \"invalid\"\n")
+	write(t, projectConfigFile(e.project), "[components.util]\nref = \"next\"\n"+override+"\n")
 	var code int
 	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", source+"#next", "--id", "util", "-a", "windsurf")) })
-	if code != 1 || !strings.Contains(stderr, "components.util pin must be true or false") {
+	if code != 1 || !strings.Contains(stderr, reason) {
 		t.Fatalf("re-add exited %d: %s", code, stderr)
 	}
 	if readString(t, config) != originalConfig || readString(t, lock) != originalLock {
