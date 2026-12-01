@@ -33,6 +33,8 @@ func killGroup(pid int) bool {
 	return err == nil && p.Kill() == nil
 }
 
-func groupGone(int, time.Duration) bool { return true }
+func groupGone(int, time.Duration) bool    { return true }
+func groupSettled(int, time.Duration) bool { return true }
+func confirmedZombieGroup(int) bool        { return false }
 
 var runOnPty = func(*childCmd, int) ([]byte, error, bool) { return nil, nil, false }
