@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"os/exec"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -12,9 +12,7 @@ func TestMCPServerTUIRefEditTransaction(t *testing.T) {
 	remote := filepath.Join(base, "remote")
 	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"fixture\"\nskills = [\"util-skill\"]\n")
 	commit, tree := commitAll(t, remote)
-	cmd := exec.Command("git", "branch", "next", commit)
-	cmd.Dir = remote
-	if e := cmd.Run(); e != nil {
+	if _, e := gapGit(t.Context(), remote, "branch", "next", commit); e != nil {
 		t.Fatal(e)
 	}
 	cfg := userConfigFile(a.Project.Home)
@@ -22,20 +20,21 @@ func TestMCPServerTUIRefEditTransaction(t *testing.T) {
 	if e := writeLock(userConfigDir(a.Project.Home), lockFile{Components: map[string]lockEntryM1{"fixture": {Ref: "master", Commit: commit, Tree: tree}}}); e != nil {
 		t.Fatal(e)
 	}
-	run := func(ref string) error {
-		cmd := rootCmd()
-		cmd.SetArgs([]string{"update", "--tui-from-ref=master", "--tui-to-ref=" + ref, "--", "fixture"})
-		return cmd.Execute()
+	if _, e := os.Stat(filepath.Join(remote, ".git", "refs", "heads", "next")); e != nil {
+		t.Fatal(e)
 	}
-	if e := run("missing"); e == nil {
+	update := func(ref string) int {
+		return run([]string{"update", "--tui-from-ref=master", "--tui-to-ref=" + ref, "--", "fixture"})
+	}
+	if code := update("missing"); code != 1 {
 		t.Fatal("nonexistent ref was accepted")
 	}
 	cc, _, e := readComponentConfig(readString(t, cfg), "fixture")
 	if e != nil || cc.Ref != "master" {
 		t.Fatal("rollback", cc, e)
 	}
-	if e := run("next"); e != nil {
-		t.Fatal(e)
+	if code := update("next"); code != 0 {
+		t.Fatalf("update next: exit %d", code)
 	}
 	cc, _, e = readComponentConfig(readString(t, cfg), "fixture")
 	lk, le := readLock(userConfigDir(a.Project.Home))
