@@ -1154,22 +1154,31 @@ func (r *addRun) root() string {
 	return r.projectRoot
 }
 
-type skillOwners map[string]string
+type skillOwners struct {
+	installed, unverified map[string]string
+}
+
+func newSkillOwners() skillOwners {
+	return skillOwners{installed: map[string]string{}, unverified: map[string]string{}}
+}
 
 func (owners skillOwners) claim(id string, names []string) {
 	for _, name := range names {
-		if owners[name] == "" {
-			owners[name] = id
+		if owners.installed[name] == "" {
+			owners.installed[name] = id
 		}
 	}
 }
 
 func (owners skillOwners) check(name string, merged bool) error {
-	if owner := owners[name]; owner != "" {
+	if owner := owners.installed[name]; owner != "" {
 		if merged {
 			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills and remove any per-skill overrides for excluded names before re-adding", name, owner)
 		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
+	}
+	if id := owners.unverified[name]; id != "" {
+		return fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run gap restore %s before re-adding", name, id, id)
 	}
 	return nil
 }
@@ -1179,7 +1188,7 @@ func sameInstallRoot(a, b string) bool {
 }
 
 func recordedSkillOwners(state stateFile, except, home, root string) skillOwners {
-	owners := skillOwners{}
+	owners := newSkillOwners()
 	global := sameInstallRoot(home, root)
 	for _, id := range slices.Sorted(maps.Keys(state.Components)) {
 		if id == except {
@@ -1206,6 +1215,29 @@ func (owners skillOwners) claimSelected(c component, home, project, root string)
 	}
 }
 
+func (owners skillOwners) claimUnverifiedHome(c component, home, project string) {
+	if c.Named || c.Store != "" {
+		return
+	}
+	c.Skills = slices.Sorted(maps.Keys(c.SkillSet))
+	for _, entry := range selectedEntries(c, "", project) {
+		if !sameInstallRoot(entryHome(home, entry), home) {
+			continue
+		}
+		for _, name := range entry.Skills {
+			if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
+				continue
+			}
+			for _, dest := range entryDests(home, entry, name) {
+				if _, err := os.Lstat(dest.Dir); !errors.Is(err, os.ErrNotExist) {
+					owners.unverified[name] = c.ID
+					break
+				}
+			}
+		}
+	}
+}
+
 func (r *addRun) guard() error {
 	global := r.scope == "global"
 	root := r.root()
@@ -1220,11 +1252,15 @@ func (r *addRun) guard() error {
 			return err
 		}
 		for _, id := range sortedIDs(view.Components) {
-			owners.claimSelected(view.Components[id], r.home, project, root)
+			c := view.Components[id]
+			owners.claimSelected(c, r.home, project, root)
+			if global && r.readd {
+				owners.claimUnverifiedHome(c, r.home, project)
+			}
 		}
 		return nil
 	}
-	baseOwners := skillOwners{}
+	baseOwners := newSkillOwners()
 	if global {
 		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, projectRootFrom(r.home), baseOwners); err != nil {
 			return err
@@ -1248,7 +1284,8 @@ func (r *addRun) guard() error {
 		}
 	}
 	if global {
-		maps.Copy(baseOwners, r.owners)
+		maps.Copy(baseOwners.installed, r.owners.installed)
+		maps.Copy(baseOwners.unverified, r.owners.unverified)
 		r.owners = baseOwners
 	}
 	return nil

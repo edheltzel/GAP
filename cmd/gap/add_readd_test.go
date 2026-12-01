@@ -199,6 +199,66 @@ func globalReaddWithNewSharedSkill(t *testing.T, e *utilityEnv) []string {
 	return append(args, "-s", "shared")
 }
 
+func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
+	for _, mode := range []string{"both-present", "store-missing", "record-missing", "both-missing", "both-missing-implicit", "unoccupied"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := globalReaddWithNewSharedSkill(t, e)
+			dist := t.TempDir()
+			const original = "---\nname: shared\ndescription: distro\n---\noriginal distro skill\n"
+			write(t, filepath.Join(dist, utilityManifestName), "schema = \"1\"\nname = \"dist\"\nskills = [\"shared\"]\n")
+			write(t, filepath.Join(dist, "skills", "shared", "SKILL.md"), original)
+			commit, tree := commitAll(t, dist)
+			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"codex\"]\n[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
+			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
+			write(t, filepath.Join(e.home, "astro.config.mjs"), "")
+			t.Chdir(e.home)
+			expectAddExit(t, 0, []string{"restore", "dist"})
+			dir := filepath.Join(e.home, ".agents", "skills", "shared")
+			path := filepath.Join(dir, "SKILL.md")
+			if got := readString(t, path); got != original {
+				t.Fatalf("restore installed %q", got)
+			}
+			if mode != "both-present" && mode != "record-missing" {
+				if err := os.Rename(storePath(e.home, "dist", commit), filepath.Join(t.TempDir(), "store")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode != "both-present" && mode != "store-missing" {
+				state, err := readState(e.home)
+				if err != nil {
+					t.Fatal(err)
+				}
+				delete(state.Components, "dist")
+				if err := writeState(e.home, state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(e.project)
+			if mode == "unoccupied" {
+				if err := os.RemoveAll(dir); err != nil {
+					t.Fatal(err)
+				}
+				expectAddExit(t, 0, args)
+				return
+			}
+			if mode == "both-missing-implicit" {
+				args[len(args)-1] = "util-skill"
+			}
+			write(t, projectConfigFile(e.project), "")
+			check := unchangedRegistration(t, e)
+			stderr := expectAddExit(t, 1, args)
+			if !strings.Contains(stderr, "shared") || !strings.Contains(stderr, "dist") || strings.HasPrefix(mode, "both-missing") && !strings.Contains(stderr, "gap restore dist") {
+				t.Errorf("missing ownership diagnostic: %s", stderr)
+			}
+			if got := readString(t, path); got != original {
+				t.Errorf("re-add replaced restored skill: %q", got)
+			}
+			check()
+		})
+	}
+}
+
 func TestGlobalReaddAllowsProjectSkillWhenHomeIsNestedInCheckout(t *testing.T) {
 	e := newUtilityEnv(t, readdManifest)
 	outer := t.TempDir()
