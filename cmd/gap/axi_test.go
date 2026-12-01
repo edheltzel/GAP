@@ -758,17 +758,23 @@ func TestAXIRetryPutsFlagsBeforeTerminator(t *testing.T) {
 	}
 	axiRun.args = []string{"sync", "--skip", "--full", "--yes"}
 	axiRun.flags = "--format json --full"
-	if got := retryWith(); got != "gap --format json sync --skip --full --yes" {
+	if got := retryWith(); got != "gap --format json sync --skip=--full --yes" {
 		t.Fatalf("retry with option-shaped value = %q", got)
 	}
 	axiRun.args = []string{"sync", "--yes", "--skip", "--format"}
 	axiRun.flags = "--format json"
-	if got := retryWith(); got != "gap --format json sync --yes --skip --format" {
+	if got := retryWith(); got != "gap --format json sync --yes --skip=--format" {
 		t.Fatalf("retry with format-shaped value = %q", got)
 	}
 	axiRun.args = []string{"sync", "--format", "json", "--profile", "--only"}
-	if got := retryWith("--only", "policy", "--yes"); got != "gap sync --format json --profile --only --only policy --yes" {
+	if got := retryWith("--only", "policy", "--yes"); got != "gap sync --format json --profile=--only --only policy --yes" {
 		t.Fatalf("retry with selection-shaped value = %q", got)
+	}
+	for _, value := range []string{"--format", "--"} {
+		axiRun.args = []string{"sync", "--profile", value}
+		if got := retryWith("--only", "policy", "--yes"); got != "gap --format json sync --profile="+value+" --only policy --yes" {
+			t.Fatalf("retry with profile value %q = %q", value, got)
+		}
 	}
 	axiRun.format, axiRun.flags = formatTOON, "--axi"
 	if got := listRetry(); got != "gap list --axi --full" {

@@ -344,8 +344,31 @@ func retryCmd(args ...string) string {
 	return commandLine(args)
 }
 
+func bindOptionValues(args []string) []string {
+	root := rootCmd()
+	cmd, _, err := root.Find(args)
+	if err != nil || cmd.DisableFlagParsing {
+		return slices.Clone(args)
+	}
+	cmd.InheritedFlags()
+	flags := cmd.Flags()
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a != "--" && strings.HasPrefix(a, "--") && !strings.Contains(a, "=") && i+1 < len(args) && strings.HasPrefix(args[i+1], "-") {
+			if f := flags.Lookup(strings.TrimPrefix(a, "--")); f != nil && f.NoOptDefVal == "" {
+				out = append(out, a+"="+args[i+1])
+				i++
+				continue
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 func retryWith(extra ...string) string {
-	args := slices.Clone(axiRun.args)
+	args := bindOptionValues(axiRun.args)
 	_, _, argFlags, _ := resolveFormat(args, "")
 	var retryFlags []string
 	if axiRun.flags != "" && argFlags != axiRun.flags {
