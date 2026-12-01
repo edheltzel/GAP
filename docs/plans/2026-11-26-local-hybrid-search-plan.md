@@ -454,7 +454,7 @@ Files: `docs/plans/handoffs/`
 |---|---|---|
 | step-0 | done | plan, eval list, and dependency table approved |
 | step-1 | done | worktree `.worktrees/feat-local-vector-search` on `feat/local-vector-search` from 01413d25; baselines: CgoFiles list empty, `CGO_ENABLED=0 -ldflags '-s -w'` binary 11818290 bytes (go1.27.4 darwin/arm64) |
-| step-2 | next | dependencies, four-target build, Checkpoint (b) |
+| step-2 | done | added go-potion v0.2.0, bm25 v0.2.0, safetensors (indirect), x/text v0.24.0 to v0.25.0; testify v1.10.0 to v1.11.1 hashes in go.sum only; `CGO_ENABLED=0 go build ./...` passes on darwin and linux, amd64 and arm64; CgoFiles list still empty; throwaway `internal/find/deps.go` holds the imports. Checkpoint (b): waiting for Ed's OK |
 | step-3 to step-7 | pending | internal/find and cmd/gap, Checkpoint (c) |
 | step-8 to step-9 | pending | real-model metrics, eval, handoff, Checkpoint (d) |
 
