@@ -137,7 +137,6 @@ func linkSkill(target, link string) error {
 	if realTarget == realLink {
 		return nil
 	}
-	markMutated()
 	if filepath.Join(realOr(filepath.Dir(target)), filepath.Base(target)) == filepath.Join(realOr(filepath.Dir(link)), filepath.Base(link)) {
 		return nil
 	}

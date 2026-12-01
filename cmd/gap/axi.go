@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"regexp"
@@ -107,6 +108,7 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 		return formatHuman, false, "", nil
 	}
 	value, formatSet, axiFlag := "", false, false
+	var badBool error
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		name, v, hasValue := strings.Cut(a, "=")
@@ -119,6 +121,7 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 				on, valid = boolValue(v)
 			}
 			if !valid {
+				badBool = fmt.Errorf("%s must be true or false, not %q", name, v)
 				continue
 			}
 			if name == "--axi" {
@@ -148,6 +151,9 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 	}
 	if full {
 		flags = strings.TrimSpace(flags + " --full")
+	}
+	if format == formatHuman && err == nil {
+		err = badBool
 	}
 	return format, full, flags, err
 }
@@ -322,17 +328,12 @@ func retryWith(extra ...string) string {
 	if end < 0 {
 		end = len(args)
 	}
-	for _, e := range extra {
-		if strings.HasPrefix(e, "--") {
-			head := slices.DeleteFunc(slices.Clone(args[:end]), func(a string) bool { return strings.HasPrefix(a, e+"=") })
-			args, end = append(head, args[end:]...), len(head)
-		}
-		if !slices.Contains(args[:end], e) {
-			args = slices.Insert(args, end, e)
-			end++
-		}
-	}
-	return commandLine(args)
+	head := slices.DeleteFunc(slices.Clone(args[:end]), func(a string) bool {
+		return slices.ContainsFunc(extra, func(e string) bool {
+			return strings.HasPrefix(e, "-") && (a == e || strings.HasPrefix(a, e+"=") || e == "--yes" && (a == "-y" || strings.HasPrefix(a, "-y=")))
+		})
+	})
+	return commandLine(slices.Concat(head, extra, args[end:]))
 }
 
 func foreignPrompt(allowPrompt bool, ready func() bool, dest string, splice bool) bool {
@@ -391,12 +392,17 @@ func missingPackage(home, repoRoot, projectRoot, id, format string) error {
 	if err != nil || !view.Components[id].Disabled {
 		return notFoundf(format, id)
 	}
-	hint := "set enabled = true under [components." + id + "] in " + userConfigFile(home) + ", then retry"
-	if global, err := overrideView(d, home, repoRoot, home); err == nil && !global.Components[id].Disabled {
+	hint := "the " + view.Profile + " profile of " + projectRoot + " leaves it out; run the command outside that project, or change its profile in " + projectConfigFile(projectRoot)
+	d.Components = maps.Clone(d.Components)
+	user, userErr := mergeOverride(d, userConfigFile(home), true)
+	userOff := userErr == nil && user.Components[id].Disabled
+	user.Components = maps.Clone(user.Components)
+	project, projectErr := mergeOverride(user, projectConfigFile(projectRoot), false)
+	switch {
+	case userOff:
+		hint = "set enabled = true under [components." + id + "] in " + userConfigFile(home) + ", then retry"
+	case userErr == nil && projectErr == nil && project.Components[id].Disabled:
 		hint = "set enabled = true under [components." + id + "] in " + projectConfigFile(projectRoot) + ", then retry"
-		if view.Profile != "" {
-			hint = "the " + view.Profile + " profile of " + projectRoot + " leaves it out; run the command outside that project, or change its profile in " + projectConfigFile(projectRoot)
-		}
 	}
 	return &axiError{Code: codeValidation, Message: fmt.Sprintf("package %s is disabled here", id), Hint: hint}
 }

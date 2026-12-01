@@ -79,7 +79,6 @@ func TestFormatResolve(t *testing.T) {
 		{[]string{"status", "--axi", "--axi=0"}, "", formatHuman, false, ""},
 		{[]string{"status", "--format=json", "--full=true"}, "", formatJSON, true, "--format json --full"},
 		{[]string{"status", "--format", "json", "--full=maybe"}, "", formatJSON, false, "--format json"},
-		{[]string{"status", "--axi=maybe"}, "", formatHuman, false, ""},
 		{[]string{"status", "--axi", "--full", "--full=false"}, "", formatTOON, false, "--axi"},
 		{[]string{"__complete", "--format", "json", "st"}, "json", formatHuman, false, ""},
 		{[]string{"__completeNoDesc", "st"}, "toon", formatHuman, false, ""},
@@ -95,6 +94,9 @@ func TestFormatResolve(t *testing.T) {
 	}
 	if _, _, _, err := resolveFormat(nil, "xml"); err == nil || !strings.Contains(err.Error(), "GAP_FORMAT") {
 		t.Fatalf("bad env: %v", err)
+	}
+	if _, _, _, err := resolveFormat([]string{"status", "--axi=maybe"}, ""); err == nil || !strings.Contains(err.Error(), "--axi") {
+		t.Fatalf("human bad bool: %v", err)
 	}
 	got := stripOutputFlags([]string{"owner/repo", "--axi=true", "-y", "--format", "json", "--format=toon", "--full=false", "--full=maybe", "--", "--axi"})
 	if strings.Join(got, " ") != "owner/repo -y -- --axi" {
@@ -679,8 +681,8 @@ func TestAXIRetryPutsFlagsBeforeTerminator(t *testing.T) {
 	if got := syncStep([]string{"a", "b"}, "fetch"); got != "gap sync --only a,b --yes    fetch" {
 		t.Fatalf("sync step = %q", got)
 	}
-	axiRun.args = []string{"sync", "--profile", "crew", "--yes", "--yes=false", "--format", "json", "--", "x"}
-	if got := retryWith("--yes"); got != "gap sync --profile crew --yes --format json -- x" {
+	axiRun.args = []string{"sync", "--profile", "crew", "--yes", "--yes=false", "-y=false", "--format", "json", "--", "x"}
+	if got := retryWith("--yes"); got != "gap sync --profile crew --format json --yes -- x" {
 		t.Fatalf("retry with --yes = %q", got)
 	}
 	axiRun.format, axiRun.flags = formatTOON, "--axi"
@@ -756,8 +758,8 @@ func TestAXISyncCrewNeedsYes(t *testing.T) {
 	}
 	write(t, filepath.Join(project, ".gap", "gap.toml"), "profile = \"crew\"\n[components.owned]\nenabled = false\n")
 	env, _, code = agentRun(t, rootCmd(), "restore", "owned", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Hint, "crew profile") {
-		t.Fatalf("crew restore of a disabled package: code %d env %+v", code, env)
+	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Hint, "enabled = true under [components.owned] in ") || !strings.HasSuffix(env.Error.Hint, filepath.Join(filepath.Base(project), ".gap", "gap.toml")+", then retry") {
+		t.Fatalf("crew restore of a disabled package: code %d env %+v hint %q", code, env, env.Error.Hint)
 	}
 	repoRoot, err := sourceRoot()
 	if err != nil {

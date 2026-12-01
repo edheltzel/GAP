@@ -128,6 +128,7 @@ func doctorAll() error {
 	bad := false
 	var missing, changed []string
 	var rows [][]string
+	crew := agentMode() && d.Profile == "crew"
 	ids := sortedIDs(d.Components)
 	for i, id := range ids {
 		c := d.Components[id]
@@ -145,10 +146,13 @@ func doctorAll() error {
 			return err
 		}
 		if state != storeOK {
-			detail := "locked source checkout " + state + "; run " + syncLine([]string{id})
+			detail := "locked source checkout " + state + "; run " + withOutputFlags(syncLine([]string{id}))
 			if state == storeChanged {
 				detail += " after inspecting local changes"
 				changed = append(changed, id)
+			}
+			if crew {
+				detail = "locked source checkout " + state + "; crew sync installs no package, so repair it with gap sync outside this crew project"
 			}
 			rows = append(rows, []string{id, detail})
 			data.add(id, "store "+state, detail)
@@ -209,6 +213,9 @@ func doctorAll() error {
 	setResult(data)
 	out.doctorTable(harnesses)
 	var steps []string
+	if crew {
+		missing, changed = nil, nil
+	}
 	if len(missing) > 0 {
 		steps = append(steps, syncStep(missing, "fetch each missing source checkout, then rerun gap doctor"))
 	}
