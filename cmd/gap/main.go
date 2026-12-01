@@ -440,20 +440,29 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 }
 
 func checkResolvedCommandOwners(repoRoot string, d distro, state stateFile) error {
-	owners := map[string]string{}
-	claim := func(name, id string) error {
-		if prev, exists := owners[name]; exists && prev != id {
-			return fmt.Errorf("command %s is published by both %s and %s", name, prev, id)
-		}
-		owners[name] = id
-		return nil
-	}
 	globals, err := globalCommandNames(repoRoot)
 	if err != nil {
 		return err
 	}
+	return checkCommandClaims(globals, d, state, func(name string) string { return name })
+}
+
+func checkCommandClaims(globals []string, d distro, state stateFile, key func(string) string) error {
+	owners := map[string]string{}
+	claim := func(name, id string) error {
+		k := key(name)
+		if prev, exists := owners[k]; exists && prev != id {
+			return fmt.Errorf("command %s is published by both %s and %s", name, prev, id)
+		}
+		owners[k] = id
+		return nil
+	}
 	for _, name := range globals {
-		owners[name] = "global/commands"
+		k := key(name)
+		if _, exists := owners[k]; exists {
+			return fmt.Errorf("global/commands publishes command %s twice", name)
+		}
+		owners[k] = "global/commands"
 	}
 	for _, id := range sortedIDs(d.Components) {
 		if c := d.Components[id]; c.User && !c.Manifest && c.Store == "" {
@@ -462,10 +471,11 @@ func checkResolvedCommandOwners(repoRoot string, d distro, state stateFile) erro
 		seen := map[string]bool{}
 		for _, rel := range d.Components[id].Commands {
 			name := filepath.Base(rel)
-			if seen[name] {
+			k := key(name)
+			if seen[k] {
 				return fmt.Errorf("package %s publishes command %s twice", id, name)
 			}
-			seen[name] = true
+			seen[k] = true
 			if err := claim(name, id); err != nil {
 				return err
 			}

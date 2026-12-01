@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -9,7 +10,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -297,40 +297,121 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
-	if ref == "" {
-		return writeLock(userConfigDir(home), lk)
+func readRefFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil, nil
 	}
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(sigs)
-	path := userConfigFile(home)
-	text, e := readOptional(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return readRegular(path)
+}
+
+func checkRefFile(path string, expected []byte) error {
+	live, err := readRefFile(path)
+	if err != nil {
+		return err
+	}
+	if (live == nil) != (expected == nil) || !bytes.Equal(live, expected) {
+		return fmt.Errorf("%s changed during the ref save; left the newer contents untouched", path)
+	}
+	return nil
+}
+
+func writeRefFile(path string, expected []byte, replacement string, sigs <-chan os.Signal, validate func() error) error {
+	return writeStaged(path, replacement, func(tmp string) error {
+		if validate != nil {
+			if err := validate(); err != nil {
+				return err
+			}
+		}
+		if err := checkRefFile(path, expected); err != nil {
+			return err
+		}
+		select {
+		case <-sigs:
+			activeProgress.stop()
+			return errors.New("interrupted before saving the locked ref")
+		default:
+			return os.Rename(tmp, path)
+		}
+	})
+}
+
+func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, beforeLock func() error) error {
+	var sigs chan os.Signal
+	if ref != "" {
+		sigs = make(chan os.Signal, 1)
+		signal.Notify(sigs, terminationSignals...)
+		defer signal.Stop(sigs)
+	}
+	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
+	originalLock, e := readRefFile(lockPath)
 	if e != nil {
 		return e
 	}
+	lk := lockFile{Components: map[string]lockEntryM1{}}
+	if originalLock != nil {
+		if lk, e = parseLockBytes(originalLock); e != nil {
+			return e
+		}
+	}
+	if lk.Components[id] != prev {
+		return fmt.Errorf("%s: the locked version changed during the update", id)
+	}
+	lk.Components[id] = pin
+	lockText := writeLockTOML(lk.Components)
+	if ref == "" {
+		return writeRefFile(lockPath, originalLock, lockText, nil, nil)
+	}
+	path := userConfigFile(home)
+	originalConfig, e := readRefFile(path)
+	if e != nil {
+		return e
+	}
+	text := string(originalConfig)
 	cc, ok, e := readComponentConfig(text, id)
 	if e != nil || !ok || cc.Ref != old {
 		return errors.New("the configured ref changed before the pin was ready")
 	}
-	if e = setComponentFields(path, id, []configField{{"ref", ref}}); e != nil {
+	if cc.Repo != repo {
+		return errors.New("the package source changed before the pin was ready")
+	}
+	next, e := withKey(text, id, "ref", tomlString(ref))
+	if e != nil {
 		return e
 	}
-	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
-	e = writeStaged(lockPath, writeLockTOML(lk.Components), func(tmp string) error {
-		select {
-		case <-sigs:
-			return errors.New("interrupted before saving the locked ref")
-		default:
-			return os.Rename(tmp, lockPath)
+	if e = writeRefFile(path, originalConfig, next, sigs, nil); e != nil {
+		return e
+	}
+	written := []byte(next)
+	e = writeRefFile(lockPath, originalLock, lockText, sigs, func() error {
+		if beforeLock != nil {
+			if err := beforeLock(); err != nil {
+				return err
+			}
 		}
+		return checkRefFile(path, written)
 	})
 	if e != nil {
-		return errors.Join(e, setComponentFields(path, id, []configField{{"ref", old}}))
+		rollback := writeRefFile(path, written, text, nil, func() error {
+			live, err := readRefFile(lockPath)
+			if err == nil && live != nil {
+				if current, err := parseLockBytes(live); err == nil && current.Components[id] != prev && current.Components[id].Ref == ref {
+					return fmt.Errorf("%s: kept the configured ref matching the newer locked version", id)
+				}
+			}
+			return nil
+		})
+		return errors.Join(e, rollback)
 	}
-	signal.Stop(sigs)
 	select {
 	case <-sigs:
+		activeProgress.stop()
 		return errors.New("interrupted after saving the configured and locked refs")
 	default:
 		return nil

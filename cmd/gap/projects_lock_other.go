@@ -12,7 +12,7 @@ func takeTUILock(string) (func(), bool)             { return nil, false }
 
 func gapOwnedFile(os.FileInfo) bool { return false }
 
-func lockGapMutations(string) (func(), error) {
+func tryLockGapMutations(string) (func(), error) {
 	return nil, errGapLockUnavailable
 }
 

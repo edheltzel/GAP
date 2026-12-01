@@ -60,6 +60,18 @@ func TestMCPServerHookFreePackageLifecycle(t *testing.T) {
 	run("fixture-add-000001", add)
 	dst := filepath.Join(a.Project.Root, ".claude", "skills", "util-skill", "SKILL.md")
 	original := readString(t, dst)
+	mode, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dst, mode.Mode().Perm()^0040); err != nil {
+		t.Fatal(err)
+	}
+	run("fixture-restore-mode", gapManageInput{Operation: "restore", PackageID: "demo"})
+	fixed, err := os.Stat(dst)
+	if err != nil || fixed.Mode().Perm() != mode.Mode().Perm() {
+		t.Fatalf("permission-only drift not restored: %v, %v", fixed, err)
+	}
 	write(t, dst, "local edit")
 	run("fixture-restore-01", gapManageInput{Operation: "restore", PackageID: "demo"})
 	if readString(t, dst) != original {

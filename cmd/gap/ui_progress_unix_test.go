@@ -4,11 +4,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -21,57 +23,77 @@ import (
 	"github.com/creack/pty"
 )
 
+func TestMCPServerInstallUnderUmask(t *testing.T) {
+	a, base := mcpReadFixture(t)
+	src := filepath.Join(base, "script")
+	write(t, src, "fixture")
+	if err := os.Chmod(src, 0755); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(a.Project.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	old := syscall.Umask(077)
+	defer syscall.Umask(old)
+	if err := gapCopyInto(t.Context(), root, "installed", src); err != nil {
+		t.Fatal(err)
+	}
+	info, err := root.Stat("installed")
+	if err != nil || info.Mode().Perm() != 0755 {
+		t.Fatal(info, err)
+	}
+}
+
 func TestMCPServerTUIRefEditInterrupt(t *testing.T) {
 	const helper = "GAP_TEST_REF_INTERRUPT"
 	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
-	if os.Getenv(helper) == "1" {
-		pin.Ref = "next"
-		lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
-		for i := range 32000 {
-			lk.Components[fmt.Sprintf("item-%d", i)] = pin
-		}
-		restoreOnSignal(&progressBar{quit: make(chan struct{})})
-		if err := saveSelectedPin(os.Getenv("HOME"), "demo", "master", "next", lk); err != nil {
-			os.Exit(1)
+	if which := os.Getenv(helper); which != "" {
+		next := pin
+		next.Ref = "next"
+		bar := &progressBar{quit: make(chan struct{})}
+		activeProgress = bar
+		restoreOnSignal(bar)
+		err := saveSelectedPin(os.Getenv("HOME"), "demo", "fixture/demo", "master", "next", pin, next, func() error {
+			if !strings.Contains(readString(t, userConfigFile(os.Getenv("HOME"))), `ref = "next"`) {
+				t.Fatal("config not staged before lock commit")
+			}
+			sig := map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP}[which]
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				t.Fatal(err)
+			}
+			<-bar.signalsDone
+			return nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "interrupted before saving") {
+			t.Fatalf("interrupted save: %v", err)
 		}
 		return
 	}
-	home := t.TempDir()
-	cfg := userConfigFile(home)
-	write(t, cfg, "[components.demo]\nrepo = \"fixture/demo\"\nref = \"master\"\n")
-	if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"demo": pin}}); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMCPServerTUIRefEditInterrupt$")
-	cmd.Env = append(os.Environ(), "HOME="+home, helper+"=1")
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if cmd.ProcessState == nil {
-			cmd.Process.Kill()
-			cmd.Wait()
-		}
-	}()
-	deadline := time.Now().Add(15 * time.Second)
-	for !strings.Contains(readString(t, cfg), `ref = "next"`) {
-		if time.Now().After(deadline) {
-			t.Fatal("child never saved the new ref")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if err := cmd.Process.Signal(os.Interrupt); err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Wait(); err == nil {
-		t.Fatal("interrupted save reported success")
-	}
-	m := tuiModel{home: home}
-	note := m.restoreVersion("demo", "master", "next")
-	cc, ok, err := readComponentConfig(readString(t, cfg), "demo")
-	lk, le := readLock(userConfigDir(home))
-	if err != nil || le != nil || !ok || cc.Ref != "master" || lk.Components["demo"] != pin {
-		t.Fatalf("interrupted save: config=%s lock=%s: %s (%v, %v)", cc.Ref, lk.Components["demo"].Ref, note, err, le)
+	for _, sig := range []string{"INT", "TERM", "HUP"} {
+		t.Run(sig, func(t *testing.T) {
+			home := t.TempDir()
+			cfg := userConfigFile(home)
+			write(t, cfg, "[components.demo]\nrepo = \"fixture/demo\"\nref = \"master\"\n")
+			if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"demo": pin}}); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMCPServerTUIRefEditInterrupt$")
+			cmd.Env = append(os.Environ(), "HOME="+home, helper+"="+sig)
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("%s: %v\n%s", sig, err, out)
+			}
+			m := tuiModel{home: home}
+			note := m.restoreVersion("demo", "master", "next")
+			cc, ok, err := readComponentConfig(readString(t, cfg), "demo")
+			lk, le := readLock(userConfigDir(home))
+			if err != nil || le != nil || !ok || cc.Ref != "master" || lk.Components["demo"] != pin {
+				t.Fatalf("interrupted save: config=%s lock=%s: %s (%v, %v)", cc.Ref, lk.Components["demo"].Ref, note, err, le)
+			}
+		})
 	}
 }
 

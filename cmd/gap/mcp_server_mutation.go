@@ -127,8 +127,11 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 	if ctx.Err() != nil {
 		return r.fail("DEADLINE_EXCEEDED", false)
 	}
-	release, err := lockGapMutations(req.Home)
+	release, err := waitMutationLock(ctx, func() (func(), error) { return tryLockGapMutations(req.Home) })
 	if err != nil {
+		if ctx.Err() != nil {
+			return r.fail("DEADLINE_EXCEEDED", false)
+		}
 		return r.fail("MUTATION_CONFLICT", false)
 	}
 	defer release()

@@ -17,7 +17,7 @@ import (
 func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
 	ctx = gapRenderContext(ctx)
 	p := a.Project
-	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}}
+	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}, restore: in.Operation == "restore"}
 	previous := map[string]string{}
 	state, err := p.state()
 	if err != nil {
@@ -89,6 +89,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			return e
 		}
 		dir := ""
+		reused := false
 		if !latest {
 			var st string
 			var e error
@@ -99,7 +100,8 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			if st == storeChanged {
 				return &axiError{Code: codeChanged, Message: "Selected store differs from its lock."}
 			}
-			if st != storeOK {
+			reused = st == storeOK
+			if !reused {
 				dir = ""
 			}
 		}
@@ -133,7 +135,26 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				}
 			} else if st != storeOK {
 				return &axiError{Code: codeChanged, Message: "Existing store differs from the lock."}
+			} else {
+				reused = true
 			}
+		}
+		if reused {
+			plan.Preconditions = append(plan.Preconditions, func(ctx context.Context) error {
+				probe, err := os.MkdirTemp(scratch, "recheck-")
+				if err != nil {
+					return err
+				}
+				defer os.RemoveAll(probe)
+				_, state, err := gapCaptureStore(ctx, p.Home, storePath(p.Home, id, pin.Commit), probe, pin.Commit, pin.Tree)
+				if err != nil {
+					return err
+				}
+				if state != storeOK {
+					return &axiError{Code: codeChanged, Message: "Reused store no longer matches the lock."}
+				}
+				return nil
+			})
 		}
 		if in.Operation == "add" {
 			c, err = changes.projectAdd(ctx, p, c, in, dir, pin, state)
@@ -201,7 +222,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						}
 
 					}
-					full, current, e := gapSkillSnapshot(ctx, d.Dir)
+					full, current, e := gapFingerprints(ctx, d.Dir, false, changes.restore)
 					if e != nil {
 						return e
 					}
@@ -300,7 +321,18 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				selected[id] = v.component
 			}
 		}
-		if e = checkResolvedCommandOwners(p.Source, distro{Components: selected}, state); e != nil {
+		var globals []string
+		if in.Operation == "sync" {
+			for path := range publication {
+				if name, ok := strings.CutPrefix(path, "global/commands/"); ok {
+					globals = append(globals, name)
+				}
+			}
+			slices.Sort(globals)
+		} else if globals, e = globalCommandNames(p.Source); e != nil {
+			return e
+		}
+		if e = checkCommandClaims(globals, distro{Components: selected}, state, changes.commandNames(p.Home)); e != nil {
 			return e
 		}
 	}

@@ -41,6 +41,10 @@ func TestMain(m *testing.M) {
 			os.Unsetenv(key)
 		}
 	}
+	if err := os.Setenv("GIT_CONFIG_NOSYSTEM", "1"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	for _, key := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"} {
 		if home != "" || !testTempPath(os.Getenv(key)) {
 			os.Unsetenv(key)
