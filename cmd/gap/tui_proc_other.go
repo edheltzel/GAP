@@ -24,10 +24,9 @@ func interruptGroup(pid int) error {
 	return term
 }
 
-func killGroup(pid int) {
-	if p, err := os.FindProcess(pid); err == nil {
-		p.Kill()
-	}
+func killGroup(pid int) bool {
+	p, err := os.FindProcess(pid)
+	return err == nil && p.Kill() == nil
 }
 
 func groupGone(int, time.Duration) bool { return true }

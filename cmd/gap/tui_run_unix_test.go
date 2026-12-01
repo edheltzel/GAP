@@ -3,234 +3,323 @@
 package main
 
 import (
+	"bufio"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"golang.org/x/sys/unix"
 )
 
 func TestTUIRunCancelStopsDescendants(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = 300 * time.Millisecond
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	ready := fifo(t, filepath.Join(dir, "ready"))
-	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\nread ok < \""+ready+"\"\necho $! > \""+pidFile+".tmp\"\nmv \""+pidFile+".tmp\" \""+pidFile+"\"\nwait\n")
-	if err := os.Chmod(script, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	tuiExecutable = func() (string, error) { return script, nil }
+	dir := tuiHook(t, 300*time.Millisecond, `
+(trap '' INT TERM; exec 3>life; echo > ready; exec /bin/sleep 30) >/dev/null 2>&1 &
+read ok < ready
+echo started
+wait
+`)
+	life := hookLifetime(t, dir)
 	r := &execRunner{}
-	msgs := collect(t, r, []tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(int) {
-		go func() {
-			for !exists(pidFile) {
-				time.Sleep(20 * time.Millisecond)
-			}
+	msgs := collect(t, r, []tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(msg tea.Msg) {
+		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
 			r.cancel()
-		}()
+		}
 	})
 	done := doneOf(msgs)
 	if len(done) != 1 || !done[0].cancelled {
 		t.Fatalf("done = %+v", done)
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(readString(t, pidFile)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
-	for end := time.Now().Add(2 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("descendant %d still runs after the step was reported cancelled", pid)
-		}
+	if err := life(false); err != io.EOF {
+		t.Fatalf("descendant still holds its pipe after Stop: %v", err)
 	}
 }
 
 func TestTUIRunCleanExitStopsDescendants(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = 300 * time.Millisecond
-	dir := t.TempDir()
-	life := fifo(t, filepath.Join(dir, "life"))
-	ready := fifo(t, filepath.Join(dir, "ready"))
-	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; exec 3>\""+life+"\"; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\nread ok < \""+ready+"\"\n")
-	if err := os.Chmod(script, 0o755); err != nil {
+	checkResistantHookCleanup(t)
+}
+
+func TestTUIRunKillsUnobservedHookGroup(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	observeGroup = func(int) groupObservation { return groupUnobserved }
+	checkResistantHookCleanup(t)
+}
+
+func TestTUIRunRechecksZombieGroupBeforeSkippingHook(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	first := true
+	observeGroup = func(pgid int) groupObservation {
+		if first {
+			first = false
+			return groupZombies
+		}
+		return probe(pgid)
+	}
+	checkResistantHookCleanup(t)
+}
+
+func TestTUIStopZombieObservationDoesNotVetoSignal(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	observeGroup = func(int) groupObservation { return groupZombies }
+	cmd := exec.Command("/bin/sleep", "2")
+	ownGroup(cmd)
+	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	tuiExecutable = func() (string, error) { return script, nil }
-	ended := make(chan struct{})
-	go func() {
-		held, err := os.OpenFile(life, os.O_RDONLY, 0)
-		if err != nil {
-			return
-		}
-		defer held.Close()
-		io.Copy(io.Discard, held)
-		close(ended)
-	}()
+	if killGroup(cmd.Process.Pid) {
+		t.Error("reported escalation for an observed zombie-only group")
+	}
+	if err := cmd.Wait(); err == nil || cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+		t.Fatalf("expected SIGKILL despite stale observation, got %v", err)
+	}
+}
+
+func checkResistantHookCleanup(t *testing.T) {
+	t.Helper()
+	dir := tuiHook(t, 300*time.Millisecond, `
+(trap '' INT TERM; exec 3>life; echo > ready; exec /bin/sleep 30) >/dev/null 2>&1 &
+read ok < ready
+`)
+	life := hookLifetime(t, dir)
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
-	if len(done) != 1 || done[0].cancelled || done[0].code == 0 {
-		t.Fatalf("done = %+v", done)
+	if len(done) != 1 || done[0].cancelled || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent SIGKILL") {
+		t.Errorf("expected hook cleanup to report SIGKILL, got %+v (error: %v)", done, done[0].err)
 	}
-	select {
-	case <-ended:
-	case <-time.After(2 * time.Second):
-		t.Fatal("descendant still holds its pipe after the step was reported done")
+	if err := life(false); err != io.EOF {
+		t.Fatalf("descendant still holds its pipe after the step was reported done: %v", err)
 	}
 }
 
 func TestTUIRunCleanExitFailsWhenAHookExitsOnSignal(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = 300 * time.Millisecond
-	t.Setenv("GAP_TEST_AS_GAP", "")
-	dir := t.TempDir()
-	ready := fifo(t, filepath.Join(dir, "ready"))
-	script := filepath.Join(dir, "gap")
-	body := "#!/bin/sh\n(trap 'exit 0' TERM; /bin/sleep 30 & echo > \"" + ready + "\"; wait) >/dev/null 2>&1 &\nread ok < \"" + ready + "\"\n"
-	write(t, script, body)
-	if err := os.Chmod(script, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	tuiExecutable = func() (string, error) { return script, nil }
+	tuiHook(t, 300*time.Millisecond, `
+(trap 'exit 0' TERM; /bin/sleep 30 & echo > ready; wait) >/dev/null 2>&1 &
+read ok < ready
+`)
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
-	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "interrupted") {
+	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent an interrupt") {
 		t.Fatalf("done = %+v err %v", done, done[0].err)
 	}
 }
 
-func TestTUIRunForeignGroupDoesNotHoldTheBatch(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = 300 * time.Millisecond
-	dir := t.TempDir()
-	ready := fifo(t, filepath.Join(dir, "ready"))
-	pidFile := filepath.Join(dir, "pid")
-	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' TERM; /bin/sh -c 'echo $$ >> \""+pidFile+"\"; echo ready > \""+ready+"\"; exec /bin/sleep 30') &\nread ok < \""+ready+"\"\n")
-	if err := os.Chmod(script, 0o755); err != nil {
-		t.Fatal(err)
+func TestTUIRunFailedCommandKeepsExitStatusAfterCleanup(t *testing.T) {
+	tuiHook(t, 300*time.Millisecond, `
+(echo > ready; exec /bin/sleep 30) &
+read ok < ready
+exit 7
+`)
+	done := doneOf(collect(t, &execRunner{}, []tuiJob{{label: "failed command"}}, nil))[0]
+	var exit *exec.ExitError
+	if done.code != 7 || !errors.As(done.err, &exit) || exit.ExitCode() != 7 || !strings.Contains(done.err.Error(), "hook process") {
+		t.Fatalf("exit code = %d, error = %v", done.code, done.err)
 	}
-	tuiExecutable = func() (string, error) { return script, nil }
+}
+
+func TestTUIRunStaleGroupObservationDoesNotReportAnInterrupt(t *testing.T) {
+	tuiHook(t, time.Second, `exit 0`)
+	probe := groupAlive
+	t.Cleanup(func() { groupAlive = probe })
+	first := true
+	groupAlive = func(pgid int) bool {
+		if first {
+			first = false
+			return true
+		}
+		return probe(pgid)
+	}
+	done := doneOf(collect(t, &execRunner{}, []tuiJob{{label: "clean exit"}}, nil))[0]
+	if done.code != 1 || done.err == nil || !strings.Contains(done.err.Error(), "exited before a signal could be sent") {
+		t.Fatalf("exit code = %d, error = %v", done.code, done.err)
+	}
+}
+
+func TestTUIRunForeignGroupDoesNotHoldTheBatch(t *testing.T) {
+	const key = "GAP_TEST_FOREIGN_WRITER_PIDFILE"
+	if pidFile := os.Getenv(key); pidFile != "" {
+		writer := exec.Command("/bin/sh", "-c", `exec 3>"$1"; echo 'writer ready'; exec /bin/sleep 30`, "sh", filepath.Join(filepath.Dir(pidFile), "life"))
+		ownGroup(writer)
+		writer.Stdout = os.Stdout
+		if err := writer.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(pidFile, []byte(strconv.Itoa(writer.Process.Pid)), 0o600); err != nil {
+			writer.Process.Kill()
+			writer.Wait()
+			t.Fatal(err)
+		}
+		return
+	}
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "pid")
+	life := hookLifetime(t, dir)
+	t.Setenv(key, pidFile)
 	t.Cleanup(func() {
 		pid, err := strconv.Atoi(strings.TrimSpace(readString(t, pidFile)))
-		if err == nil {
+		if err == nil && pid > 0 {
 			syscall.Kill(pid, syscall.SIGKILL)
 		}
 	})
 	start := time.Now()
-	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
+	var ready bool
+	msgs := collect(t, &execRunner{}, []tuiJob{{args: []string{"-test.run=^" + t.Name() + "$"}}}, func(msg tea.Msg) {
+		if o, ok := msg.(jobOutputMsg); ok && o.line == "writer ready" {
+			ready = true
+		}
+	})
+	if !ready {
+		t.Fatalf("writer did not report ready on the job pipe: %+v", msgs)
+	}
 	if time.Since(start) > 6*time.Second {
 		t.Fatalf("a writer outside the process group held the batch for %v", time.Since(start))
 	}
-	if done := doneOf(msgs); len(done) != 1 || done[0].code == 0 {
+	pid, err := strconv.Atoi(strings.TrimSpace(readString(t, pidFile)))
+	if err != nil || pid <= 0 {
+		t.Fatalf("writer PID = %d: %v", pid, err)
+	}
+	if pgid, err := syscall.Getpgid(pid); err != nil || pgid != pid {
+		t.Fatalf("writer %d not alive in its own group at batch finish: pgid = %d, err = %v", pid, pgid, err)
+	}
+	if err := life(false); err != syscall.EAGAIN {
+		t.Fatalf("foreign writer did not keep its pipe open through batch finish: %v", err)
+	}
+	if done := doneOf(msgs); len(done) != 1 || done[0].code != 0 {
 		t.Fatalf("done = %+v", done)
 	}
 }
 
 func TestTUIRunCancelEndsWithinOneGrace(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = time.Second
-	script := filepath.Join(t.TempDir(), "gap")
-	write(t, script, "#!/bin/sh\ntrap '' INT\n(trap '' INT; exec /bin/sleep 30) &\necho started\nwait\n")
-	if err := os.Chmod(script, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	tuiExecutable = func() (string, error) { return script, nil }
+	tuiHook(t, time.Second, `
+trap '' INT TERM
+(echo > ready; exec /bin/sleep 30) &
+read ok < ready
+echo started
+wait
+`)
 	r := &execRunner{}
-	at := make(chan time.Time, 1)
-	msgs := collect(t, r, []tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(int) {
-		go func() {
-			time.Sleep(300 * time.Millisecond)
-			at <- time.Now()
+	var at time.Time
+	msgs := collect(t, r, []tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(msg tea.Msg) {
+		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
+			at = time.Now()
 			r.cancel()
-		}()
+		}
 	})
-	took := time.Since(<-at)
-	if done := doneOf(msgs); len(done) != 1 || !done[0].cancelled {
+	took := time.Since(at)
+	done := doneOf(msgs)
+	if at.IsZero() || len(done) != 1 || !done[0].cancelled {
 		t.Fatalf("done = %+v", done)
+	}
+	var exit *exec.ExitError
+	if !errors.As(done[0].err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+		t.Fatalf("hook did not require SIGKILL: %v", done[0].err)
 	}
 	if took > 1700*time.Millisecond {
 		t.Fatalf("stop took %v with a %v grace", took, tuiStopGrace)
 	}
 }
 
-func TestTUIRunLateCancelStopsDescendants(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = 300 * time.Millisecond
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	ready := fifo(t, filepath.Join(dir, "ready"))
-	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+"\"\nread ok < \""+ready+"\"\necho started\n")
-	if err := os.Chmod(script, 0o755); err != nil {
+func TestTUIStopGraceExpiresDuringQuietWindow(t *testing.T) {
+	old := tuiStopGrace
+	t.Cleanup(func() { tuiStopGrace = old })
+	tuiStopGrace = 100 * time.Millisecond
+	c := &childCmd{Cmd: exec.Command("/bin/sh", "-c", `trap 'exit 0' TERM; trap '' INT; echo ready; while :; do :; done`)}
+	ownGroup(c.Cmd)
+	out, err := c.StdoutPipe()
+	if err != nil {
 		t.Fatal(err)
 	}
-	tuiExecutable = func() (string, error) { return script, nil }
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if c.ProcessState == nil {
+			c.Process.Kill()
+			c.Wait()
+		}
+	}()
+	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "ready\n" {
+		t.Fatalf("hook readiness = %q: %v", line, err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		defer c.disarm()
+		if err := c.interrupt(); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Wait(); err != nil {
+			t.Fatalf("hook did not exit on TERM: %v", err)
+		}
+		gone := groupGone(c.Process.Pid, tuiStopGrace)
+		killSent, _ := c.disarm()
+		if !gone || killSent {
+			t.Fatal("hook exited on TERM but SIGKILL was reported during the quiet window")
+		}
+	})
+}
+
+func TestTUIRunLateCancelStopsDescendants(t *testing.T) {
+	dir := tuiHook(t, 300*time.Millisecond, `
+(trap 'trap "" TERM; echo started; exec /bin/sleep 30' TERM; trap '' INT; exec 3>life; /bin/sleep 30 & echo > ready; wait) &
+read ok < ready
+`)
+	life := hookLifetime(t, dir)
 	r := &execRunner{}
 	ch := make(chan tea.Msg, 64)
-	r.start([]tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(msg tea.Msg) {
-		if _, ok := msg.(jobOutputMsg); ok {
-			time.Sleep(300 * time.Millisecond)
+	jobs := []tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}, {label: "queued", fn: func() error { return nil }}}
+	r.start(jobs, func(msg tea.Msg) {
+		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
 			r.cancel()
 		}
 		ch <- msg
 	})
+	var stopped bool
 	for msg := range ch {
+		if s, ok := msg.(jobStartedMsg); ok && s.i == 1 {
+			t.Error("queued job started after late Stop")
+		}
+		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
+			stopped = true
+		}
 		if _, ok := msg.(jobsFinishedMsg); ok {
 			break
 		}
 	}
-	pid, err := strconv.Atoi(strings.TrimSpace(readString(t, pidFile)))
-	if err != nil {
-		t.Fatal(err)
+	if !stopped {
+		t.Fatal("hook never acknowledged the interrupt after its parent exited")
 	}
-	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL) })
-	for end := time.Now().Add(2 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("descendant %d still runs after a stop that came while output was delivered", pid)
-		}
+	if err := life(false); err != io.EOF {
+		t.Fatalf("descendant still holds its pipe after late Stop: %v", err)
 	}
 }
 
 func TestTUIRunStopDuringOutputStartsGraceAtOnce(t *testing.T) {
-	oldExe, oldGrace := tuiExecutable, tuiStopGrace
-	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
-	tuiStopGrace = time.Second
-	dir := t.TempDir()
-	pidFile := filepath.Join(dir, "pid")
-	ready := fifo(t, filepath.Join(dir, "ready"))
-	script := filepath.Join(dir, "gap")
-	write(t, script, "#!/bin/sh\n(trap '' INT TERM; echo > \""+ready+"\"; exec /bin/sleep 30) >/dev/null 2>&1 &\necho $! > \""+pidFile+"\"\nread ok < \""+ready+"\"\necho started\n")
-	if err := os.Chmod(script, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	tuiExecutable = func() (string, error) { return script, nil }
+	dir := tuiHook(t, time.Second, `
+(trap '' INT TERM; exec 3>life; echo > ready; exec /bin/sleep 30) >/dev/null 2>&1 &
+read ok < ready
+echo started
+wait
+`)
+	life := hookLifetime(t, dir)
 	r := &execRunner{}
 	ch := make(chan tea.Msg, 64)
 	var stopped time.Time
 	var dead time.Duration
+	var readErr error
 	r.start([]tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(msg tea.Msg) {
-		if _, ok := msg.(jobOutputMsg); ok {
-			time.Sleep(300 * time.Millisecond)
+		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
 			stopped = time.Now()
 			r.cancel()
-			pid, _ := strconv.Atoi(strings.TrimSpace(readString(t, pidFile)))
-			for syscall.Kill(pid, 0) == nil && time.Since(stopped) < 3*time.Second {
-				time.Sleep(20 * time.Millisecond)
-			}
+			readErr = life(true)
 			dead = time.Since(stopped)
 		}
 		ch <- msg
@@ -240,8 +329,50 @@ func TestTUIRunStopDuringOutputStartsGraceAtOnce(t *testing.T) {
 			break
 		}
 	}
-	if dead > 1600*time.Millisecond {
-		t.Fatalf("descendant outlived the %v grace by running %v after Stop while output was still delivered", tuiStopGrace, dead)
+	if stopped.IsZero() || readErr != io.EOF || dead > 1600*time.Millisecond {
+		t.Fatalf("descendant pipe after Stop during output: %v after %v (grace %v)", readErr, dead, tuiStopGrace)
+	}
+}
+
+func tuiHook(t *testing.T, grace time.Duration, body string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), `hook '"$dir`)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fifo(t, filepath.Join(dir, "ready"))
+	script := filepath.Join(dir, "gap")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nset -eu\ncd \"${0%/*}\"\n"+body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	oldExe, oldGrace := tuiExecutable, tuiStopGrace
+	t.Cleanup(func() { tuiExecutable, tuiStopGrace = oldExe, oldGrace })
+	tuiStopGrace = grace
+	tuiExecutable = func() (string, error) { return script, nil }
+	return dir
+}
+
+func hookLifetime(t *testing.T, dir string) func(bool) error {
+	t.Helper()
+	fd, err := unix.Open(fifo(t, filepath.Join(dir, "life")), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { unix.Close(fd) })
+	return func(wait bool) error {
+		if err := unix.SetNonblock(fd, !wait); err != nil {
+			return err
+		}
+		for {
+			n, err := unix.Read(fd, make([]byte, 1))
+			if err == unix.EINTR {
+				continue
+			}
+			if n == 0 && err == nil {
+				return io.EOF
+			}
+			return err
+		}
 	}
 }
 
