@@ -1200,7 +1200,7 @@ func (r *addRun) guard() error {
 		for _, id := range sortedIDs(view.Components) {
 			c := view.Components[id]
 			for _, entry := range selectedEntries(c, c.Store, root) {
-				if global == (entry.Project == "") {
+				if dest := entryHome(r.home, entry); dest == r.root() || sameFile(dest, r.root()) {
 					owners.claim(id, entry.Skills)
 				}
 			}

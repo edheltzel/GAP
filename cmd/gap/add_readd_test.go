@@ -149,6 +149,27 @@ func TestReaddConfiguredSkillScope(t *testing.T) {
 	}
 }
 
+func TestGlobalAddFromHomePreservesProjectSkill(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	t.Chdir(e.home)
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"util-skill\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n")
+	write(t, filepath.Join(e.home, "astro.config.mjs"), "")
+	path := filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md")
+	const original = "project-owned skill\n"
+	write(t, path, original)
+
+	stderr := expectAddExit(t, 1, addGlobalArgs("add", e.remote, "--id", "util"))
+	if !strings.Contains(stderr, "skill util-skill is already installed by dist") {
+		t.Errorf("missing project owner: %s", stderr)
+	}
+	if got := readString(t, path); got != original {
+		t.Errorf("global add replaced project skill with %q", got)
+	}
+	if fileExists(userConfigFile(e.home)) || fileExists(filepath.Join(userConfigDir(e.home), "gap.lock")) {
+		t.Error("rejected add wrote a registration or lock")
+	}
+}
+
 func TestAddProjectCannotMaskGlobalOwner(t *testing.T) {
 	e := newUtilityEnv(t, readdManifest)
 	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"util-skill\"]\n")
