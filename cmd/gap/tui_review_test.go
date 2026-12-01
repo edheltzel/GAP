@@ -76,7 +76,7 @@ func TestTUIVersionEditKeepsWorkingRefOnFailure(t *testing.T) {
 		typeKeys(m, "backspace")
 	}
 	typeKeys(m, "v2", "enter", "enter")
-	if len(*handed) != 1 || !slices.Equal((*handed)[0], []string{"update", "--tui-from-ref=main", "--tui-to-ref=v2", "--", "-x"}) || m.note != "-x now follows v2." {
+	if len(*handed) != 1 || !slices.Equal((*handed)[0], []string{"update", "--tui-from-ref=main", "--tui-to-ref=v2", "--", "-x"}) || m.note != "-x: configured ref main, locked ref v2. Refresh before retrying." {
 		t.Fatalf("version handoff %q, note %q", *handed, m.note)
 	}
 	if got := readString(t, cfg); !strings.Contains(got, "ref = \"main\"") {

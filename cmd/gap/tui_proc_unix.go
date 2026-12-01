@@ -5,8 +5,11 @@ package main
 import (
 	"bytes"
 	"errors"
+	"golang.org/x/sys/unix"
 	"io"
+	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"syscall"
 	"time"
@@ -14,6 +17,36 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 )
+
+func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
+	ownGroup(cmd)
+	noop := func() error { return nil }
+	f, ok := cmd.Stdin.(*os.File)
+	if !ok {
+		return noop, nil
+	}
+	fd := int(f.Fd())
+	pg, e := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	if errors.Is(e, unix.ENOTTY) {
+		return noop, nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	if pg != unix.Getpgrp() {
+		return nil, errors.New("terminal belongs to a different foreground process group")
+	}
+	cmd.SysProcAttr.Foreground = true
+	cmd.SysProcAttr.Ctty = fd
+	return func() error {
+		ignored := signal.Ignored(syscall.SIGTTOU)
+		if !ignored {
+			signal.Ignore(syscall.SIGTTOU)
+			defer signal.Reset(syscall.SIGTTOU)
+		}
+		return unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, pg)
+	}, nil
+}
 
 func ownGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

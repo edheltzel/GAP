@@ -97,7 +97,7 @@ func (h *handoff) Run() error {
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt)
-	runErr := h.cmd.Run()
+	runErr := runForeground(h.cmd)
 	signal.Stop(sigs)
 	if h.after != nil {
 		h.note = h.after(runErr)
@@ -110,6 +110,60 @@ func (h *handoff) Run() error {
 		}
 	}
 	return runErr
+}
+
+func lockTUICommand(cmd *exec.Cmd) (func(), error) {
+	if len(cmd.Args) > 1 {
+		switch cmd.Args[1] {
+		case "update", "remove", "check", "sync", "add", "restore", "pin", "doctor", "init", "uninstall", "self-update":
+			home, e := os.UserHomeDir()
+			if e != nil {
+				return nil, e
+			}
+			return giveTUILock(cmd, home)
+		}
+	}
+	return nil, nil
+}
+
+func (c *childCmd) releaseAfterGroup(gone bool) {
+	if c.releaseMutation == nil {
+		return
+	}
+	if gone || c.Process == nil {
+		c.releaseMutation()
+		return
+	}
+	go func() {
+		for !groupGone(c.Process.Pid, time.Second) {
+		}
+		c.releaseMutation()
+	}()
+}
+
+func runForeground(cmd *exec.Cmd) (err error) {
+	release, e := lockTUICommand(cmd)
+	if e != nil {
+		return e
+	}
+	if release == nil {
+		return cmd.Run()
+	}
+	c := childCmd{Cmd: cmd, releaseMutation: release}
+	restore, e := foregroundGroup(cmd)
+	if e != nil {
+		release()
+		return e
+	}
+	cmd.WaitDelay = tuiStopGrace
+	err = cmd.Run()
+	gone, forced, signalled := c.settle(false)
+	c.releaseAfterGroup(gone)
+	err = errors.Join(err, restore())
+	if !gone || forced || signalled {
+		err = errors.Join(err, errors.New("a hook process continued after the foreground command exited"))
+	}
+	return err
 }
 
 func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
@@ -267,17 +321,7 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 				var gone bool
 				gone, forced, signalledGroup = child.settle(cancelled)
 				lingering = !gone
-				if child.releaseMutation != nil {
-					if gone {
-						child.releaseMutation()
-					} else {
-						go func(pid int, release func()) {
-							for !groupGone(pid, time.Second) {
-							}
-							release()
-						}(child.Process.Pid, child.releaseMutation)
-					}
-				}
+				child.releaseAfterGroup(gone)
 			}
 			stop()
 			if drained != nil {
@@ -323,20 +367,12 @@ func runJob(ctx context.Context, i int, job tuiJob, send func(tea.Msg), started 
 	}
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.out, cmd.in = pw, pr
-	if len(job.args) > 0 {
-		switch job.args[0] {
-		case "update", "remove", "check", "sync", "add", "restore", "pin", "doctor", "init", "uninstall", "self-update":
-			home, e := os.UserHomeDir()
-			if e == nil {
-				cmd.releaseMutation, e = giveTUILock(cmd.Cmd, home)
-			}
-			if e != nil {
-				pw.Close()
-				pr.Close()
-				send(jobOutputMsg{i: i, line: e.Error()})
-				return nil, 1, e, nil
-			}
-		}
+	cmd.releaseMutation, err = lockTUICommand(cmd.Cmd)
+	if err != nil {
+		pw.Close()
+		pr.Close()
+		send(jobOutputMsg{i: i, line: err.Error()})
+		return nil, 1, err, nil
 	}
 	if err := cmd.Start(); err != nil {
 		if cmd.releaseMutation != nil {

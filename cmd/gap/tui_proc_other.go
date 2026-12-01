@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+func foregroundGroup(*exec.Cmd) (func() error, error) { return func() error { return nil }, nil }
+
 func ownGroup(*exec.Cmd) {}
 
 func interruptGroup(pid int) error {

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -257,8 +259,17 @@ func (m *tuiModel) moveVersion(id, old, ref string) tea.Cmd {
 
 func (m *tuiModel) restoreVersion(id, old, ref string) string {
 	lk, err := readLock(userConfigDir(m.home))
-	if err == nil && lk.Components[id].Ref == ref {
+	b, e := os.ReadFile(userConfigFile(m.home))
+	cc, ok, ce := readComponentConfig(string(b), id)
+	if err != nil || e != nil || ce != nil || !ok {
+		return id + ": cannot verify the configured and locked refs. Refresh before retrying."
+	}
+	locked := lk.Components[id].Ref
+	if cc.Ref == ref && locked == ref {
 		return id + " now follows " + ref + "."
+	}
+	if cc.Ref != old || locked != "" && locked != old {
+		return fmt.Sprintf("%s: configured ref %s, locked ref %s. Refresh before retrying.", id, cc.Ref, cmp.Or(locked, "unpinned"))
 	}
 	return id + " stays on " + old + ": the locked version did not move to " + ref + "."
 }
@@ -283,21 +294,37 @@ func updateSelectedRef(id, old, ref string) error {
 	if !ok || cc.Repo == "" || cc.Ref != old {
 		return errors.New("the selected package ref has changed; refresh the TUI")
 	}
-	if _, err := readLock(userConfigDir(home)); err != nil {
-		return err
+	return updateUtilitiesAtRef(id, old, ref)
+}
+
+func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
+	if ref == "" {
+		return writeLock(userConfigDir(home), lk)
 	}
-	if err := setComponentFields(path, id, []configField{{"ref", ref}}); err != nil {
-		return err
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigs)
+	path := userConfigFile(home)
+	text, e := readOptional(path)
+	if e != nil {
+		return e
 	}
-	runErr := updateUtilities(id)
-	lk, err := readLock(userConfigDir(home))
-	if err != nil {
-		return errors.Join(runErr, err, setComponentFields(path, id, []configField{{"ref", old}}))
+	cc, ok, e := readComponentConfig(text, id)
+	if e != nil || !ok || cc.Ref != old {
+		return errors.New("the configured ref changed before the pin was ready")
 	}
-	if lk.Components[id].Ref != ref {
-		return errors.Join(runErr, setComponentFields(path, id, []configField{{"ref", old}}))
+	if e = setComponentFields(path, id, []configField{{"ref", ref}}); e != nil {
+		return e
 	}
-	return runErr
+	if e = writeLock(userConfigDir(home), lk); e != nil {
+		return errors.Join(e, setComponentFields(path, id, []configField{{"ref", old}}))
+	}
+	select {
+	case <-sigs:
+		return errors.New("interrupted after saving the configured and locked refs")
+	default:
+		return nil
+	}
 }
 
 // enabledNow says where the item is on or off today, for every scope the form can save to.

@@ -427,6 +427,10 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 }
 
 func updateUtilities(id string) (resultErr error) {
+	return updateUtilitiesAtRef(id, "", "")
+}
+
+func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	work := beginWorking("Reading gap.toml")
 	defer work.end()
 	home, repoRoot, err := gapHomes()
@@ -444,6 +448,14 @@ func updateUtilities(id string) (resultErr error) {
 	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "")
 	if err != nil {
 		return err
+	}
+	if ref != "" {
+		c := d.Components[id]
+		if !c.User || c.Ref != old {
+			return errors.New("the effective ref differs from the selected version")
+		}
+		c.Ref = ref
+		d.Components[id] = c
 	}
 	var ids []string
 	for _, cid := range sortedIDs(d.Components) {
@@ -530,7 +542,7 @@ func updateUtilities(id string) (resultErr error) {
 		} else if pinned {
 			baselines[cid] = storePath(home, cid, prev.Commit)
 		}
-		if pinned && prev.Commit == commit && prev.Ref == c.Ref {
+		if pinned && prev.Commit == commit && prev.Ref == c.Ref && ref == "" {
 			out.done(true, cid+" is up to date"+pinLabel(prev))
 		} else {
 			work.set("Fetching " + cid + " at " + commit[:7])
@@ -543,7 +555,7 @@ func updateUtilities(id string) (resultErr error) {
 			}
 			work.end()
 			lk.Components[cid] = pin
-			if err := writeLock(userConfigDir(home), lk); err != nil {
+			if err := saveSelectedPin(home, cid, old, ref, lk); err != nil {
 				return err
 			}
 			updated++
