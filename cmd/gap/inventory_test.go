@@ -137,9 +137,35 @@ func TestProjectInventoryKeepsItemWithoutStore(t *testing.T) {
 	}
 }
 
+func TestDistroPinRefRoundTrips(t *testing.T) {
+	for _, shell := range []string{"sh", "fish"} {
+		path, err := exec.LookPath(shell)
+		if err != nil && shell != "sh" {
+			continue
+		}
+		for _, ref := range []string{`owner's-branch`, `slash\'quote`} {
+			fix := lockRepair("dist", component{Ref: ref})
+			args := []string{"-c", `printf '<%s>' ` + strings.TrimPrefix(fix, "gap pin ")}
+			if shell == "fish" {
+				args = append([]string{"--no-config"}, args...)
+			}
+			if out, err := exec.Command(path, args...).CombinedOutput(); err != nil || string(out) != "<dist@"+ref+">" {
+				t.Errorf("%s ref %q: %q (%v)", shell, ref, out, err)
+			}
+		}
+	}
+}
+
 func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
-	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	pin := addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = "+tomlString(e.remote)+"\nref = \"master\"\n")
+	if err := writeLock(e.repo, lockFile{Components: map[string]lockEntryM1{"dist": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(e.remote, "branch", "next"); err != nil {
+		t.Fatal(err)
+	}
 	other := filepath.Join(t.TempDir(), `my $proj'ect\\end\`)
 	repo := canonicalRoot(t.TempDir())
 	if _, err := git(repo, "init", "-q"); err != nil {
@@ -150,7 +176,9 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
 	}
 	here, there := canonicalRoot(e.project), canonicalRoot(other)
-	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}, {Root: sub}}); err != nil {
+	dist := filepath.Join(repo, "dist")
+	write(t, projectConfigFile(dist), "[components.dist]\nref = \"next\"\n")
+	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}, {Root: sub}, {Root: dist}}); err != nil {
 		t.Fatal(err)
 	}
 	m := newTUIModel(e.home, e.repo, e.project, darkPalette)
@@ -161,8 +189,9 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		here:  "run `gap update util`",
 		there: " && gap update util`",
 		sub:   "inside the Git repo " + repo + ",",
+		dist:  "run `cd " + shellQuote(dist) + " && gap pin dist@next`",
 	}
-	copies := map[string]string{here: "gap update util", sub: ""}
+	copies := map[string]string{here: "gap update util", sub: "", dist: "cd " + shellQuote(dist) + " && gap pin dist@next"}
 	for i, p := range m.projects {
 		m.sel[tabProjects] = i
 		s := screen(m)
@@ -225,8 +254,14 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		}
 		press(m, "esc")
 	}
-	if len(m.projects) != 3 {
+	if len(m.projects) != 4 {
 		t.Fatalf("projects = %+v", m.projects)
+	}
+	if code := run([]string{"pin", "dist@next"}); code != 0 {
+		t.Fatalf("pin from outside the nested project exited %d", code)
+	}
+	if row := projectInventory(e.home, e.repo, projectRecord{Root: dist}, nil); row.Err != nil {
+		t.Fatalf("distro pin did not repair the nested project: %v", row.Err)
 	}
 }
 

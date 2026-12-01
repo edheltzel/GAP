@@ -364,7 +364,7 @@ func lockRepair(id string, c component) string {
 	arg := id + "@" + c.Ref
 	word := arg
 	if strings.IndexFunc(arg, shellSpecial) >= 0 {
-		word = shellQuote(arg)
+		word = quoteRepairWord(arg)
 	}
 	if strings.HasPrefix(arg, "-") {
 		word = "-- " + word
@@ -380,7 +380,11 @@ type lockRepairError struct {
 	top    string
 }
 
-var repairPathEscapes = strings.NewReplacer("'", `'\''`, `\`, `'\\'`)
+var repairWordEscapes = strings.NewReplacer("'", `'\''`, `\`, `'\\'`)
+
+func quoteRepairWord(s string) string {
+	return "'" + repairWordEscapes.Replace(s) + "'"
+}
 
 func (e *lockRepairError) command() string {
 	if e.top != "" {
@@ -388,7 +392,7 @@ func (e *lockRepairError) command() string {
 	}
 	fix := lockRepair(e.id, e.c)
 	if e.dir != "" {
-		fix = "cd '" + repairPathEscapes.Replace(e.dir) + "' && " + fix
+		fix = "cd " + quoteRepairWord(e.dir) + " && " + fix
 	}
 	return fix
 }

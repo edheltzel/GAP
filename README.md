@@ -386,7 +386,7 @@ load = "project"
 files = ["astro.config.*", "apps/site/astro.config.*"]
 ```
 
-Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package. On the TUI Projects view, that hint for a project other than the one `gap tui` started in begins with `cd <its folder> &&`, so it works pasted anywhere, and `y` copies it. A project folder inside another Git repo gets no command: gap uses that root's settings there, so the hint says to check the ref with `gap status` from the root.
+Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package. On the TUI Projects view, that hint for a project other than the one `gap tui` started in begins with `cd <its folder> &&`, so it works pasted anywhere, and `y` copies it. For a project folder inside another Git repo, `gap update` reads the enclosing root's settings, so the hint points to `gap status` at that root instead. The distro `gap pin` command includes the requested ref and remains available to copy.
 
 ### Choose what syncs
 
