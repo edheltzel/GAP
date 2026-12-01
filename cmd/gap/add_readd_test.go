@@ -55,6 +55,12 @@ func TestReaddDisabledProject(t *testing.T) {
 func TestReaddMalformedProject(t *testing.T) {
 	for key, override := range map[string]string{
 		"color":      "color = false\n",
+		"names":      "names = true\n",
+		"agents":     "agents = false\n",
+		"copy":       "copy = \"false\"\n",
+		"load":       "load = \"nowhere\"\n",
+		"enabled":    "enabled = \"false\"\n",
+		"ref":        "ref = false\n",
 		"when.files": "[components.util.skills.util-skill]\nwhen.files = \"not-an-array\"\n",
 	} {
 		t.Run(key, func(t *testing.T) {
@@ -62,7 +68,7 @@ func TestReaddMalformedProject(t *testing.T) {
 			args := addProjectArgs("add", e.remote, "--id", "util")
 			expectAddExit(t, 0, args)
 			path := projectConfigFile(e.project)
-			write(t, path, readString(t, path)+override)
+			write(t, path, "[components.util]\n"+override)
 			check := unchangedRegistration(t, e)
 			stderr := expectAddExit(t, 1, args)
 			if !strings.Contains(stderr, path) || !strings.Contains(stderr, key) {
@@ -88,6 +94,26 @@ func TestReaddCandidateManifest(t *testing.T) {
 	if !e.exists(".agents/skills/new/SKILL.md") {
 		t.Error("re-add did not install the candidate skill")
 	}
+}
+
+func TestReaddImplicitSkillConflict(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addGlobalArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	other := t.TempDir()
+	writeUtilityRepo(t, other, readdManifest)
+	commitAll(t, other)
+	expectAddExit(t, 0, addGlobalArgs("add", other, "--id", "other", "--rename", "shared"))
+	write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"shared\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "shared", "SKILL.md"), "---\nname: shared\ndescription: candidate\n---\n")
+	commitAll(t, e.remote)
+	write(t, projectConfigFile(e.project), "[components.util.skills.shared]\nload = \"off\"\n")
+	check := unchangedRegistration(t, e)
+	stderr := expectAddExit(t, 1, append(args, "-s", "util-skill"))
+	if !strings.Contains(stderr, "skill shared is already installed by other") {
+		t.Errorf("missing owner: %s", stderr)
+	}
+	check()
 }
 
 func TestReaddMaskedGlobalSource(t *testing.T) {

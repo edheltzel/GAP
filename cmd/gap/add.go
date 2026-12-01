@@ -539,6 +539,7 @@ type addRun struct {
 	chosen                           []addSkill
 	agents, subagents, skipped       []string
 	explicit                         map[string]bool
+	owners                           skillOwners
 	copyMode                         bool
 	state                            stateFile
 	env                              agentEnv
@@ -1150,6 +1151,15 @@ func (r *addRun) root() string {
 	return r.projectRoot
 }
 
+type skillOwners map[string]string
+
+func (owners skillOwners) check(name string) error {
+	if owner := owners[name]; owner != "" {
+		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
+	}
+	return nil
+}
+
 func (r *addRun) guard() error {
 	global := r.scope == "global"
 	others := distro{Components: maps.Clone(r.d.Components)}
@@ -1157,22 +1167,35 @@ func (r *addRun) guard() error {
 	if err := loadLocalManifests(r.home, others, r.lk, nil); err != nil {
 		return err
 	}
+	r.owners = skillOwners{}
+	claim := func(id string, names []string) {
+		for _, name := range names {
+			if r.owners[name] == "" {
+				r.owners[name] = id
+			}
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(r.state.Components)) {
+		if id == r.id {
+			continue
+		}
+		entry := r.state.Components[id]
+		if global {
+			claim(id, entry.Skills)
+		} else {
+			claim(id, entry.ProjectSkills[r.root()])
+		}
+	}
+	if global {
+		for _, id := range sortedIDs(others.Components) {
+			if c := others.Components[id]; !c.Disabled && !c.ProjectOnly {
+				claim(id, c.Skills)
+			}
+		}
+	}
 	for _, c := range r.chosen {
-		owner := ""
-		for _, oid := range slices.Sorted(maps.Keys(r.state.Components)) {
-			entry := r.state.Components[oid]
-			if oid != r.id && owner == "" && (global && slices.Contains(entry.Skills, c.install) || !global && slices.Contains(entry.ProjectSkills[r.root()], c.install)) {
-				owner = oid
-			}
-		}
-		for _, oid := range sortedIDs(others.Components) {
-			other := others.Components[oid]
-			if owner == "" && global && !other.Disabled && !other.ProjectOnly && slices.Contains(other.Skills, c.install) {
-				owner = oid
-			}
-		}
-		if owner != "" {
-			return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", c.install, owner, owner)
+		if err := r.owners.check(c.install); err != nil {
+			return err
 		}
 	}
 	return nil

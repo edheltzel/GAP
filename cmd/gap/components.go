@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -242,32 +241,38 @@ func applyManifest(c component, store string) (component, error) {
 // componentSkills reads an optional names list plus an optional [components.<id>.skills] table.
 // names narrows the manifest's skills. The skills table only sets a load level for one of them.
 func componentSkills(table map[string]any) ([]string, map[string]skillSpec, error) {
-	raw, named := table["names"]
-	list, ok := raw.([]string)
-	if named && !ok {
-		return nil, nil, fmt.Errorf("names must be a string array")
-	}
-	seen := map[string]bool{}
-	var names []string
-	for _, name := range list {
-		if name == "" || seen[name] {
-			return nil, nil, fmt.Errorf("names has an empty or repeated entry")
-		}
-		seen[name] = true
-		names = append(names, name)
+	names, err := componentNames(table)
+	if err != nil {
+		return nil, nil, err
 	}
 	set, err := skillSettings(table)
 	if err != nil {
 		return nil, nil, err
 	}
-	if named {
+	if names != nil {
 		for name := range set {
-			if !seen[name] {
+			if !slices.Contains(names, name) {
 				return nil, nil, fmt.Errorf("skill %s is not in names", name)
 			}
 		}
 	}
 	return names, set, nil
+}
+
+func componentNames(table map[string]any) ([]string, error) {
+	raw, named := table["names"]
+	names, ok := raw.([]string)
+	if named && !ok {
+		return nil, errors.New("names must be a string array")
+	}
+	seen := map[string]bool{}
+	for _, name := range names {
+		if name == "" || seen[name] {
+			return nil, errors.New("names has an empty or repeated entry")
+		}
+		seen[name] = true
+	}
+	return slices.Clone(names), nil
 }
 
 func skillSettings(table map[string]any) (map[string]skillSpec, error) {
@@ -289,7 +294,8 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 			return nil, fmt.Errorf("skill %s must be a table", name)
 		}
 		s := skillSpec{}
-		if load, ok := spec["load"].(string); ok {
+		if raw, present := spec["load"]; present {
+			load, _ := raw.(string)
 			switch load {
 			case "always", "listed", "project", "command", "off":
 				s.Load = load
@@ -297,7 +303,11 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 				return nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
 			}
 		}
-		if when, ok := spec["when"].(map[string]any); ok {
+		if raw, present := spec["when"]; present {
+			when, ok := raw.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("skill %s when must be a table", name)
+			}
 			if files, ok := when["files"].([]string); ok {
 				s.WhenFiles = files
 			} else if _, present := when["files"]; present {
@@ -666,7 +676,7 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 	return resolveEffectivePins(repoRoot, home, projectRoot, profile, stores, nil, nil)
 }
 
-func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *storeCache, files map[string]string, pins map[string]lockEntryM1) (distro, lockFile, error) {
+func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *storeCache, files map[string]string, candidate *addCandidate) (distro, lockFile, error) {
 	d, lk, err := readPins(repoRoot)
 	if err != nil {
 		return distro{}, lockFile{}, err
@@ -675,9 +685,9 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	for id, pin := range pins {
-		if c := d.Components[id]; !c.ProjectOnly && !c.Disabled {
-			if _, err := validateCandidate(c, storePath(home, id, pin.Commit), ""); err != nil {
+	if candidate != nil {
+		if c := d.Components[candidate.id]; !c.ProjectOnly && !c.Disabled {
+			if _, err := candidate.validate(c, home, ""); err != nil {
 				return distro{}, lockFile{}, err
 			}
 		}
@@ -686,9 +696,9 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	for id, pin := range pins {
-		store := storePath(home, id, pin.Commit)
-		c, err := validateCandidate(d.Components[id], store, projectRoot)
+	if candidate != nil {
+		id := candidate.id
+		c, err := candidate.validate(d.Components[id], home, projectRoot)
 		if err != nil {
 			return distro{}, lockFile{}, err
 		}
@@ -702,7 +712,9 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	if err != nil {
 		return distro{}, lockFile{}, fmt.Errorf("%s: %w", filepath.Join(userConfigDir(home), "gap.lock"), err)
 	}
-	maps.Copy(userLk.Components, pins)
+	if candidate != nil {
+		userLk.Components[candidate.id] = candidate.pin
+	}
 	for id, c := range d.Components {
 		if !c.User {
 			continue
@@ -728,13 +740,23 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	return d, lk, nil
 }
 
-func validateCandidate(c component, store, projectRoot string) (component, error) {
+type addCandidate struct {
+	id     string
+	pin    lockEntryM1
+	owners skillOwners
+}
+
+func (p addCandidate) validate(c component, home, projectRoot string) (component, error) {
+	store := storePath(home, p.id, p.pin.Commit)
 	c, err := applyManifest(c, store)
 	if err != nil || c.Disabled {
 		return c, err
 	}
 	for _, entry := range selectedEntries(c, store, projectRoot) {
 		for _, name := range entry.Skills {
+			if err := p.owners.check(name); err != nil {
+				return component{}, err
+			}
 			if entrySkillDir(entry, name) == "" {
 				return component{}, fmt.Errorf("package %s: no source for selected skill %s under %s", c.ID, name, filepath.Join(store, c.SkillPath))
 			}

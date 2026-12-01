@@ -69,27 +69,38 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 		return componentConfig{}, false, nil
 	}
 	cc := componentConfig{From: map[string]string{}}
-	cc.Repo, _ = table["repo"].(string)
-	cc.Ref, _ = table["ref"].(string)
-	cc.Path, _ = table["path"].(string)
-	cc.Load, _ = table["load"].(string)
-	if enabled, ok := table["enabled"].(bool); ok {
-		cc.Enabled = &enabled
-	}
-	if raw, set := table["pin"]; set {
-		pin, ok := raw.(bool)
-		if !ok {
-			return componentConfig{}, false, fmt.Errorf("components.%s pin must be true or false", id)
+	for key, dst := range map[string]*string{"repo": &cc.Repo, "ref": &cc.Ref, "path": &cc.Path, "load": &cc.Load} {
+		if raw, set := table[key]; set {
+			value, ok := raw.(string)
+			if !ok {
+				return componentConfig{}, false, fmt.Errorf("components.%s %s must be a string", id, key)
+			}
+			*dst = value
 		}
-		cc.Pin = &pin
+	}
+	if _, set := table["load"]; set && cc.Load != "project" && cc.Load != "global" {
+		return componentConfig{}, false, fmt.Errorf("components.%s load must be \"global\" or \"project\"", id)
+	}
+	for key, dst := range map[string]**bool{"enabled": &cc.Enabled, "pin": &cc.Pin} {
+		if raw, set := table[key]; set {
+			value, ok := raw.(bool)
+			if !ok {
+				return componentConfig{}, false, fmt.Errorf("components.%s %s must be true or false", id, key)
+			}
+			*dst = &value
+		}
 	}
 	if cc.Color, err = componentColor(id, table); err != nil {
 		return componentConfig{}, false, err
 	}
-	cc.Names, _ = table["names"].([]string)
-	cc.Agents, _ = table["agents"].([]string)
-	cc.Copy, _ = table["copy"].(bool)
-	cc.Subagents, _ = table["subagents"].([]string)
+	if cc.Names, err = componentNames(table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	var targets component
+	if err := applyTargets(&targets, table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	cc.Agents, cc.Copy, cc.Subagents = targets.Agents, targets.Copy, targets.Subagents
 	if cc.Skills, err = skillSettings(table); err != nil {
 		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
 	}
@@ -288,7 +299,8 @@ func (r *addRun) writeConfig(global bool, base componentConfig, sel addSelection
 		}
 	}
 	if r.readd {
-		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, map[string]lockEntryM1{r.id: r.pin}); err != nil {
+		candidate := &addCandidate{id: r.id, pin: r.pin, owners: r.owners}
+		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, candidate); err != nil {
 			return err
 		}
 	}
