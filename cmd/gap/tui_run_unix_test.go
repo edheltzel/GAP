@@ -22,6 +22,50 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func TestTUIHandoffInterruptsLockWait(t *testing.T) {
+	const helper = "GAP_TEST_HANDOFF_LOCK_WAIT"
+	if os.Getenv(helper) == "1" {
+		cmd := exec.Command("true", "update")
+		h := handoff{cmd: cmd, in: strings.NewReader("\n"), out: os.Stdout, err: os.Stderr}
+		err := h.Run()
+		if !errors.Is(err, context.Canceled) || cmd.Process != nil {
+			t.Fatalf("interrupted handoff: process=%v error=%v", cmd.Process, err)
+		}
+		return
+	}
+	home := t.TempDir()
+	release, err := lockGapMutations(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestTUIHandoffInterruptsLockWait$")
+	child.Env = append(os.Environ(), "HOME="+home, helper+"=1")
+	out, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	r := bufio.NewReader(out)
+	if line, err := r.ReadString('\n'); err != nil || line != "gap update\n" {
+		t.Fatalf("handoff not ready: %q, %v", line, err)
+	}
+	if err := child.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	tail, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(); err != nil {
+		t.Fatalf("handoff: %v: %s", err, tail)
+	}
+}
+
 func TestMCPServerForegroundStoppedChild(t *testing.T) {
 	_, base := mcpReadFixture(t)
 	script := filepath.Join(base, "gap")
@@ -32,7 +76,7 @@ func TestMCPServerForegroundStoppedChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, script, "update", "--tui-from-ref=old", "--tui-to-ref=new")
-	if e := runForeground(cmd); e == nil || ctx.Err() != nil {
+	if e := runForeground(ctx, cmd); e == nil || ctx.Err() != nil {
 		t.Fatal("handoff did not cancel a stopped child", e, ctx.Err())
 	}
 	if _, e := os.Stat(filepath.Join(os.Getenv("HOME"), "finished-save")); e != nil {
@@ -64,7 +108,7 @@ func TestMCPServerForegroundTerminalSettlement(t *testing.T) {
 		}
 		defer r.Close()
 		cmd.ExtraFiles = []*os.File{w}
-		e := runForeground(cmd)
+		e := runForeground(t.Context(), cmd)
 		w.Close()
 		if err := r.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 			t.Fatal(err)

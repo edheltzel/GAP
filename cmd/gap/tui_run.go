@@ -92,13 +92,12 @@ func (h *handoff) SetStderr(w io.Writer) { h.err = w }
 func (h *handoff) Run() error {
 	h.ran = true
 	h.cmd.Stdin, h.cmd.Stdout, h.cmd.Stderr = h.in, h.out, h.err
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	if len(h.cmd.Args) > 1 {
 		fmt.Fprintf(h.out, "gap %s\n\n", h.cmd.Args[1])
 	}
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt)
-	runErr := runForeground(h.cmd)
-	signal.Stop(sigs)
+	runErr := runForeground(ctx, h.cmd)
+	stop()
 	if h.after != nil {
 		h.note = h.after(runErr)
 	}
@@ -112,7 +111,7 @@ func (h *handoff) Run() error {
 	return runErr
 }
 
-func lockTUICommand(cmd *exec.Cmd) (func(), error) {
+func lockTUICommand(ctx context.Context, cmd *exec.Cmd) (func(), error) {
 	if len(cmd.Args) > 1 {
 		switch cmd.Args[1] {
 		case "update", "remove", "check", "sync", "add", "restore", "pin", "doctor", "init", "uninstall", "self-update":
@@ -120,7 +119,7 @@ func lockTUICommand(cmd *exec.Cmd) (func(), error) {
 			if e != nil {
 				return nil, e
 			}
-			return giveTUILock(cmd, home)
+			return giveTUILock(ctx, cmd, home)
 		}
 	}
 	return nil, nil
@@ -141,12 +140,15 @@ func (c *childCmd) releaseAfterGroup(gone bool) {
 	}()
 }
 
-func runForeground(cmd *exec.Cmd) (err error) {
-	release, e := lockTUICommand(cmd)
+func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
+	release, e := lockTUICommand(ctx, cmd)
 	if e != nil {
 		return e
 	}
 	if release == nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return cmd.Run()
 	}
 	c := childCmd{Cmd: cmd, releaseMutation: release}
@@ -156,7 +158,9 @@ func runForeground(cmd *exec.Cmd) (err error) {
 		return e
 	}
 	cmd.WaitDelay = tuiStopGrace
-	err = waitForeground(cmd)
+	if err = ctx.Err(); err == nil {
+		err = waitForeground(cmd)
+	}
 	return errors.Join(err, c.settle(), restore())
 }
 
@@ -356,7 +360,7 @@ func runJob(ctx context.Context, i int, job tuiJob, send func(tea.Msg), started 
 	}
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.out, cmd.in = pw, pr
-	cmd.releaseMutation, err = lockTUICommand(cmd.Cmd)
+	cmd.releaseMutation, err = lockTUICommand(ctx, cmd.Cmd)
 	if err != nil {
 		pw.Close()
 		pr.Close()
