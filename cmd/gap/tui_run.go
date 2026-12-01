@@ -132,11 +132,12 @@ func (c *childCmd) interrupt() error {
 		return nil
 	}
 	pgid := c.Process.Pid
-	c.signalled = true
 	c.kill = time.AfterFunc(tuiStopGrace, func() {
 		c.escalate(pgid)
 	})
-	return interruptGroup(pgid)
+	err := interruptGroup(pgid)
+	c.signalled = err == nil
+	return err
 }
 
 func (c *childCmd) escalate(pgid int) {
@@ -147,22 +148,31 @@ func (c *childCmd) escalate(pgid int) {
 	}
 }
 
-func (c *childCmd) settle() (gone, killSent, signalled bool) {
-	if c.Process == nil {
-		return true, false, false
+func (c *childCmd) settle() error {
+	if c.Process == nil || groupGone(c.Process.Pid, 0) {
+		c.disarm()
+		return nil
 	}
 	pgid := c.Process.Pid
-	gone = groupGone(pgid, 0)
+	c.interrupt()
+	gone := groupGone(pgid, tuiStopGrace)
 	if !gone {
-		c.interrupt()
-		gone = groupGone(pgid, tuiStopGrace)
-		if !gone {
-			c.escalate(pgid)
-			gone = groupGone(pgid, 2*time.Second)
-		}
+		c.escalate(pgid)
+		gone = groupGone(pgid, 2*time.Second)
 	}
-	killSent, signalled = c.disarm()
-	return gone, killSent, signalled
+	killSent, signalled := c.disarm()
+	var why string
+	switch {
+	case !gone:
+		why = "could not be killed"
+	case killSent:
+		why = "its process group was sent SIGKILL"
+	case signalled:
+		why = "its process group was sent an interrupt"
+	default:
+		why = "its process group exited before a signal could be sent"
+	}
+	return fmt.Errorf("a hook process kept running after the command exited and %s", why)
 }
 
 func (c *childCmd) closeIn() {
@@ -249,11 +259,14 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 			cancelled := r.stopped || ctx.Err() != nil || signalled
 			r.stop, r.child = nil, nil
 			r.mu.Unlock()
-			lingering, killSent, signalledGroup := false, false, false
 			if child != nil {
-				var gone bool
-				gone, killSent, signalledGroup = child.settle()
-				lingering = !gone
+				if cleanup := child.settle(); cleanup != nil && !cancelled {
+					if code == 0 {
+						code, err = 1, cleanup
+					} else {
+						err = fmt.Errorf("%w; %v", err, cleanup)
+					}
+				}
 			}
 			stop()
 			if drained != nil {
@@ -264,17 +277,7 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 					<-drained
 				}
 			}
-			if !cancelled && (killSent || lingering || signalledGroup) {
-				code = 1
-				why := "was interrupted"
-				if killSent {
-					why = "its process group was sent SIGKILL"
-				}
-				if lingering {
-					why = "could not be killed"
-				}
-				err = fmt.Errorf("a hook process kept running after the command exited and %s", why)
-			}
+
 			send(jobDoneMsg{i: i, code: code, err: err, cancelled: cancelled && code != 0})
 		}
 		send(jobsFinishedMsg{})

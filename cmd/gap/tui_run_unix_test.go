@@ -66,8 +66,39 @@ read ok < ready
 `)
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
-	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "interrupted") {
+	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent an interrupt") {
 		t.Fatalf("done = %+v err %v", done, done[0].err)
+	}
+}
+
+func TestTUIRunFailedCommandKeepsExitStatusAfterCleanup(t *testing.T) {
+	tuiHook(t, 300*time.Millisecond, `
+(echo > ready; exec /bin/sleep 30) &
+read ok < ready
+exit 7
+`)
+	done := doneOf(collect(t, &execRunner{}, []tuiJob{{label: "failed command"}}, nil))[0]
+	var exit *exec.ExitError
+	if done.code != 7 || !errors.As(done.err, &exit) || exit.ExitCode() != 7 || !strings.Contains(done.err.Error(), "hook process") {
+		t.Fatalf("exit code = %d, error = %v", done.code, done.err)
+	}
+}
+
+func TestTUIRunStaleGroupObservationDoesNotReportAnInterrupt(t *testing.T) {
+	tuiHook(t, time.Second, `exit 0`)
+	probe := groupAlive
+	t.Cleanup(func() { groupAlive = probe })
+	first := true
+	groupAlive = func(pgid int) bool {
+		if first {
+			first = false
+			return true
+		}
+		return probe(pgid)
+	}
+	done := doneOf(collect(t, &execRunner{}, []tuiJob{{label: "clean exit"}}, nil))[0]
+	if done.code != 1 || done.err == nil || !strings.Contains(done.err.Error(), "exited before a signal could be sent") {
+		t.Fatalf("exit code = %d, error = %v", done.code, done.err)
 	}
 }
 
