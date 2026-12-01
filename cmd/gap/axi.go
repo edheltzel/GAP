@@ -358,12 +358,8 @@ func retryWith(extra ...string) string {
 	if end < 0 {
 		end = len(args)
 	}
-	head := slices.DeleteFunc(slices.Clone(args[:end]), func(a string) bool {
-		return slices.ContainsFunc(extra, func(e string) bool {
-			return strings.HasPrefix(e, "-") && (a == e || strings.HasPrefix(a, e+"=") || e == "--yes" && (a == "-y" || strings.HasPrefix(a, "-y=")))
-		})
-	})
-	return commandLine(slices.Concat(head, retryFlags, extra, args[end:]))
+	head := slices.Clone(args[:end])
+	return commandLine(slices.Concat(retryFlags, head, extra, args[end:]))
 }
 
 func foreignPrompt(allowPrompt bool, ready func() bool, dest string, splice bool) bool {
