@@ -1159,6 +1159,35 @@ func assertListedSkill(t *testing.T, source, want, absent string) {
 	}
 }
 
+func TestAddFromSubdirOfTabSuffixedRoot(t *testing.T) {
+	e, _, _ := newOverrideEnv(t)
+	root := filepath.Join(t.TempDir(), "project\t")
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+	var code int
+	_, stderr := captureStd(t, func() { code = run(addProjectArgs("add", e.remote, "--id", "util")) })
+	if code != 0 {
+		t.Fatalf("first project add exited %d: %s", code, stderr)
+	}
+	text, err := os.ReadFile(projectConfigFile(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := parseTOML(string(text))
+	if err != nil || config["slug"] != filepath.Base(root) {
+		t.Fatalf("wrong project slug: %q (%v)", text, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agents", "skills", "util-skill", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReaddListExplicitRefWithMalformedProject(t *testing.T) {
 	e, source, next := newOverrideEnv(t)
 	if code := run(addProjectArgs("add", source, "--id", "util")); code != 0 {
@@ -1176,6 +1205,11 @@ func TestReaddListExplicitRefWithMalformedProject(t *testing.T) {
 	assertListedSkill(t, source+"#next", "next-skill", "newer-skill")
 	write(t, projectConfigFile(e.project), "[components.util\n")
 	assertListedSkill(t, source+"#next", "newer-skill", "next-skill")
+	var code int
+	_, stderr := captureStd(t, func() { code = run([]string{"add", source, "--id", "util", "--list"}) })
+	if code != 1 || !strings.Contains(stderr, projectConfigFile(e.project)) {
+		t.Fatalf("implicit preview ignored malformed config: %d, %s", code, stderr)
+	}
 	assertUtilRefs(t, e, "next", next)
 }
 
@@ -1184,13 +1218,17 @@ func TestReaddListLocalUsesCheckoutOrLockedSkills(t *testing.T) {
 	if code := run(addProjectArgs("add", e.remote, "--id", "util")); code != 0 {
 		t.Fatalf("add exited %d", code)
 	}
+	writeOverrideSkill(t, e.remote, "checkout-skill")
+	commitAll(t, e.remote)
 	overrideRef(t, e.project, "next")
+	assertListedSkill(t, e.remote, "checkout-skill", "next-skill")
+	assertUtilRefs(t, e, "master", "")
 	if code := run([]string{"update", "util"}); code != 0 {
 		t.Fatalf("update exited %d", code)
 	}
-	assertListedSkill(t, e.remote, "next-skill", "util-skill")
+	assertListedSkill(t, e.remote, "next-skill", "checkout-skill")
 	overrideRef(t, e.project, "master")
-	assertListedSkill(t, e.remote, "util-skill", "next-skill")
+	assertListedSkill(t, e.remote, "checkout-skill", "next-skill")
 	assertUtilRefs(t, e, "next", next)
 }
 

@@ -233,24 +233,42 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 func TestProjectGitRootPreservesTrailingSpace(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
-	root := filepath.Join(canonicalRoot(t.TempDir()), "project ")
-	write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
-	if err := writeProjects(e.home, []projectRecord{{Root: root}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := git(root, "init", "-q"); err != nil {
-		t.Fatal(err)
-	}
-	msg := loadTUIProjects(e.home, e.repo, e.project, nil)
-	if msg.projErr != nil || len(msg.projects) != 1 {
-		t.Fatalf("load projects: %+v", msg)
-	}
-	if got := repairCommand(msg.projects[0].Err); got != "cd "+shellQuote(root)+" && gap update util" {
-		t.Errorf("missing repair command for %q: %v", root, msg.projects[0].Err)
-	}
-	t.Chdir(filepath.Join(root, ".gap"))
-	if got, err := invokingProjectRoot(); err != nil || got != root {
-		t.Errorf("CLI project root = %q, %v; want %q", got, err, root)
+	for _, name := range []string{"project ", "project\n"} {
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			root := filepath.Join(canonicalRoot(t.TempDir()), name)
+			write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
+			if err := writeProjects(e.home, []projectRecord{{Root: root}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := git(root, "init", "-q"); err != nil {
+				t.Fatal(err)
+			}
+			msg := loadTUIProjects(e.home, e.repo, e.project, nil)
+			if msg.projErr != nil || len(msg.projects) != 1 {
+				t.Fatalf("load projects: %+v", msg)
+			}
+			if got := repairCommand(msg.projects[0].Err); got != "cd "+shellQuote(root)+" && gap update util" {
+				t.Errorf("missing repair command for %q: %v", root, msg.projects[0].Err)
+			}
+			if strings.Contains(name, "\n") {
+				m := newTUIModel(e.home, e.repo, e.project, darkPalette)
+				m.Update(tea.WindowSizeMsg{Width: 600, Height: 30})
+				m.Update(msg)
+				press(m, "3")
+				hint := strings.Join(m.projectDetailLines(), "\n")
+				if !strings.Contains(hint, "y copies") || strings.Contains(hint, "run `cd ") {
+					t.Fatalf("expected copy guidance instead of a partial command: %s", hint)
+				}
+				cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
+				if cmd == nil || fmt.Sprint(cmd()) != "cd "+shellQuote(root)+" && gap update util" {
+					t.Fatal("copy did not preserve the full command")
+				}
+			}
+			t.Chdir(filepath.Join(root, ".gap"))
+			if got, err := invokingProjectRoot(); err != nil || got != root {
+				t.Errorf("CLI project root = %q, %v; want %q", got, err, root)
+			}
+		})
 	}
 }
 
