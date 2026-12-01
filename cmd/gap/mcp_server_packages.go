@@ -68,6 +68,26 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			}
 			if !exists {
 				c = component{ID: id, Repo: sel.Catalog.Repo, Ref: "HEAD", User: true, ProjectOnly: true}
+				pending := distro{Components: map[string]component{id: c}}
+				for _, layer := range [][2]string{{p.Home, userConfigFile(p.Home)}, {p.Root, projectConfigFile(p.Root)}} {
+					b, e := gapLocalBytes(layer[0], layer[1])
+					if os.IsNotExist(e) {
+						continue
+					}
+					if e != nil {
+						return e
+					}
+					pending, e = mergeOverrideBytes(pending, layer[1], layer[1] == userConfigFile(p.Home), b)
+					if e != nil {
+						return e
+					}
+				}
+				c = pending.Components[id]
+				if c.Disabled {
+					return &axiError{Code: codeDisabled, Message: "The selected package is disabled."}
+				}
+				c.ProjectOnly = true
+				preserveAll = c.InProject && !c.Named
 			}
 			c.InProject, c.Named = true, true
 			c.Skills = appendMissing(c.Skills, in.Skills...)
@@ -120,7 +140,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				return &axiError{Code: codeChanged, Message: "Fetched package differs from the planned tree."}
 			}
 			dest := storePath(p.Home, id, pin.Commit)
-			st, e := gapStoreCheck(ctx, dest, pin.Tree)
+			_, st, e := gapCaptureStore(ctx, p.Home, dest, scratch, pin.Commit, pin.Tree)
 			if e != nil {
 				return e
 			}

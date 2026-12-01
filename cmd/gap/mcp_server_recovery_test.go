@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -66,8 +67,16 @@ func TestMCPServerExchangePreservesLateEdit(t *testing.T) {
 		}
 		return swap(from, x, to, y)
 	}
-	if _, e := p.Steps[0].Apply(t.Context()); !called || e == nil || readString(t, target) != "updated registration" {
-		t.Fatal(called, e, readString(t, target))
+	p.Expected = "initial"
+	p.Digest = func() (string, error) { return "initial", nil }
+	receipt := executeGapMutation(t.Context(), gapMutationRequest{Home: a.Project.Home, Allowed: true, Confirm: true, ID: "exchange-acceptance-01", Operation: "sync"}, func(context.Context) (gapMutationPlan, error) { return p, nil })
+	paths, e := filepath.Glob(filepath.Join(a.Project.Root, ".gap", "recovery", "mcp", "*", "config"))
+	if e != nil || len(paths) != 1 {
+		t.Fatal(paths, e)
+	}
+	rel, _ := filepath.Rel(a.Project.Root, paths[0])
+	if !called || receipt.State != "partial" || !strings.Contains(receipt.Message, rel) || readString(t, target) != "updated registration" {
+		t.Fatal(called, receipt, readString(t, target))
 	}
 }
 

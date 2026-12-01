@@ -312,7 +312,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 				if syncGapDir(root, filepath.Dir(rel)) != nil || syncGapDir(root, filepath.Dir(backup)) != nil {
 					return true, errMutationUncertain
 				}
-				return true, &axiError{Code: "MUTATION_CONFLICT", Message: "Displaced file changed during staging."}
+				return true, &gapRecoveryConflict{path: backup}
 			}
 		} else if e = gapExclusive(root, stage, rel); e != nil {
 			return changed, e

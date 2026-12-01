@@ -15,6 +15,12 @@ import (
 	"slices"
 )
 
+type gapRecoveryConflict struct{ path string }
+
+func (e *gapRecoveryConflict) Error() string {
+	return "Publication conflicted with a concurrent edit. Inspect the live destination and " + e.path + " in the affected root."
+}
+
 const gapMaxSteps = 512
 
 func gapReceiptName(id string) string { return "v2~" + hex.EncodeToString([]byte(id)) + ".json" }
@@ -271,6 +277,10 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 			}
 		}
 		if applyErr != nil {
+			var conflict *gapRecoveryConflict
+			if errors.As(applyErr, &conflict) {
+				r.Message = conflict.Error()
+			}
 			return finish(r.fail(mutateErrorCode(applyErr), false))
 		}
 		if len(r.Remaining) == 0 {
