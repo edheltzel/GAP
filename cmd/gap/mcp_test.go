@@ -66,6 +66,7 @@ func fakeMCPBins(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Setenv("GAP_MCP_TEST_BINARY", binary)
+	t.Setenv("GORACE", strings.TrimSpace(os.Getenv("GORACE")+" atexit_sleep_ms=0"))
 	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "PI_CODING_AGENT_DIR"} {
 		t.Setenv(key, "")
 	}
