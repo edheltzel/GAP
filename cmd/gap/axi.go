@@ -109,6 +109,7 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 	if len(args) > 0 && (args[0] == cobra.ShellCompRequestCmd || args[0] == cobra.ShellCompNoDescRequestCmd) {
 		return formatHuman, false, "", nil
 	}
+	args = bindOptionValues(args)
 	value, formatSet, axiFlag := "", false, false
 	var badBool error
 	for i := 0; i < len(args); i++ {

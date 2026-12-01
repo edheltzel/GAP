@@ -68,6 +68,7 @@ func TestFormatResolve(t *testing.T) {
 		{[]string{"--axi", "status", "--format", "json"}, "", formatJSON, false, "--format json"},
 		{[]string{"status", "--format=json", "--full"}, "toon", formatJSON, true, "--format json --full"},
 		{[]string{"status", "--format", "human"}, "json", formatHuman, false, "--format human"},
+		{[]string{"sync", "--profile", "--", "--format=human"}, "json", formatHuman, false, "--format human"},
 		{[]string{"add", "x", "--", "--axi"}, "", formatHuman, false, ""},
 		{[]string{"axi"}, "", formatTOON, false, "--axi"},
 		{[]string{"--full", "describe", "sync"}, "", formatTOON, true, "--axi --full"},
