@@ -96,6 +96,10 @@ func TestUninstallRemovesOnlyGapRecords(t *testing.T) {
 	}
 	cursor := filepath.Join(e.home, ".cursor", "rules", "global-agent-policy.mdc")
 	write(t, cursor, "mine\n")
+	if !e.exists(".gap/index/v1/manifest.json") {
+		t.Fatal("sync did not build the search index")
+	}
+	write(t, filepath.Join(e.home, ".gap", "models", "BASE8M", "verified"), "{}\n")
 
 	if code := run([]string{"uninstall", "--yes"}); code != 0 {
 		t.Fatalf("uninstall exit %d", code)
@@ -111,7 +115,7 @@ func TestUninstallRemovesOnlyGapRecords(t *testing.T) {
 		".claude/commands/hello.md", ".pi/agent/prompts/hello.md", ".omp/agent/commands/hello.md",
 		".claude/commands/util-cmd.md", ".agents/skills/util-skill", ".claude/skills/util-skill",
 		".agents/skills/do-todo", ".claude/skills/do-todo",
-		".gap/state.json", ".gap/published.json", ".gap/store", ".gap/state",
+		".gap/state.json", ".gap/published.json", ".gap/store", ".gap/state", ".gap/index", ".gap/models",
 	} {
 		if _, err := os.Lstat(filepath.Join(e.home, rel)); !os.IsNotExist(err) {
 			t.Errorf("%s still exists: %v", rel, err)
@@ -183,7 +187,7 @@ func TestUninstallDryRunChangesNothing(t *testing.T) {
 	if len(after) != len(before) {
 		t.Errorf("dry run added files: %d -> %d", len(before), len(after))
 	}
-	for _, want := range []string{"gap uninstall will remove", "util", "hello.md", "Dry run: nothing removed."} {
+	for _, want := range []string{"gap uninstall will remove", "util", "hello.md", "~/.gap/index", "~/.gap/models", "Dry run: nothing removed."} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("preview is missing %q:\n%s", want, stdout)
 		}
