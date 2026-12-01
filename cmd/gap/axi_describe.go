@@ -50,7 +50,7 @@ var safetyTable = map[string]commandSafety{
 	"update":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted hook is UNTRUSTED_HOOK in agent mode"},
 }
 
-var errorCodes = []string{codeInteraction, codeValidation, codeUntrusted, codeDrift, codeNotFound, codeIO, codeIncomplete, codeFailed}
+var errorCodes = []string{codeInteraction, codeValidation, codeUntrusted, codeDrift, codeChanged, codeCrew, codeDisabled, codeNotFound, codeIO, codeIncomplete, codeFailed}
 
 type argSpec struct {
 	Name     string `json:"name"`
@@ -333,6 +333,17 @@ func dashboard(root *cobra.Command) (*dashboardData, []nextStep) {
 		if err == nil {
 			pkgs = countPackages(rows)
 			data.Packages = pkgs
+			for _, row := range rows {
+				if row.Off || row.Inactive {
+					continue
+				}
+				if row.Store == storeChanged {
+					storeChangedIssue(row.ID)
+				}
+				if row.Drift > 0 {
+					driftIssue(row.ID)
+				}
+			}
 		} else {
 			readErr = err
 		}
@@ -352,7 +363,7 @@ func dashboard(root *cobra.Command) (*dashboardData, []nextStep) {
 		}
 	}
 	if stale && crewProject(home, repoRoot, projectRoot) {
-		unknown("policy", errors.New("stale or missing in some harnesses; this project uses the crew profile, so a sync here writes only project files; run gap sync --only policy --yes from a folder outside any crew project"))
+		unknown("policy", errors.New("stale or missing in some harnesses; this is a crew project, so a person must review it"))
 	} else if stale {
 		step("gap sync --only policy --yes", "publish the policy to harnesses whose copy is stale or missing")
 	}

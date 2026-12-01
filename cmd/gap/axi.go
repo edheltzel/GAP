@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -32,6 +31,9 @@ const (
 	codeValidation  = "VALIDATION_ERROR"
 	codeUntrusted   = "UNTRUSTED_HOOK"
 	codeDrift       = "DRIFT_DETECTED"
+	codeChanged     = "STORE_CHANGED"
+	codeCrew        = "CREW_PROJECT"
+	codeDisabled    = "PACKAGE_DISABLED"
 	codeNotFound    = "NOT_FOUND"
 	codeIO          = "IO_ERROR"
 	codeIncomplete  = "INCOMPLETE"
@@ -244,7 +246,7 @@ func setResult(v any) {
 }
 
 func noteNext(steps []string) {
-	if !agentMode() {
+	if !agentMode() || len(steps) == 0 || crewHere() {
 		return
 	}
 	for _, step := range steps {
@@ -278,15 +280,21 @@ func syncLine(ids []string) string {
 	return commandLine([]string{"sync", "--only", only, "--yes"})
 }
 
-func inspectSteps(home string, ids []string, commit func(string) string) []string {
-	if !agentMode() {
-		return nil
+func crewHere() bool {
+	home, repoRoot, err := gapHomes()
+	if err != nil {
+		return false
 	}
-	var steps []string
-	for _, id := range ids {
-		steps = append(steps, "git -C "+shellQuote(storePath(home, id, commit(id)))+" status --short    inspect local changes in "+id+" before a sync replaces this checkout")
-	}
-	return steps
+	projectRoot, err := invokingProjectRoot()
+	return err == nil && crewProject(home, repoRoot, projectRoot)
+}
+
+func storeChangedIssue(id string) {
+	raise(&axiError{Code: codeChanged, Message: "the locked source checkout of " + id + " has local changes", Hint: "a person must review the local changes before anything replaces this checkout"})
+}
+
+func crewIssue(message string) *axiError {
+	return &axiError{Code: codeCrew, Message: message, Hint: "this is a crew project; a person must review it"}
 }
 
 func syncStep(ids []string, why string) string {
@@ -386,12 +394,7 @@ func syncInteraction(ids []string) error {
 }
 
 func crewInteraction(projectRoot string) error {
-	return &axiError{
-		Code:     codeInteraction,
-		Message:  "gap sync with the crew profile writes .gap/gap.toml and AGENTS.md in " + projectRoot + " and needs a yes in agent mode; nothing was written",
-		Hint:     "--yes writes the crew project files; crew sync installs no package",
-		RetryCmd: retryWith("--yes"),
-	}
+	return crewIssue("gap sync with the crew profile writes .gap/gap.toml and AGENTS.md in " + projectRoot + "; nothing was written")
 }
 
 func missingPackage(home, repoRoot, projectRoot, id, format string) error {
@@ -403,39 +406,7 @@ func missingPackage(home, repoRoot, projectRoot, id, format string) error {
 	if err != nil || !view.Components[id].Disabled {
 		return notFoundf(format, id)
 	}
-	var files []string
-	for _, path := range []string{filepath.Join(repoRoot, "gap.toml"), userConfigFile(home), projectConfigFile(projectRoot)} {
-		if setsDisabled(path, id) {
-			files = append(files, path)
-		}
-	}
-	var hints []string
-	if len(files) > 0 {
-		hints = append(hints, "set enabled = true under [components."+id+"] in "+strings.Join(files, " and "))
-	}
-	if view.Profile != "" && setsDisabled(filepath.Join(repoRoot, "profiles", view.Profile+".toml"), id) {
-		hints = append(hints, "the "+view.Profile+" profile of "+projectRoot+" leaves it out; run the command outside that project, or change profile in "+projectConfigFile(projectRoot))
-	}
-	hint := strings.Join(hints, "; ")
-	if hint == "" {
-		hint = "gap list shows which packages are enabled here"
-	}
-	return &axiError{Code: codeValidation, Message: fmt.Sprintf("package %s is disabled here", id), Hint: hint}
-}
-
-func setsDisabled(path, id string) bool {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	doc, err := parseTOML(string(b))
-	if err != nil {
-		return false
-	}
-	tables, _ := doc["components"].(map[string]any)
-	table, _ := tables[id].(map[string]any)
-	enabled, ok := table["enabled"].(bool)
-	return ok && !enabled
+	return &axiError{Code: codeDisabled, Message: fmt.Sprintf("package %s is disabled here", id), Hint: "a person must review why it is disabled"}
 }
 
 func untrustedHook(c component, message string) *axiError {
@@ -451,32 +422,19 @@ func hookIssue(c component, hook string) {
 	raise(untrustedHook(c, fmt.Sprintf("%s: skipped its %s hook; %s is not trusted", c.ID, hook, repoIdentity(c.Repo))))
 }
 
-func restoreRetry(id string) string {
-	retry := []string{"restore"}
-	if strings.HasPrefix(id, "-") {
-		retry = append(retry, "--")
-	}
-	if id != "" {
-		retry = append(retry, id)
-	}
-	return retryCmd(retry...)
-}
-
 func driftIssue(id string, skills ...string) {
 	raise(&axiError{
-		Code:     codeDrift,
-		Message:  strings.Join(skills, ", ") + " drifted from the locked source of " + cmp.Or(id, "its package"),
-		Hint:     "gap restore reinstalls it from the lock; to keep the edited copy, run gap sync in a terminal and answer k",
-		RetryCmd: restoreRetry(id),
+		Code:    codeDrift,
+		Message: strings.Join(skills, ", ") + " drifted from the locked source of " + cmp.Or(id, "its package"),
+		Hint:    "a person must review the edited copy before anything replaces it",
 	})
 }
 
 func driftChoiceIssue(id, skill string) {
 	raise(&axiError{
-		Code:     codeInteraction,
-		Message:  skill + " drifted from the locked source of " + cmp.Or(id, "its package") + "; keeping or replacing it needs a person; left as is",
-		Hint:     "gap restore takes the source without asking, then rerun " + retryWith() + "; to keep the edited copy, run gap sync in a terminal and answer k",
-		RetryCmd: restoreRetry(id),
+		Code:    codeDrift,
+		Message: skill + " drifted from the locked source of " + cmp.Or(id, "its package") + "; left as is",
+		Hint:    "a person must review the edited copy before anything replaces it",
 	})
 }
 
@@ -733,11 +691,23 @@ func envelopeFor(cmd *cobra.Command, runErr error, captured []byte) axiEnvelope 
 		env.Command = cmd.CommandPath()
 	}
 	issues := slices.Clone(axiRun.issues)
+	if crewHere() && !slices.ContainsFunc(issues, func(e *axiError) bool { return e.Code == codeCrew }) {
+		issues = append([]*axiError{crewIssue("this command ran inside a crew project")}, issues...)
+	}
 	if runErr != nil {
 		issues = append([]*axiError{classifyError(runErr)}, issues...)
 	}
 	if len(issues) == 0 && env.ExitCode != 0 {
 		issues = append(issues, &axiError{Code: codeIncomplete, Message: env.Command + " did not finish cleanly; see output and stderr"})
+	}
+	if slices.ContainsFunc(issues, func(e *axiError) bool {
+		return e.Code == codeCrew || e.Code == codeChanged || e.Code == codeDrift || e.Code == codeDisabled
+	}) {
+		env.NextSteps = nil
+		for _, e := range issues {
+			e.RetryCmd = ""
+			e.Hint = "a person must review this before proceeding"
+		}
 	}
 	if len(issues) > 0 {
 		if env.ExitCode == 0 {

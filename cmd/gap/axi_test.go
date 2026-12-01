@@ -200,7 +200,7 @@ func TestAXIStatusListAndDrift(t *testing.T) {
 	write(t, filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md"), "edited\n")
 	env, _, code = agentRun(t, rootCmd(), "status", "--format", "json")
 	data, _ = json.Marshal(env.Data)
-	if code != 1 || env.OK || env.Error == nil || env.Error.Code != codeDrift || env.Error.Mutated || env.Error.RetryCmd != "gap restore util --format json" || !strings.Contains(string(data), `"drifted_skills":[{"drift":1,"package":"util","skill":"util-skill"}]`) {
+	if code != 1 || env.OK || env.Error == nil || env.Error.Code != codeDrift || env.Error.Mutated || env.Error.RetryCmd != "" || len(env.NextSteps) != 0 || !strings.Contains(string(data), `"drifted_skills":[{"drift":1,"package":"util","skill":"util-skill"}]`) {
 		t.Fatalf("drift: code %d env %+v data %s", code, env, data)
 	}
 	if readString(t, filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md")) != "edited\n" {
@@ -266,7 +266,7 @@ func TestAXISyncDriftNeedsPerson(t *testing.T) {
 	if err != nil || ok || readString(t, edited) != "my edit\n" {
 		t.Fatalf("drift in agent mode: ok %v err %v, file %q", ok, err, readString(t, edited))
 	}
-	if len(axiRun.issues) != 1 || axiRun.issues[0].Code != codeInteraction || axiRun.issues[0].RetryCmd != "gap restore tools --format json" || !strings.Contains(axiRun.issues[0].Hint, "gap sync --format json") {
+	if len(axiRun.issues) != 1 || axiRun.issues[0].Code != codeDrift || axiRun.issues[0].RetryCmd != "" || strings.Contains(axiRun.issues[0].Hint, "gap ") {
 		t.Fatalf("issues = %+v", axiRun.issues)
 	}
 }
@@ -440,7 +440,7 @@ func TestAXIDashboard(t *testing.T) {
 	env, _, code = agentRun(t, rootCmd(), "axi", "--format", "json")
 	d = dash{}
 	dataAs(t, env, &d)
-	if code != 0 || !env.OK || d.Packages.Drifted != 1 || !hasStep(env, "gap restore --format json") || len(env.NextSteps) == 0 {
+	if code != 1 || env.OK || d.Packages.Drifted != 1 || len(env.NextSteps) != 0 || env.Error == nil || env.Error.Code != codeDrift || env.Error.RetryCmd != "" {
 		t.Fatalf("drifted dashboard: code %d env %+v data %+v", code, env, d)
 	}
 	write(t, userConfigFile(e.home), "[[[ not toml\n")
@@ -662,11 +662,8 @@ func TestAXIInvalidFlagsAreValidationErrors(t *testing.T) {
 func TestAXIRetryPutsFlagsBeforeTerminator(t *testing.T) {
 	inAgentMode(t)
 	axiRun.flags = "--format json"
-	if got := restoreRetry("-h"); got != "gap restore --format json -- -h" {
-		t.Fatalf("restore retry = %q", got)
-	}
-	if got := restoreRetry("util"); got != "gap restore util --format json" {
-		t.Fatalf("restore retry = %q", got)
+	if got := retryCmd("restore", "--", "-h"); got != "gap restore --format json -- -h" {
+		t.Fatalf("retry = %q", got)
 	}
 	noteNext([]string{"gap update -- -h    move it", "gap pin -- '-x@main'    lock it", "commit gap.lock in /repo    then merge"})
 	want := []string{"gap update --format json -- -h", "gap pin --format json -- '-x@main'", "commit gap.lock in /repo"}
@@ -731,43 +728,13 @@ func TestAXIDisabledPackageIsNotUnknown(t *testing.T) {
 	write(t, userConfigFile(e.home), config)
 	for _, cmd := range []string{"check", "restore"} {
 		env, _, code := agentRun(t, rootCmd(), cmd, "util", "--format", "json")
-		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Message, "disabled") || env.Error.RetryCmd != "" || !strings.Contains(env.Error.Hint, "enabled = true under [components.util] in "+userConfigFile(e.home)) {
+		if code != 1 || env.Error == nil || env.Error.Code != codeDisabled || !strings.Contains(env.Error.Message, "disabled") || env.Error.RetryCmd != "" || len(env.NextSteps) != 0 || strings.Contains(env.Error.Hint, "gap ") {
 			t.Fatalf("%s disabled: code %d env %+v", cmd, code, env)
 		}
 	}
 	env, _, _ := agentRun(t, rootCmd(), "check", "nosuch", "--format", "json")
 	if env.Error == nil || env.Error.Code != codeNotFound {
 		t.Fatalf("unknown id: %+v", env)
-	}
-}
-
-func TestAXISyncCrewNeedsYes(t *testing.T) {
-	selectionFixture(t)
-	project, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(project, ".gap", "gap.toml"), "profile = \"crew\"\n")
-	noPrompt(t)
-	env, _, code := agentRun(t, rootCmd(), "sync", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeInteraction || env.Error.Mutated || env.Error.RetryCmd != "gap sync --format json --yes" {
-		t.Fatalf("crew sync without --yes: code %d env %+v", code, env)
-	}
-	if exists(filepath.Join(project, "AGENTS.md")) {
-		t.Fatal("crew sync without --yes wrote AGENTS.md")
-	}
-	write(t, filepath.Join(project, ".gap", "gap.toml"), "profile = \"crew\"\n[components.owned]\nenabled = false\n")
-	env, _, code = agentRun(t, rootCmd(), "restore", "owned", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Hint, "enabled = true under [components.owned] in ") || !strings.HasSuffix(env.Error.Hint, filepath.Join(filepath.Base(project), ".gap", "gap.toml")) {
-		t.Fatalf("crew restore of a disabled package: code %d env %+v error %+v", code, env, env.Error)
-	}
-	repoRoot, err := sourceRoot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	home, _ := os.UserHomeDir()
-	if !crewProject(home, repoRoot, project) {
-		t.Fatal("crewProject missed the project profile")
 	}
 }
 
@@ -815,104 +782,6 @@ func TestHumanCommandOverridesFormat(t *testing.T) {
 	}
 }
 
-func TestAXIStoreStepsNameTheGroupAndInspectFirst(t *testing.T) {
-	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
-	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
-	captureStd(t, func() {
-		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
-			t.Fatal(err)
-		}
-	})
-	lk, err := readLock(userConfigDir(e.home))
-	if err != nil {
-		t.Fatal(err)
-	}
-	store := storePath(e.home, "util", lk.Components["util"].Commit)
-	write(t, filepath.Join(store, "local-edit"), "x\n")
-	inspect := "git -C " + shellQuote(store) + " status --short"
-	sync := "gap sync --only util --yes --format json"
-	ordered := func(name string, env axiEnvelope) {
-		t.Helper()
-		at := func(prefix string) int {
-			return slices.IndexFunc(env.NextSteps, func(s nextStep) bool { return strings.HasPrefix(s.Cmd, prefix) })
-		}
-		i, j := at(inspect), at(sync)
-		if i < 0 || j < 0 || i > j || hasStep(env, "gap sync --format json") || hasStep(env, "gap sync") {
-			t.Fatalf("%s steps = %+v", name, env.NextSteps)
-		}
-	}
-	env, _, _ := agentRun(t, rootCmd(), "status", "--format", "json")
-	ordered("status", env)
-	env, _, _ = agentRun(t, rootCmd(), "doctor", "--format", "json")
-	ordered("doctor", env)
-	raw, _ := json.Marshal(env.Data)
-	if !strings.Contains(string(raw), "inspect local changes in "+store+" first, then run "+sync) {
-		t.Fatalf("doctor detail: %s", raw)
-	}
-
-	if _, err := git(e.project, "init", "-q", "-b", "master"); err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(e.repo, "profiles", "crew.toml"), "profile = \"crew\"\n")
-	write(t, projectConfigFile(e.project), "profile = \"crew\"\n")
-	env, _, _ = agentRun(t, rootCmd(), "doctor", "--format", "json")
-	raw, _ = json.Marshal(env)
-	if !strings.Contains(string(raw), "inspect local changes in "+store+" first, then run gap sync --only util --yes from a folder outside any crew project") || slices.ContainsFunc(env.NextSteps, func(s nextStep) bool { return strings.HasPrefix(s.Cmd, "gap sync") }) {
-		t.Fatalf("crew doctor: %s", raw)
-	}
-	if err := os.MkdirAll(filepath.Join(e.home, ".claude"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	env, _, _ = agentRun(t, rootCmd(), "axi", "--format", "json")
-	var dash dashboardData
-	dataAs(t, env, &dash)
-	if slices.ContainsFunc(env.NextSteps, func(s nextStep) bool { return strings.Contains(s.Cmd, "gap sync") }) || !slices.ContainsFunc(dash.Unknown, func(u string) bool {
-		return strings.Contains(u, "crew profile") && strings.Contains(u, "gap sync --only policy --yes")
-	}) {
-		t.Fatalf("crew dashboard: steps %+v unknown %v", env.NextSteps, dash.Unknown)
-	}
-}
-
-func TestAXIDisabledHintNamesEveryLayer(t *testing.T) {
-	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
-	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
-	captureStd(t, func() {
-		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
-			t.Fatal(err)
-		}
-	})
-	if _, err := git(e.project, "init", "-q", "-b", "master"); err != nil {
-		t.Fatal(err)
-	}
-	config, err := withEnabled(readString(t, userConfigFile(e.home)), "util", false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, userConfigFile(e.home), config)
-	write(t, projectConfigFile(e.project), "[components.util]\nenabled = false\n")
-	hint := func() string {
-		t.Helper()
-		env, _, code := agentRun(t, rootCmd(), "check", "util", "--format", "json")
-		if code != 1 || env.Error == nil || env.Error.Code != codeValidation {
-			t.Fatalf("check disabled: code %d env %+v error %+v", code, env, env.Error)
-		}
-		return env.Error.Hint
-	}
-	if h := hint(); !strings.Contains(h, userConfigFile(e.home)+" and ") || !strings.HasSuffix(h, filepath.Join(filepath.Base(e.project), ".gap", "gap.toml")) {
-		t.Fatalf("user and project hint = %q", h)
-	}
-	config, err = withEnabled(config, "util", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, userConfigFile(e.home), config)
-	write(t, filepath.Join(e.repo, "profiles", "crew.toml"), "profile = \"crew\"\n[components.util]\nenabled = false\n")
-	write(t, projectConfigFile(e.project), "profile = \"crew\"\n[components.util]\nenabled = true\n")
-	if h := hint(); !strings.Contains(h, "crew profile") || strings.Contains(h, "enabled = true under") {
-		t.Fatalf("crew hint = %q", h)
-	}
-}
-
 func TestLinkSkillReportsCreatedParent(t *testing.T) {
 	dir := t.TempDir()
 	t.Cleanup(func() { mutatedMark.Store(false) })
@@ -925,5 +794,83 @@ func TestLinkSkillReportsCreatedParent(t *testing.T) {
 	link := filepath.Join(dir, "home", ".claude", "skills", "skill")
 	if err := linkSkill(target, link); err != nil || !mutatedMark.Load() {
 		t.Fatalf("new parent: err %v mutated %v", err, mutatedMark.Load())
+	}
+}
+
+func assertManualReview(t *testing.T, env axiEnvelope, want string) {
+	t.Helper()
+	issues := append([]*axiError{env.Error}, env.MoreErrors...)
+	if !slices.ContainsFunc(issues, func(e *axiError) bool { return e != nil && e.Code == want }) || len(env.NextSteps) != 0 {
+		t.Fatalf("expected %s without next steps: %+v", want, env)
+	}
+	for _, e := range issues {
+		if e == nil || e.RetryCmd != "" || strings.Contains(e.Hint, "gap ") || !strings.Contains(e.Hint, "person") {
+			t.Fatalf("expected manual review only: %+v", e)
+		}
+	}
+}
+
+func TestAXIChangedStoreNeedsPerson(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(storePath(e.home, "util", lk.Components["util"].Commit), "local-edit"), "x\n")
+	for _, cmd := range []string{"status", "doctor", "axi"} {
+		env, _, _ := agentRun(t, rootCmd(), cmd, "--format", "json")
+		assertManualReview(t, env, codeChanged)
+		if cmd == "doctor" {
+			data, _ := json.Marshal(env.Data)
+			if strings.Contains(string(data), "gap sync") {
+				t.Fatalf("doctor exposed repair: %s", data)
+			}
+		}
+	}
+}
+
+func TestAXICrewNeedsPerson(t *testing.T) {
+	selectionFixture(t)
+	project, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, projectConfigFile(project), "profile = \"crew\"\n")
+	noPrompt(t)
+	for _, args := range [][]string{{"status"}, {"doctor"}, {"axi"}, {"sync"}, {"check", "unknown"}, {"restore", "owned"}} {
+		env, _, _ := agentRun(t, rootCmd(), append(args, "--format", "json")...)
+		assertManualReview(t, env, codeCrew)
+	}
+	if exists(filepath.Join(project, "AGENTS.md")) {
+		t.Fatal("unconfirmed crew sync wrote AGENTS.md")
+	}
+}
+
+func TestAXIPinExposesScopedInstallStep(t *testing.T) {
+	selectionFixture(t)
+	repo, err := sourceRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := readDistro(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote := d.Components["owned"].Repo
+	write(t, filepath.Join(remote, "new-file"), "new\n")
+	commitAll(t, remote)
+	env, _, code := agentRun(t, rootCmd(), "pin", "owned@master", "--format", "json")
+	if code != 0 || !hasStep(env, "gap sync --only owned --yes --format json") || !slices.ContainsFunc(env.NextSteps, func(s nextStep) bool { return strings.HasPrefix(s.Cmd, "commit gap.lock") }) {
+		t.Fatalf("pin: code %d env %+v", code, env)
+	}
+	env, _, code = agentRun(t, rootCmd(), "pin", "owned@master", "--format", "json")
+	if code != 0 || len(env.NextSteps) != 0 {
+		t.Fatalf("unchanged pin: code %d env %+v", code, env)
 	}
 }
