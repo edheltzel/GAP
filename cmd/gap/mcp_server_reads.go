@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -175,6 +176,9 @@ func (a gapReadApp) search(ctx context.Context, query string) (gapReadSearch, er
 
 func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 	p := a.Project
+	if name == "status" && p.Profile == "crew" {
+		return gapFields{"profile": "crew", "packages": []gapPackageRow{}, "drifted_skills": []gapFields{}, "harnesses": []gapFields{}, "recall_candidates": 0}, nil
+	}
 	items, views, err := p.packageRows(ctx, name != "list")
 	if err != nil {
 		return nil, err
@@ -190,6 +194,8 @@ func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 		repo := "local"
 		if _, _, ok := githubIdentity(views[r.ID].component.Repo); ok && !strings.ContainsAny(r.Repo, "@?#:\\") {
 			repo = r.Repo
+		} else if u, e := url.Parse(views[r.ID].component.Repo); e == nil && slices.Contains([]string{"http", "https", "ssh", "git"}, u.Scheme) && u.Hostname() != "" {
+			repo = u.Hostname() + u.EscapedPath()
 		}
 		hooks := views[r.ID].hooks
 		if name == "status" && !r.Off && r.Store != storeOK {

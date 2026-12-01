@@ -25,11 +25,13 @@ type gapMutationRequest struct {
 }
 
 type gapMutationPlan struct {
-	Cleanup  func()
-	Expected string
-	Digest   func() (string, error)
-	Result   func() (json.RawMessage, error)
-	Steps    []gapMutationStep
+	Inputs      gapInputs
+	Transitions map[string][2]string
+	Cleanup     func()
+	Expected    string
+	Digest      func() (string, error)
+	Result      func() (json.RawMessage, error)
+	Steps       []gapMutationStep
 }
 
 type gapMutationStep struct {
@@ -116,6 +118,9 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 			if old.InFlight != "" {
 				old = old.fail("", true)
 			} else if old.Code == "" && old.State != "committed" {
+				if len(old.Remaining) == 0 {
+					old.Remaining = []string{"verify and finalize receipt"}
+				}
 				old = old.fail(codeIncomplete, false)
 			}
 			return old
@@ -135,7 +140,11 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		}
 		return r.fail(mutateErrorCode(err), false)
 	}
-	if plan.Digest == nil || len(plan.Steps) > 100 {
+	if len(plan.Steps) > 100 {
+		r.Message = "Selection requires more than 100 durable steps; use smaller explicit selections or the local CLI."
+		return r.fail(codeValidation, false)
+	}
+	if plan.Digest == nil {
 		return r.fail(codeValidation, false)
 	}
 	for _, s := range plan.Steps {
@@ -200,6 +209,14 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		r.After, err = plan.Digest()
 		if err != nil {
 			return finish(r.fail("", true))
+		}
+		if applyErr == nil && plan.Inputs != nil {
+			if transition, ok := plan.Transitions[step.Name]; ok {
+				plan.Inputs[transition[0]] = transition[1]
+			}
+			if r.After != plan.Inputs.hash() {
+				return finish(r.fail("MUTATION_CONFLICT", false))
+			}
 		}
 		if applyErr != nil {
 			return finish(r.fail(mutateErrorCode(applyErr), false))

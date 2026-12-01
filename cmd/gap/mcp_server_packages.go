@@ -29,8 +29,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 	touchLedger := false
 	touchState := false
 	if in.Operation == "sync" {
-		co, e := readCheckout(p.Source)
-		if e != nil || refuseCheckout(co) != "" {
+		if !p.publishable(ctx) {
 			return &axiError{Code: codeValidation, Message: "Sync requires a clean primary GAP checkout."}
 		}
 	}
@@ -125,7 +124,8 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		}
 		c.Store = dir
 		selected[id] = c
-		if in.Operation != "restore" && (c.Install != "" || c.Update != "") {
+		_, neededHook := installHook(c, state.Components[id])
+		if in.Operation != "restore" && neededHook != "" && state.Components[id].Installed != pin.Commit {
 			return gapHookDenied(id)
 		}
 		if in.Operation != "restore" && len(c.MCP) > 0 {
@@ -180,11 +180,24 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 							}
 						}
 					}
+					if len(categoryConflict(d.Dir)) > 0 {
+						return &axiError{Code: codeInteraction, Message: "A skill destination is a category directory."}
+					}
 					replace := in.Operation == "restore"
-					if !replace && old.Commit != "" && old.Commit != pin.Commit {
+					priorPin := old
+					if in.Operation == "sync" && entry.Installed != "" && entry.Installed != pin.Commit && isHexLen(entry.Installed, 40) {
+						priorPin.Commit = entry.Installed
+						prevDir := storePath(p.Home, id, priorPin.Commit)
+						tree, e := gapGit(ctx, prevDir, "rev-parse", priorPin.Commit+"^{tree}")
+						if e != nil {
+							return e
+						}
+						priorPin.Tree = tree
+					}
+					if !replace && priorPin.Commit != "" && priorPin.Commit != pin.Commit {
 						prior := selection
-						prior.Path = storePath(p.Home, id, old.Commit)
-						if st, e := gapStoreCheck(ctx, prior.Path, old.Tree); e != nil || st != storeOK {
+						prior.Path = storePath(p.Home, id, priorPin.Commit)
+						if st, e := gapStoreCheck(ctx, prior.Path, priorPin.Tree); e != nil || st != storeOK {
 							return &axiError{Code: codeChanged, Message: "Previous store is unavailable for drift verification."}
 						}
 						prev := realSkillDir(prior, name)
@@ -296,8 +309,11 @@ func gapRendered(scratch, src string, e manifestEntry, name string, d skillDest)
 func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput) error {
 	id := item.ID
 	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy}
-	user, e := updatedConfig(userConfigFile(p.Home), "", id, func(cc componentConfig, _ bool) componentConfig {
-		cc.Repo, cc.Ref, cc.Load = item.Repo, item.Ref, "project"
+	user, e := updatedConfig(userConfigFile(p.Home), "", id, func(cc componentConfig, declared bool) componentConfig {
+		if !declared {
+			cc.Repo, cc.Ref = item.Repo, item.Ref
+		}
+		cc.Load = "project"
 		return cc
 	})
 	if e != nil {

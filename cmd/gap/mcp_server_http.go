@@ -171,7 +171,7 @@ func gapAccept(headers []string) bool {
 	return jsonOK && sseOK
 }
 
-var gapWireVersion = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+var gapWireVersion = regexp.MustCompile(`^([0-9]{4}-[0-9]{2}-[0-9]{2}|v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6})$`)
 
 func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token string, next http.Handler) (http.Handler, error) {
 	hosts, origins := map[string]bool{}, map[string]bool{}
@@ -239,7 +239,7 @@ func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token 
 			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":%d,"message":"HeaderMismatch"}}`, rpcID, mcp.CodeHeaderMismatch)
 		}
 		method := r.Header.Get("Mcp-Method")
-		if len(r.Header.Values("Mcp-Protocol-Version")) != 1 || !gapWireVersion.MatchString(r.Header.Get("Mcp-Protocol-Version")) || len(r.Header.Values("Mcp-Method")) != 1 || method == "" || method == "initialize" {
+		if len(r.Header.Values("Mcp-Protocol-Version")) != 1 || !gapWireVersion.MatchString(r.Header.Get("Mcp-Protocol-Version")) || len(r.Header.Values("Mcp-Method")) != 1 || method == "" {
 			mismatch()
 			return
 		}
@@ -292,6 +292,12 @@ func newGapHTTPGuard(bound string, allowedHosts, allowedOrigins []string, token 
 		}
 		if msg.Method != method || version != r.Header.Get("Mcp-Protocol-Version") {
 			mismatch()
+			return
+		}
+		if method == "initialize" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(404)
+			fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32601,"message":"Method not found"}}`, rpcID)
 			return
 		}
 		if method == "tools/call" {

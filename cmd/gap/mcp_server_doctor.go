@@ -30,7 +30,24 @@ type gapDoctorReport struct {
 }
 
 func (p gapProject) digest() (string, error) {
+	s, err := p.inputSnapshot()
+	if err != nil {
+		return "", err
+	}
+	return s.hash(), nil
+}
+
+type gapInputs map[string]string
+
+func (s gapInputs) hash() string {
 	h := sha256.New()
+	for _, path := range slices.Sorted(maps.Keys(s)) {
+		fmt.Fprintf(h, "%q:%s\n", path, s[path])
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+func (p gapProject) inputSnapshot() (gapInputs, error) {
+	snapshot := gapInputs{}
 	files := [][2]string{{p.Source, filepath.Join(p.Source, "gap.toml")}, {p.Source, filepath.Join(p.Source, "gap.lock")}, {p.Home, userConfigFile(p.Home)}, {p.Home, filepath.Join(userConfigDir(p.Home), "gap.lock")}, {p.Root, projectConfigFile(p.Root)}, {p.Home, statePath(p.Home)}, {p.Home, filepath.Join(p.Home, ".gap", "published.json")}}
 	if p.Selector != "" || p.Profile == "crew" {
 		selector := p.Selector
@@ -42,15 +59,15 @@ func (p gapProject) digest() (string, error) {
 	for _, path := range files {
 		b, err := gapLocalBytes(path[0], path[1])
 		if os.IsNotExist(err) {
-			fmt.Fprint(h, "-\n")
+			snapshot[path[1]] = "absent"
 			continue
 		}
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		fmt.Fprintf(h, "%x\n", sha256.Sum256(b))
+		snapshot[path[1]] = fmt.Sprintf("%x", sha256.Sum256(b))
 	}
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
+	return snapshot, nil
 }
 
 func (a gapReadApp) doctor(ctx context.Context, ids []string, allowHooks, runHooks bool) (gapMutationPlan, error) {
@@ -69,7 +86,7 @@ func (a gapReadApp) doctor(ctx context.Context, ids []string, allowHooks, runHoo
 		return plan, err
 	}
 	if len(ids) == 0 {
-		ids = slices.Sorted(maps.Keys(views))
+		ids = slices.DeleteFunc(slices.Sorted(maps.Keys(views)), func(id string) bool { return views[id].component.Disabled })
 	} else {
 		ids = slices.Clone(ids)
 		slices.Sort(ids)
@@ -82,14 +99,20 @@ func (a gapReadApp) doctor(ctx context.Context, ids []string, allowHooks, runHoo
 		}
 		v, ok := views[id]
 		c := v.component
-		if !ok || c.Disabled {
-			return plan, &axiError{Code: codeNotFound, Message: "Unknown or disabled package."}
+		if c.Disabled {
+			return plan, &axiError{Code: codeDisabled, Message: "Selected package is disabled."}
+		}
+		if !ok {
+			return plan, &axiError{Code: codeNotFound, Message: "Unknown package."}
 		}
 		if c.Doctor != "" {
 			if err := preflightGapHooks(allowHooks, runHooks, false, id); err != nil {
 				return plan, err
 			}
 			rep.Hooks = append(rep.Hooks, gapDoctorHook{id, "doctor", "skipped", []string{}})
+		}
+		if v.pin.Commit != "" && v.pin.Ref != c.Ref {
+			return plan, &axiError{Code: "MUTATION_CONFLICT", Message: "Configured ref does not match its lock."}
 		}
 		if v.pin.Commit == "" {
 			rep.Checks = append(rep.Checks, gapDoctorCheck{id, "warn", "No locked version."})

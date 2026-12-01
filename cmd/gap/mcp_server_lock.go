@@ -21,9 +21,16 @@ func lockLocalMutation(home string) (func(), error) {
 func guardLocalMutation(cmd *cobra.Command) {
 	run := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if cmd.Name() == "add" && addWantsHelp(args) {
+			return run(cmd, args)
+		}
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return err
+		}
+		if release, inherited := takeTUILock(home); inherited {
+			defer release()
+			return run(cmd, args)
 		}
 		release, err := lockLocalMutation(home)
 		if err != nil {

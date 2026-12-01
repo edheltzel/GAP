@@ -2,7 +2,13 @@
 
 package main
 
-import "os"
+import (
+	"os"
+	"os/exec"
+)
+
+func giveTUILock(*exec.Cmd, string) (func(), error) { return func() {}, nil }
+func takeTUILock(string) (func(), bool)             { return nil, false }
 
 func gapOwnedFile(os.FileInfo) bool { return false }
 

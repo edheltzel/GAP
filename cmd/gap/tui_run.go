@@ -56,13 +56,14 @@ var (
 
 type childCmd struct {
 	*exec.Cmd
-	mu        sync.Mutex
-	kill      *time.Timer
-	out       io.Closer
-	in        io.Closer
-	escalated bool
-	done      bool
-	signalled bool
+	releaseMutation func()
+	mu              sync.Mutex
+	kill            *time.Timer
+	out             io.Closer
+	in              io.Closer
+	escalated       bool
+	done            bool
+	signalled       bool
 }
 
 type handedBackMsg struct {
@@ -266,6 +267,17 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 				var gone bool
 				gone, forced, signalledGroup = child.settle(cancelled)
 				lingering = !gone
+				if child.releaseMutation != nil {
+					if gone {
+						child.releaseMutation()
+					} else {
+						go func(pid int, release func()) {
+							for !groupGone(pid, time.Second) {
+							}
+							release()
+						}(child.Process.Pid, child.releaseMutation)
+					}
+				}
 			}
 			stop()
 			if drained != nil {
@@ -311,7 +323,25 @@ func runJob(ctx context.Context, i int, job tuiJob, send func(tea.Msg), started 
 	}
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.out, cmd.in = pw, pr
+	if len(job.args) > 0 {
+		switch job.args[0] {
+		case "update", "remove", "check", "sync", "add", "restore", "pin", "doctor", "init", "uninstall", "self-update":
+			home, e := os.UserHomeDir()
+			if e == nil {
+				cmd.releaseMutation, e = giveTUILock(cmd.Cmd, home)
+			}
+			if e != nil {
+				pw.Close()
+				pr.Close()
+				send(jobOutputMsg{i: i, line: e.Error()})
+				return nil, 1, e, nil
+			}
+		}
+	}
 	if err := cmd.Start(); err != nil {
+		if cmd.releaseMutation != nil {
+			cmd.releaseMutation()
+		}
 		pw.Close()
 		pr.Close()
 		send(jobOutputMsg{i: i, line: err.Error()})

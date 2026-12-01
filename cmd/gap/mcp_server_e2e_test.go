@@ -57,6 +57,9 @@ func TestMCPServerBinaryTransports(t *testing.T) {
 			t.Fatal(transport, e)
 		}
 		defer cs.Close()
+		if cs.InitializeResult().ProtocolVersion != gapMCPProtocol {
+			t.Fatal("unexpected protocol negotiation", cs.InitializeResult().ProtocolVersion)
+		}
 		list, e := cs.ListTools(ctx, nil)
 		if e != nil {
 			t.Fatal(e)

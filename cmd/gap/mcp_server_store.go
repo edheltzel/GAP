@@ -97,6 +97,14 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 			if e != nil {
 				return e
 			}
+			real, e := filepath.EvalSymlinks(path)
+			if e != nil {
+				return changed
+			}
+			resolved, e := filepath.Rel(dir, real)
+			if e != nil || !filepath.IsLocal(resolved) || resolved == ".git" || strings.HasPrefix(resolved, ".git"+string(filepath.Separator)) {
+				return changed
+			}
 			if !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) || filepath.IsAbs(target) {
 				return changed
 			}

@@ -14,6 +14,25 @@ import (
 	"strings"
 )
 
+var gapMoveExclusive func(int, string, int, string) error
+
+func gapExclusive(root *os.Root, from, to string) error {
+	if gapMoveExclusive == nil {
+		return errGapLockUnavailable
+	}
+	a, e := root.Open(filepath.Dir(from))
+	if e != nil {
+		return e
+	}
+	defer a.Close()
+	b, e := root.Open(filepath.Dir(to))
+	if e != nil {
+		return e
+	}
+	defer b.Close()
+	return gapMoveExclusive(int(a.Fd()), filepath.Base(from), int(b.Fd()), filepath.Base(to))
+}
+
 type gapChanges struct {
 	plan    *gapMutationPlan
 	scratch string
@@ -189,7 +208,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 		}
 		token := rand.Text()
 		stage := filepath.Join(filepath.Dir(rel), ".gap-mcp-stage-"+token)
-		backup := filepath.Join(filepath.Dir(rel), ".gap-mcp-old-"+token)
+		backup := filepath.Join(".gap", "recovery", "mcp", token, rel)
 		defer root.RemoveAll(stage)
 		if e = gapCopyInto(ctx, root, stage, src); e != nil {
 			return changed, e
@@ -198,22 +217,30 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			return changed, ctx.Err()
 		}
 		if before != "absent" {
-			if e = root.Rename(rel, backup); e != nil {
+			created, e := gapSubdirs(root, filepath.Dir(backup), true)
+			changed = changed || created
+			if e != nil {
+				return changed, e
+			}
+			if e = gapExclusive(root, rel, backup); e != nil {
 				return changed, e
 			}
 			changed = true
+			if e = syncGapDir(root, filepath.Dir(backup)); e != nil {
+				return true, errMutationUncertain
+			}
+			saved, e := gapFingerprint(ctx, filepath.Join(base, backup), false)
+			if e != nil || saved != before {
+				return true, &axiError{Code: "MUTATION_CONFLICT", Message: "Displaced file changed; recovery copy retained."}
+			}
 		}
-		if e = root.Rename(stage, rel); e != nil {
+		if e = gapExclusive(root, stage, rel); e != nil {
 			return changed, e
 		}
 		if actual, e := gapFingerprint(ctx, dest, false); e != nil || actual != want {
 			return true, errMutationUncertain
 		}
-		if before != "absent" {
-			if e = root.RemoveAll(backup); e != nil {
-				return true, e
-			}
-		}
+
 		if e := syncGapDir(root, filepath.Dir(rel)); e != nil {
 			return true, errMutationUncertain
 		}
@@ -231,7 +258,8 @@ func syncGapDir(root *os.Root, path string) error {
 }
 
 func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+	var dirs []string
+	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -249,6 +277,7 @@ func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
 		}
 		switch {
 		case st.IsDir():
+			dirs = append(dirs, dst)
 			return r.Mkdir(dst, st.Mode().Perm()|0700)
 		case st.Mode()&os.ModeSymlink != 0:
 			link, e := os.Readlink(path)
@@ -282,6 +311,15 @@ func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
 			return errors.New("special file not permitted")
 		}
 	})
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i >= 0; i-- {
+		if err := syncGapDir(r, dirs[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 func (c *gapChanges) file(ctx context.Context, label, base, dest, text string, replace bool) error {
 	tmp, e := os.CreateTemp(c.scratch, "payload-")
@@ -295,6 +333,9 @@ func (c *gapChanges) file(ctx context.Context, label, base, dest, text string, r
 	}
 	if ce != nil {
 		return ce
+	}
+	if _, ok := c.plan.Inputs[dest]; ok {
+		c.plan.Transitions[label] = [2]string{dest, digest(text)}
 	}
 	return c.add(ctx, label, base, dest, tmp.Name(), replace)
 }

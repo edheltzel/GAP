@@ -89,6 +89,9 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 		r := &rows[i]
 		v := views[r.ID]
 		c := v.component
+		if !c.Disabled && v.pin.Commit != "" && v.pin.Ref != c.Ref {
+			return nil, nil, &axiError{Code: "MUTATION_CONFLICT", Message: "Configured ref does not match its lock."}
+		}
 		r.Off, r.Held, r.Store = c.Disabled, c.Pin, v.state
 		if c.Disabled || c.Store == "" {
 			continue

@@ -283,13 +283,16 @@ func updateSelectedRef(id, old, ref string) error {
 	if !ok || cc.Repo == "" || cc.Ref != old {
 		return errors.New("the selected package ref has changed; refresh the TUI")
 	}
+	if _, err := readLock(userConfigDir(home)); err != nil {
+		return err
+	}
 	if err := setComponentFields(path, id, []configField{{"ref", ref}}); err != nil {
 		return err
 	}
 	runErr := updateUtilities(id)
 	lk, err := readLock(userConfigDir(home))
 	if err != nil {
-		return errors.Join(runErr, err)
+		return errors.Join(runErr, err, setComponentFields(path, id, []configField{{"ref", old}}))
 	}
 	if lk.Components[id].Ref != ref {
 		return errors.Join(runErr, setComponentFields(path, id, []configField{{"ref", old}}))
