@@ -42,6 +42,14 @@ func TestFormerManifestSkillSelections(t *testing.T) {
 	}
 }
 
+func TestTOMLControlInQuotedKey(t *testing.T) {
+	const key = "demo\x7f"
+	doc, err := parseTOML(tomlKey(key) + " = true\n")
+	if err != nil || doc[key] != true {
+		t.Fatalf("quoted control in key: %#v (%v)", doc, err)
+	}
+}
+
 func TestParseTOMLSubset(t *testing.T) {
 	const hex = "0123456789abcdef0123456789abcdef01234567"
 	doc := "" +

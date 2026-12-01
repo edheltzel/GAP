@@ -28,7 +28,7 @@ func setComponentFields(path, id string, fields []configField) error {
 		case bool:
 			literal = strconv.FormatBool(v)
 		case string:
-			literal = strconv.Quote(v)
+			literal = tomlString(v)
 		case []string:
 			literal = tomlStrings(v)
 		default:
@@ -61,7 +61,9 @@ func withKey(text, id, key, literal string) (string, error) {
 	lines := strings.SplitAfter(text, "\n")
 	header := -1
 	var section []string
-	for i, raw := range lines {
+	target := []string{"components", id, key}
+	for i := 0; i < len(lines); i++ {
+		raw := lines[i]
 		trim := strings.TrimSpace(stripComment(raw))
 		if strings.HasPrefix(trim, "[") {
 			var err error
@@ -73,17 +75,25 @@ func withKey(text, id, key, literal string) (string, error) {
 			}
 			continue
 		}
-		if header < 0 || len(section) != 2 || section[0] != "components" || section[1] != id {
+		k, value, ok := strings.Cut(trim, "=")
+		if !ok {
 			continue
 		}
-		if k, _, ok := strings.Cut(trim, "="); ok && decodeKey(k) == key {
+		parts, err := splitKey(k, i+1)
+		if err != nil {
+			return "", err
+		}
+		start := i
+		for arrayContinues(value) && i+1 < len(lines) {
+			i++
+			value += "\n" + stripComment(lines[i])
+		}
+		if slices.Equal(append(slices.Clone(section), parts...), target) {
 			if literal == "" {
-				return strings.Join(slices.Delete(lines, i, i+1), ""), nil
+				return strings.Join(slices.Delete(lines, start, i+1), ""), nil
 			}
-			if !strings.HasSuffix(raw, "\n") {
-				line = strings.TrimSuffix(line, "\n")
-			}
-			lines[i] = line
+			lines[start] = replaceTOMLValue(raw, stripComment(raw), literal)
+			lines = slices.Delete(lines, start+1, i+1)
 			return strings.Join(lines, ""), nil
 		}
 	}

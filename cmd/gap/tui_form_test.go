@@ -22,12 +22,23 @@ func TestSetComponentFieldsKeepsOtherLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	want := "# mine\n[components.echo]\nenabled = false\nref = \"main\" # keep\npin = true\n\n[components.other]\nenabled = false\n\n[components.new]\ncolor = \"#5FD7A7\"\n"
+	want := "# mine\n[components.echo]\nenabled = false\nref = \"main\" # keep\n\"\\u0070in\" = true\n\n[components.other]\nenabled = false\n\n[components.new]\ncolor = \"#5FD7A7\"\n"
 	if string(b) != want {
 		t.Fatalf("got\n%s\nwant\n%s", b, want)
 	}
 	if err := setComponentFields(path, "echo", []configField{{"color", 3}}); err == nil {
 		t.Fatal("non-string value was written")
+	}
+}
+
+func TestEditDottedHoldSetting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gap.toml")
+	write(t, path, "[components]\necho.\"\\u0070in\" = false # hold\necho.color = \"#112233\"\n")
+	if err := setComponentFields(path, "echo", []configField{{"pin", true}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readString(t, path), "true # hold\necho.color = \"#112233\"") {
+		t.Fatal("editing the dotted hold setting discarded unrelated settings or its comment")
 	}
 }
 

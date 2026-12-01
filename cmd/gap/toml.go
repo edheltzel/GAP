@@ -414,16 +414,16 @@ func writeLockTOML(components map[string]lockEntryM1) string {
 
 func tomlKey(id string) string {
 	if id == "" {
-		return strconv.Quote(id)
+		return tomlString(id)
 	}
 	for _, r := range id {
 		if r > unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' && r != '-') {
-			return strconv.Quote(id)
+			return tomlString(id)
 		}
 	}
 	r, _ := utf8.DecodeRuneInString(id)
 	if !unicode.IsLetter(r) && r != '_' {
-		return strconv.Quote(id)
+		return tomlString(id)
 	}
 	return id
 }

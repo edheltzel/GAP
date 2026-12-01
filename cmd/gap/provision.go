@@ -52,8 +52,8 @@ func initProject(root, profile string, adopt bool) error {
 		return fmt.Errorf("fix project configuration %s before running gap init: %w", config, err)
 	}
 	slug, ok := doc["slug"].(string)
-	if !ok || strings.TrimSpace(slug) == "" {
-		return fmt.Errorf("%s: set slug to a non-empty string before running gap init", config)
+	if !ok || strings.TrimSpace(slug) == "" || strings.IndexByte(slug, 0) >= 0 {
+		return fmt.Errorf("%s: set slug to a non-empty string without NUL before running gap init", config)
 	}
 	if newConfig {
 		if err := writeAtomic(config, configText); err != nil {
