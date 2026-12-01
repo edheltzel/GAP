@@ -21,6 +21,60 @@ import (
 	"github.com/creack/pty"
 )
 
+func TestMCPServerTUIRefEditInterrupt(t *testing.T) {
+	const helper = "GAP_TEST_REF_INTERRUPT"
+	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
+	if os.Getenv(helper) == "1" {
+		pin.Ref = "next"
+		lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
+		for i := range 32000 {
+			lk.Components[fmt.Sprintf("item-%d", i)] = pin
+		}
+		restoreOnSignal(&progressBar{quit: make(chan struct{})})
+		if err := saveSelectedPin(os.Getenv("HOME"), "demo", "master", "next", lk); err != nil {
+			os.Exit(1)
+		}
+		return
+	}
+	home := t.TempDir()
+	cfg := userConfigFile(home)
+	write(t, cfg, "[components.demo]\nrepo = \"fixture/demo\"\nref = \"master\"\n")
+	if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"demo": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMCPServerTUIRefEditInterrupt$")
+	cmd.Env = append(os.Environ(), "HOME="+home, helper+"=1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	}()
+	deadline := time.Now().Add(15 * time.Second)
+	for !strings.Contains(readString(t, cfg), `ref = "next"`) {
+		if time.Now().After(deadline) {
+			t.Fatal("child never saved the new ref")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := cmd.Process.Signal(os.Interrupt); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("interrupted save reported success")
+	}
+	m := tuiModel{home: home}
+	note := m.restoreVersion("demo", "master", "next")
+	cc, ok, err := readComponentConfig(readString(t, cfg), "demo")
+	lk, le := readLock(userConfigDir(home))
+	if err != nil || le != nil || !ok || cc.Ref != "master" || lk.Components["demo"] != pin {
+		t.Fatalf("interrupted save: config=%s lock=%s: %s (%v, %v)", cc.Ref, lk.Components["demo"].Ref, note, err, le)
+	}
+}
+
 func TestProgressSignalHelper(t *testing.T) {
 	if os.Getenv("GAP_TEST_PROGRESS_HELPER") != "1" {
 		t.Skip("helper process")

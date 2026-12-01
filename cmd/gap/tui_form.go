@@ -316,7 +316,16 @@ func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
 	if e = setComponentFields(path, id, []configField{{"ref", ref}}); e != nil {
 		return e
 	}
-	if e = writeLock(userConfigDir(home), lk); e != nil {
+	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
+	e = writeStaged(lockPath, writeLockTOML(lk.Components), func(tmp string) error {
+		select {
+		case <-sigs:
+			return errors.New("interrupted before saving the locked ref")
+		default:
+			return os.Rename(tmp, lockPath)
+		}
+	})
+	if e != nil {
 		return errors.Join(e, setComponentFields(path, id, []configField{{"ref", old}}))
 	}
 	signal.Stop(sigs)
