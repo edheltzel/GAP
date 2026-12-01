@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -61,9 +64,42 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		return "", "", e
 	}
 	defer dst.Close()
+	captured, e := gapCaptureEntries(ctx, src, dst, scratch)
+	if e != nil {
+		return "", "", e
+	}
+	actual, e := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
+	if e != nil || tree != "" && tree != actual {
+		return "", storeChanged, nil
+	}
+	if _, e := gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit); e != nil {
+		return "", storeChanged, nil
+	}
+	state, e := gapStoreCheck(ctx, path, actual)
+	if e == nil && state == storeOK {
+		current, err := gapCaptureEntries(ctx, src, nil, scratch)
+		if err != nil {
+			return "", "", err
+		}
+		live, err := base.Lstat(rel)
+		if os.IsNotExist(err) {
+			return "", storeMissing, nil
+		}
+		if err != nil {
+			return "", "", err
+		}
+		if !os.SameFile(opened, live) || !bytes.Equal(captured, current) {
+			return "", storeChanged, nil
+		}
+	}
+	return path, state, e
+}
+
+func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) ([]byte, error) {
+	digest := sha256.New()
 	var size int64
 	entries := 0
-	e = fs.WalkDir(src.FS(), ".", func(name string, d fs.DirEntry, e error) error {
+	e := fs.WalkDir(src.FS(), ".", func(name string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return e
 		}
@@ -75,6 +111,10 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			return errors.New("checkout entry limit exceeded")
 		}
 		if name == "." || name == ".git" || name == ".git/objects" {
+			if !d.IsDir() {
+				return errors.New("invalid checkout directory")
+			}
+			fmt.Fprintf(digest, "dir %q\n", name)
 			return nil
 		}
 		if name == ".git/config" {
@@ -95,6 +135,11 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			if e != nil || int64(len(b)) != st.Size() {
 				return errors.New("checkout metadata changed")
 			}
+			fmt.Fprintf(digest, "config %d\n", len(b))
+			digest.Write(b)
+			if dst == nil {
+				return nil
+			}
 			cfg, e := os.CreateTemp(scratch, "config-")
 			if e != nil {
 				return e
@@ -104,7 +149,7 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			if e = errors.Join(e, cfg.Close()); e != nil {
 				return e
 			}
-			_, e = gapGit(ctx, path, "config", "--no-includes", "--file", cfg.Name(), "--name-only", "--list")
+			_, e = gapGit(ctx, dst.Name(), "config", "--no-includes", "--file", cfg.Name(), "--name-only", "--list")
 			return e
 		}
 		if !strings.HasPrefix(name, ".git/") && gapGitSegment(name) {
@@ -130,6 +175,10 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		}
 		switch {
 		case info.IsDir():
+			fmt.Fprintf(digest, "dir %q\n", name)
+			if dst == nil {
+				return nil
+			}
 			return dst.MkdirAll(name, 0700)
 		case info.Mode()&fs.ModeSymlink != 0:
 			if strings.HasPrefix(filepath.ToSlash(name), ".git/") {
@@ -138,6 +187,10 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			link, e := src.Readlink(name)
 			if e != nil {
 				return e
+			}
+			fmt.Fprintf(digest, "link %q %q\n", name, link)
+			if dst == nil {
+				return nil
 			}
 			return dst.Symlink(link, name)
 		case info.Mode().IsRegular():
@@ -151,18 +204,26 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			}
 			defer f.Close()
 			actual, e := f.Stat()
-			if e != nil || !os.SameFile(actual, info) {
+			if e != nil || !actual.Mode().IsRegular() || !os.SameFile(actual, info) {
 				return errors.New("checkout changed during capture")
 			}
-			out, e := dst.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-			if e != nil {
-				return e
+			fmt.Fprintf(digest, "file %q %d %d\n", name, actual.Mode().Perm(), info.Size())
+			var writer io.Writer = digest
+			var out *os.File
+			if dst != nil {
+				out, e = dst.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+				if e != nil {
+					return e
+				}
+				writer = io.MultiWriter(out, digest)
 			}
-			n, e := io.Copy(out, io.LimitReader(f, info.Size()+1))
-			if e == nil {
-				e = out.Chmod(actual.Mode().Perm())
+			n, e := io.Copy(writer, io.LimitReader(f, info.Size()+1))
+			if out != nil {
+				if e == nil {
+					e = out.Chmod(actual.Mode().Perm())
+				}
+				e = errors.Join(e, out.Close())
 			}
-			e = errors.Join(e, out.Close())
 			if e != nil {
 				return e
 			}
@@ -174,28 +235,5 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			return errors.New("unexpected checkout entry")
 		}
 	})
-	if e != nil {
-		return "", "", e
-	}
-	actual, e := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
-	if e != nil || tree != "" && tree != actual {
-		return "", storeChanged, nil
-	}
-	if _, e := gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit); e != nil {
-		return "", storeChanged, nil
-	}
-	state, e := gapStoreCheck(ctx, path, actual)
-	if e == nil && state == storeOK {
-		live, err := base.Lstat(rel)
-		if os.IsNotExist(err) {
-			return "", storeMissing, nil
-		}
-		if err != nil {
-			return "", "", err
-		}
-		if !os.SameFile(opened, live) {
-			return "", storeChanged, nil
-		}
-	}
-	return path, state, e
+	return digest.Sum(nil), e
 }
