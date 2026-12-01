@@ -11,6 +11,8 @@ import (
 
 func foregroundGroup(*exec.Cmd) (func() error, error) { return func() error { return nil }, nil }
 
+func waitForeground(cmd *exec.Cmd) error { return cmd.Run() }
+
 func ownGroup(*exec.Cmd) {}
 
 func interruptGroup(pid int) error {

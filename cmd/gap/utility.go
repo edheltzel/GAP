@@ -450,8 +450,24 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		return err
 	}
 	if ref != "" {
+		for _, file := range []string{projectConfigFile(projectRoot), filepath.Join(repoRoot, "profiles", "crew.toml")} {
+			if file != projectConfigFile(projectRoot) && d.Profile != "crew" {
+				continue
+			}
+			b, e := readOptional(file)
+			if e != nil {
+				return e
+			}
+			cc, _, e := readComponentConfig(b, id)
+			if e != nil {
+				return e
+			}
+			if cc.Ref != "" && cc.Ref != ref {
+				return fmt.Errorf("%s selects ref %s; change the override before changing the machine ref", file, cc.Ref)
+			}
+		}
 		c := d.Components[id]
-		if !c.User || c.Ref != old {
+		if !c.User || c.Ref != old && c.Ref != ref {
 			return errors.New("the effective ref differs from the selected version")
 		}
 		c.Ref = ref

@@ -48,6 +48,34 @@ func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
 	}, nil
 }
 
+var foregroundStopped func(int) bool
+
+func waitForeground(cmd *exec.Cmd) error {
+	if foregroundStopped == nil {
+		return cmd.Run()
+	}
+	events := make(chan os.Signal, 1)
+	signal.Notify(events, syscall.SIGCHLD)
+	defer signal.Stop(events)
+	if e := cmd.Start(); e != nil {
+		return e
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	for {
+		select {
+		case e := <-done:
+			return e
+		case <-events:
+			if foregroundStopped(cmd.Process.Pid) {
+				if e := cmd.Process.Kill(); e == nil {
+					return errors.Join(errors.New("stopped foreground command cancelled"), <-done)
+				}
+			}
+		}
+	}
+}
+
 func ownGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }

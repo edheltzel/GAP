@@ -9,7 +9,17 @@ import (
 	"syscall"
 )
 
-func init() { groupAlive = linuxGroupAlive }
+func init() {
+	groupAlive = linuxGroupAlive
+	foregroundStopped = func(pid int) bool {
+		b, e := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+		if e != nil {
+			return false
+		}
+		_, state, ok := strings.Cut(string(b[strings.LastIndexByte(string(b), ')')+1:]), " ")
+		return ok && (strings.HasPrefix(state, "T ") || strings.HasPrefix(state, "t "))
+	}
+}
 
 func linuxGroupAlive(pgid int) bool {
 	entries, err := os.ReadDir("/proc")

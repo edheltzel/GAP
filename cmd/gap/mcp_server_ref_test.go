@@ -33,6 +33,17 @@ func TestMCPServerTUIRefEditTransaction(t *testing.T) {
 	if e != nil || cc.Ref != "master" {
 		t.Fatal("rollback", cc, e)
 	}
+	override := projectConfigFile(a.Project.Root)
+	write(t, override, "[components.fixture]\nref = \"master\"\n")
+	if code := update("next"); code != 1 {
+		t.Fatal("project override accepted")
+	}
+	after, _, _ := readComponentConfig(readString(t, cfg), "fixture")
+	locks, err := readLock(userConfigDir(a.Project.Home))
+	if err != nil || after.Ref != "master" || locks.Components["fixture"].Ref != "master" {
+		t.Fatal("ref edit changed a pin behind a project override")
+	}
+	write(t, override, "")
 	if code := update("next"); code != 0 {
 		t.Fatalf("update next: exit %d", code)
 	}

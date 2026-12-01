@@ -20,6 +20,22 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+func TestMCPServerForegroundStoppedChild(t *testing.T) {
+	a, base := mcpReadFixture(t)
+	_ = a
+	script := filepath.Join(base, "gap")
+	write(t, script, "#!/bin/sh\nkill -STOP $$\nexit 0\n")
+	if e := os.Chmod(script, 0700); e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, script, "update")
+	if e := runForeground(cmd); e == nil || ctx.Err() != nil {
+		t.Fatal("handoff did not cancel a stopped child", e, ctx.Err())
+	}
+}
+
 func TestMCPServerForegroundTerminalSettlement(t *testing.T) {
 	if script := os.Getenv("GAP_FOREGROUND_FIXTURE"); script != "" {
 		if !testTempPath(script) {

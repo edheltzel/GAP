@@ -156,7 +156,7 @@ func runForeground(cmd *exec.Cmd) (err error) {
 		return e
 	}
 	cmd.WaitDelay = tuiStopGrace
-	err = cmd.Run()
+	err = waitForeground(cmd)
 	gone, forced, signalled := c.settle(false)
 	c.releaseAfterGroup(gone)
 	err = errors.Join(err, restore())
