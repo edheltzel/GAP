@@ -179,6 +179,18 @@ func TestAddManifestRenameReAdd(t *testing.T) {
 	}
 }
 
+func TestReaddProjectManifestAlias(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	args := addProjectArgs("add", e.remote, "--id", "util", "-s", "util-skill", "--rename", "alias")
+	for i := 0; i < 2; i++ {
+		var code int
+		_, stderr := captureStd(t, func() { code = run(args) })
+		if code != 0 {
+			t.Fatalf("add %d exited %d: %s", i+1, code, stderr)
+		}
+	}
+}
+
 func TestAddBadProjectConfigWritesNothing(t *testing.T) {
 	e := newUtilityEnv(t, "")
 	webDesignRemote(t, e)
@@ -904,7 +916,7 @@ func newOverrideEnv(t *testing.T) (*utilityEnv, string, string) {
 	if _, err := git(e.remote, "checkout", "-q", "-b", "next"); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(e.remote, "next.txt"), "next\n")
+	writeOverrideSkill(t, e.remote, "next-skill")
 	next, _ := commitAll(t, e.remote)
 	if _, err := git(e.remote, "checkout", "-q", "master"); err != nil {
 		t.Fatal(err)
@@ -913,6 +925,12 @@ func newOverrideEnv(t *testing.T) (*utilityEnv, string, string) {
 	write(t, filepath.Join(e.home, ".gitconfig"), fmt.Sprintf("[url %q]\n\tinsteadOf = https://github.com/fixture/util.git\n", "file://"+e.remote))
 	quietStdout(t)
 	return e, "fixture/util", next
+}
+
+func writeOverrideSkill(t *testing.T, repo, name string) {
+	t.Helper()
+	write(t, filepath.Join(repo, "skills", name, "SKILL.md"), "---\nname: "+name+"\ndescription: test\n---\n")
+	write(t, filepath.Join(repo, utilityManifestName), fmt.Sprintf("schema = \"1\"\nname = \"util\"\nskills = [%q]\n", name))
 }
 
 func overrideRef(t *testing.T, project, ref string) {
@@ -981,6 +999,74 @@ func TestReaddInProjectFollowsRefOverride(t *testing.T) {
 	}
 }
 
+func TestReaddValidatesNewSelection(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"new\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "new", "SKILL.md"), "---\nname: new\ndescription: test\n---\n")
+	commitAll(t, e.remote)
+	quietStdout(t)
+	if code := run(addGlobalArgs("add", e.remote, "--id", "util", "-s", "util-skill")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	write(t, projectConfigFile(e.project), "[components.util.skills.new]\nload = \"off\"\n")
+	if code := run(addGlobalArgs("add", e.remote, "--id", "util", "-s", "new")); code != 0 {
+		t.Fatalf("re-add exited %d", code)
+	}
+}
+
+func TestReaddInvalidOverrideKeepsSharedLock(t *testing.T) {
+	for _, tc := range []struct {
+		name, override, reason string
+		subpath                bool
+	}{
+		{"invalid-pin", "pin = \"invalid\"", "pin must be true or false", false},
+		{"unknown-skill", "[components.util.skills.missing]\nload = \"always\"", "skill missing", false},
+		{"disabled", "enabled = false\n[components.util.skills.missing]\nload = \"always\"", "skill missing", false},
+		{"missing-source", "[components.util.skills.absent]\nload = \"always\"", "absent", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { rejectedOverrideKeepsLock(t, tc.override, tc.reason, tc.subpath) })
+	}
+}
+
+func rejectedOverrideKeepsLock(t *testing.T, override, reason string, subpath bool) {
+	t.Helper()
+	e, source, _ := newOverrideEnv(t)
+	nextSource := source + "#next"
+	if subpath {
+		nextSource = "https://github.com/" + source + "/tree/next/skills"
+		source = "https://github.com/" + source + "/tree/master/skills"
+		if _, err := git(e.remote, "checkout", "-q", "next"); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"next-skill\", \"absent\"]\n")
+		write(t, filepath.Join(e.remote, "moved", "absent", "SKILL.md"), "---\nname: absent\ndescription: test\n---\n")
+		commitAll(t, e.remote)
+		if _, err := git(e.remote, "checkout", "-q", "master"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	config := userConfigFile(e.home)
+	lock := filepath.Join(userConfigDir(e.home), "gap.lock")
+	originalConfig, originalLock := readString(t, config), readString(t, lock)
+	write(t, projectConfigFile(e.project), "[components.util]\nref = \"next\"\n"+override+"\n")
+	var code int
+	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", nextSource, "--id", "util", "-a", "windsurf")) })
+	if code != 1 || !strings.Contains(stderr, reason) {
+		t.Fatalf("re-add exited %d: %s", code, stderr)
+	}
+	if readString(t, config) != originalConfig || readString(t, lock) != originalLock {
+		t.Error("rejected re-add changed the shared registration or lock")
+	}
+	t.Chdir(t.TempDir())
+	out, stderr := captureStd(t, func() { code = run([]string{"status"}) })
+	if code != 0 || !strings.Contains(out, "util ref=master ") {
+		t.Errorf("outside status exited %d: %s\n%s", code, out, stderr)
+	}
+	assertUtilRefs(t, e, "master", "")
+}
+
 func TestReaddInProjectOtherRefNamesProjectEdit(t *testing.T) {
 	for _, tc := range []struct{ held, want string }{{"next", "master"}, {"master", "next"}} {
 		t.Run(tc.held, func(t *testing.T) {
@@ -1027,6 +1113,109 @@ func TestReaddListOtherRefSkipsProjectConfig(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("list exited %d:\n%s", code, stderr)
 	}
+}
+
+func assertListedSkill(t *testing.T, source, want, absent string) {
+	t.Helper()
+	var code int
+	out, stderr := captureStd(t, func() { code = run([]string{"add", source, "--id", "util", "--list"}) })
+	if code != 0 || !strings.Contains(out, "  "+want+"\n") || strings.Contains(out, "  "+absent+"\n") {
+		t.Fatalf("list %s exited %d; want %s, not %s:\n%s%s", source, code, want, absent, out, stderr)
+	}
+}
+
+func TestAddFromSubdirOfTabSuffixedRoot(t *testing.T) {
+	e, _, _ := newOverrideEnv(t)
+	root := filepath.Join(t.TempDir(), "project\t")
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(sub)
+	var code int
+	_, stderr := captureStd(t, func() { code = run(addProjectArgs("add", e.remote, "--id", "util")) })
+	if code != 0 {
+		t.Fatalf("first project add exited %d: %s", code, stderr)
+	}
+	text, err := os.ReadFile(projectConfigFile(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := parseTOML(string(text))
+	if err != nil || config["slug"] != filepath.Base(root) {
+		t.Fatalf("wrong project slug: %q (%v)", text, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".agents", "skills", "util-skill", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReaddListExplicitRefWithMalformedProject(t *testing.T) {
+	e, source, next := newOverrideEnv(t)
+	if code := run(addProjectArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	overrideRef(t, e.project, "next")
+	if code := run([]string{"update", "util"}); code != 0 {
+		t.Fatalf("update exited %d", code)
+	}
+	if _, err := git(e.remote, "checkout", "-q", "next"); err != nil {
+		t.Fatal(err)
+	}
+	writeOverrideSkill(t, e.remote, "newer-skill")
+	commitAll(t, e.remote)
+	assertListedSkill(t, source+"#next", "next-skill", "newer-skill")
+	write(t, projectConfigFile(e.project), "[components.util\n")
+	assertListedSkill(t, source+"#next", "newer-skill", "next-skill")
+	var code int
+	_, stderr := captureStd(t, func() { code = run([]string{"add", source, "--id", "util", "--list"}) })
+	if code != 1 || !strings.Contains(stderr, projectConfigFile(e.project)) {
+		t.Fatalf("implicit preview ignored malformed config: %d, %s", code, stderr)
+	}
+	assertUtilRefs(t, e, "next", next)
+}
+
+func TestReaddListLocalUsesCheckoutOrLockedSkills(t *testing.T) {
+	e, _, next := newOverrideEnv(t)
+	if code := run(addProjectArgs("add", e.remote, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	writeOverrideSkill(t, e.remote, "checkout-skill")
+	commitAll(t, e.remote)
+	overrideRef(t, e.project, "next")
+	assertListedSkill(t, e.remote, "checkout-skill", "next-skill")
+	assertUtilRefs(t, e, "master", "")
+	if code := run([]string{"update", "util"}); code != 0 {
+		t.Fatalf("update exited %d", code)
+	}
+	assertListedSkill(t, e.remote, "next-skill", "checkout-skill")
+	overrideRef(t, e.project, "master")
+	assertListedSkill(t, e.remote, "checkout-skill", "next-skill")
+	assertUtilRefs(t, e, "next", next)
+}
+
+func TestReaddDirtyLocalNoteUsesInstalledCommit(t *testing.T) {
+	e, _, next := newOverrideEnv(t)
+	args := addProjectArgs("add", e.remote, "--id", "util")
+	if code := run(args); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	overrideRef(t, e.project, "next")
+	if code := run([]string{"update", "util"}); code != 0 {
+		t.Fatalf("update exited %d", code)
+	}
+	write(t, filepath.Join(e.remote, "dirty"), "uncommitted\n")
+	var code int
+	out, stderr := captureStd(t, func() { code = run(args) })
+	_, note, _ := strings.Cut(out, "Note: ")
+	note, _, _ = strings.Cut(note, "\n")
+	if code != 0 || !strings.Contains(note, next[:7]) {
+		t.Fatalf("re-add exited %d; want installed commit %s in note %q:\n%s", code, next[:7], note, stderr)
+	}
+	assertUtilRefs(t, e, "next", next)
 }
 
 func TestReaddOutsideProjectComparesRegisteredRef(t *testing.T) {

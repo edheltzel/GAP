@@ -38,10 +38,10 @@ func (p gapProject) ledger() (map[string]string, error) {
 	}
 	return s, nil
 }
-func gapConfigEdit(base, path, initial, id string, f func(componentConfig, bool) componentConfig) (string, error) {
+func gapConfigEdit(base, path, profile, id string, f func(componentConfig, bool) componentConfig) (string, error) {
 	b, e := gapLocalBytes(base, path)
 	if e != nil && !os.IsNotExist(e) {
 		return "", e
 	}
-	return updatedConfigText(string(b), path, initial, id, f)
+	return updatedConfigText(string(b), path, base, profile, id, f)
 }

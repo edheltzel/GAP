@@ -176,7 +176,7 @@ func inventoryFor(home, repoRoot, projectRoot, profile string, stores *storeCach
 	if err != nil {
 		return nil, err
 	}
-	if settings, err = mergeOverrides(settings, home, repoRoot, projectRoot, profile); err != nil {
+	if settings, err = mergeOverrides(settings, home, repoRoot, projectRoot, profile, nil); err != nil {
 		return nil, err
 	}
 	for i, row := range rows {

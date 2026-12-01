@@ -8,9 +8,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
+	"unicode/utf8"
 )
+
+func initialProjectConfig(root, profile string) (string, error) {
+	slug := filepath.Base(root)
+	if !utf8.ValidString(slug) {
+		return "", fmt.Errorf("project folder name %q must be valid UTF-8 for a TOML slug", slug)
+	}
+	return "profile = " + tomlString(profile) + "\nslug = " + tomlString(slug) + "\n", nil
+}
 
 func initProject(root, profile string, adopt bool) error {
 	if adopt {
@@ -26,8 +34,13 @@ func initProject(root, profile string, adopt bool) error {
 	if err != nil && !newConfig {
 		return fmt.Errorf("read project configuration %s: %w", config, err)
 	}
-	configText := "profile = " + strconv.Quote(profile) + "\nslug = " + strconv.Quote(filepath.Base(root)) + "\n"
-	if !newConfig {
+	var configText string
+	if newConfig {
+		configText, err = initialProjectConfig(root, profile)
+		if err != nil {
+			return err
+		}
+	} else {
 		b, err := os.ReadFile(config)
 		if err != nil {
 			return fmt.Errorf("read project configuration %s: %w", config, err)
@@ -39,8 +52,8 @@ func initProject(root, profile string, adopt bool) error {
 		return fmt.Errorf("fix project configuration %s before running gap init: %w", config, err)
 	}
 	slug, ok := doc["slug"].(string)
-	if !ok || strings.TrimSpace(slug) == "" {
-		return fmt.Errorf("%s: set slug to a non-empty string before running gap init", config)
+	if !ok || strings.TrimSpace(slug) == "" || strings.IndexByte(slug, 0) >= 0 {
+		return fmt.Errorf("%s: set slug to a non-empty string without NUL before running gap init", config)
 	}
 	if newConfig {
 		if err := writeAtomic(config, configText); err != nil {

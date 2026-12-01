@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 
 	"slices"
-	"strconv"
+
 	"strings"
 )
 
@@ -375,8 +375,7 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	if e != nil {
 		return e
 	}
-	initial := "profile = " + strconv.Quote(p.Profile) + "\nslug = " + strconv.Quote(filepath.Base(p.Root)) + "\n"
-	project, e := gapConfigEdit(p.Root, projectConfigFile(p.Root), initial, id, func(cc componentConfig, declared bool) componentConfig {
+	project, e := gapConfigEdit(p.Root, projectConfigFile(p.Root), p.Profile, id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Load = "project"
 		sel.from = map[string]string{}
 		for _, name := range sel.names {

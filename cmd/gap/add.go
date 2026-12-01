@@ -442,7 +442,7 @@ func resolveLocalSource(path string) (localSource, error) {
 	if !fileExists(path) {
 		return localSource{}, fmt.Errorf("Local path does not exist: %s", path)
 	}
-	top, err := git(path, "rev-parse", "--show-toplevel")
+	top, err := gitRoot(path)
 	if err != nil {
 		return localSource{}, fmt.Errorf("%s is not inside a git repository; commit it to git first, since gap add locks a commit", path)
 	}
@@ -669,18 +669,14 @@ func (r *addRun) fetch() error {
 
 func (r *addRun) resolve() error {
 	var err error
-	var head string
+	var local localSource
 	r.explicitRef, r.repo, r.ref = r.src.Ref, sourceRepo(r.src), r.src.Ref
 	if r.src.Kind == "local" {
-		local, err := resolveLocalSource(r.src.Local)
+		local, err = resolveLocalSource(r.src.Local)
 		if err != nil {
 			return err
 		}
-		if local.dirty {
-			r.note = fmt.Sprintf("Note: %s has uncommitted changes; gap installs commit %s", r.src.Local, local.commit[:7])
-		}
 		r.repo, r.url, r.ref, r.commit, r.src.Subpath, r.explicitRef = local.root, local.root, local.ref, local.commit, local.sub, ""
-		head = local.commit
 	} else if r.url, err = cloneURL(r.repo); err != nil {
 		return err
 	}
@@ -691,25 +687,17 @@ func (r *addRun) resolve() error {
 	if r.d, r.lk, err = registeredPins(r.repoRoot, r.home); err != nil {
 		return err
 	}
-	_, r.readd = r.d.Components[r.id]
+	existing, registered := r.d.Components[r.id]
+	r.readd = registered
 	r.prev = r.lk.Components[r.id]
-	existing := r.d.Components[r.id]
-	reuse := r.readd && existing.ProjectOnly && r.prev.Commit != ""
-	if r.opts.List {
-		reuse = reuse && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath) && (r.explicitRef == "" || r.explicitRef == r.prev.Ref)
-	}
-	if r.readd && (!r.opts.List || reuse) {
-		if err := r.readTrack(existing); err != nil {
-			return err
-		}
+	reuse, err := r.readTrack(existing)
+	if err != nil {
+		return err
 	}
 	if !r.opts.List {
 		if err := r.checkExisting(); err != nil {
 			return err
 		}
-	}
-	if r.opts.List {
-		reuse = reuse && r.prev.Ref == r.track && (r.explicitRef == "" || r.explicitRef == r.track)
 	}
 	if reuse {
 		if r.prev.Ref != r.track {
@@ -728,29 +716,49 @@ func (r *addRun) resolve() error {
 		if strings.HasPrefix(r.url, "git@") {
 			r.repo = r.url
 		}
-		if head != "" && r.commit != head {
-			r.note = fmt.Sprintf("Note: %s tracks %s in %s; gap installs its commit %s, not the checkout of %s", r.id, r.track, r.projectRoot, r.commit[:7], r.src.Local)
-		}
 	}
 	c := component{ID: r.id, Repo: r.repo, Ref: r.ref, User: true}
 	if r.pin, err = pinCommit(r.home, c, r.ref, r.commit, r.prev); err != nil {
 		return err
 	}
 	r.store, err = ensureStore(r.home, c, r.pin)
+	if err == nil && local.commit != "" {
+		action := "gap installs"
+		if r.opts.List {
+			action = "gap lists skills from"
+		}
+		switch {
+		case local.dirty:
+			r.note = fmt.Sprintf("Note: %s has uncommitted changes; %s commit %s", r.src.Local, action, r.commit[:7])
+		case r.commit != local.commit:
+			r.note = fmt.Sprintf("Note: %s tracks %s in %s; %s commit %s, not the checkout of %s", r.id, r.ref, r.projectRoot, action, r.commit[:7], r.src.Local)
+		}
+	}
 	return err
 }
 
-func (r *addRun) readTrack(existing component) error {
-	text, err := readOptional(projectConfigFile(r.projectRoot))
+func (r *addRun) readTrack(existing component) (reuse bool, err error) {
+	if !r.readd {
+		return false, nil
+	}
+	reuse = existing.ProjectOnly && r.prev.Commit != ""
+	if r.opts.List && (!reuse || !sameRepo(existing.Repo, r.repo) || existing.SkillPath != cleanSubpath(r.src.Subpath) || (r.explicitRef != "" && r.explicitRef != r.prev.Ref)) {
+		return false, nil
+	}
+	path := projectConfigFile(r.projectRoot)
+	text, err := readOptional(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	cc, _, err := readComponentConfig(text, r.id)
 	if err != nil {
-		return fmt.Errorf("%s: %w", projectConfigFile(r.projectRoot), err)
+		if r.opts.List && r.explicitRef != "" {
+			return false, nil
+		}
+		return false, fmt.Errorf("%s: %w", path, err)
 	}
 	r.held, r.track = cc.Ref, cmp.Or(cc.Ref, existing.Ref)
-	return nil
+	return reuse && (!r.opts.List || r.prev.Ref == r.track), nil
 }
 
 func (r *addRun) checkExisting() error {
@@ -1273,7 +1281,7 @@ func (r *addRun) persist() error {
 	if r.held != "" {
 		ref = r.d.Components[r.id].Ref
 	}
-	if err := writeAddConfig(r.home, r.projectRoot, r.id, global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
+	if err := r.writeConfig(global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
 		return err
 	}
 	if err := setUserPin(r.home, r.id, r.pin); err != nil {

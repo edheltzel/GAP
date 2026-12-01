@@ -3,50 +3,83 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
 func init() {
-	groupAlive = linuxGroupAlive
+	observeGroup = func(pgid int) groupObservation { return linuxObserveGroup(os.DirFS("/proc"), pgid) }
 	foregroundStopped = func(pid int) bool {
-		b, e := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-		if e != nil {
-			return false
-		}
-		_, state, ok := strings.Cut(string(b[strings.LastIndexByte(string(b), ')')+1:]), " ")
-		return ok && (strings.HasPrefix(state, "T ") || strings.HasPrefix(state, "t "))
+		name := strconv.Itoa(pid)
+		state, err := linuxTaskState(os.DirFS("/proc"), name, name)
+		return err == nil && (state == "T" || state == "t")
 	}
 }
 
-func linuxGroupAlive(pgid int) bool {
-	entries, err := os.ReadDir("/proc")
+func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {
+	entries, err := fs.ReadDir(proc, ".")
 	if err != nil {
-		return syscall.Kill(-pgid, 0) == nil
+		return groupUnobserved
 	}
+	group := strconv.Itoa(pgid)
+	result := groupUnobserved
+	incomplete := false
 	for _, entry := range entries {
 		name := entry.Name()
 		if _, err := strconv.Atoi(name); err != nil {
 			continue
 		}
-		stat, err := os.ReadFile("/proc/" + name + "/stat")
-		if err != nil {
+		state, err := linuxTaskState(proc, name, group)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			incomplete = true
+		}
+		if state == "" {
 			continue
 		}
-		text := string(stat)
-		end := strings.LastIndex(text, ")")
-		if end < 0 || end+2 >= len(text) {
+		if state != "Z" {
+			return groupLive
+		}
+		result = groupZombies
+		tasks, err := fs.ReadDir(proc, name+"/task")
+		if err != nil || len(tasks) == 0 {
+			incomplete = true
 			continue
 		}
-		fields := strings.Fields(text[end+2:])
-		if len(fields) < 3 || fields[0] == "Z" {
-			continue
-		}
-		if group, err := strconv.Atoi(fields[2]); err == nil && group == pgid {
-			return true
+		for _, task := range tasks {
+			if task.Name() == name {
+				continue
+			}
+			state, err := linuxTaskState(proc, name+"/task/"+task.Name(), group)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				incomplete = true
+			}
+			if state != "" && state != "Z" {
+				return groupLive
+			}
 		}
 	}
-	return false
+	if incomplete {
+		return groupUnobserved
+	}
+	return result
+}
+
+func linuxTaskState(proc fs.FS, dir, group string) (string, error) {
+	stat, err := fs.ReadFile(proc, dir+"/stat")
+	if err != nil {
+		return "", err
+	}
+	text := string(stat)
+	end := strings.LastIndexByte(text, ')')
+	fields := strings.Fields(text[end+1:])
+	if end < 0 || len(fields) < 3 {
+		return "", fs.ErrInvalid
+	}
+	if fields[2] != group {
+		return "", nil
+	}
+	return fields[0], nil
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -136,10 +137,36 @@ func TestProjectInventoryKeepsItemWithoutStore(t *testing.T) {
 	}
 }
 
+func TestDistroPinRefRoundTrips(t *testing.T) {
+	for _, shell := range []string{"sh", "fish"} {
+		path, err := exec.LookPath(shell)
+		if err != nil && shell != "sh" {
+			continue
+		}
+		for _, ref := range []string{`owner's-branch`, `slash\'quote`} {
+			fix := lockRepair("dist", component{Ref: ref})
+			args := []string{"-c", `printf '<%s>' ` + strings.TrimPrefix(fix, "gap pin ")}
+			if shell == "fish" {
+				args = append([]string{"--no-config"}, args...)
+			}
+			if out, err := exec.Command(path, args...).CombinedOutput(); err != nil || string(out) != "<dist@"+ref+">" {
+				t.Errorf("%s ref %q: %q (%v)", shell, ref, out, err)
+			}
+		}
+	}
+}
+
 func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
-	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
-	other := filepath.Join(t.TempDir(), "my $proj")
+	pin := addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = "+tomlString(e.remote)+"\nref = \"master\"\n")
+	if err := writeLock(e.repo, lockFile{Components: map[string]lockEntryM1{"dist": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(e.remote, "branch", "next"); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), `my $proj'ect\\end\`)
 	repo := canonicalRoot(t.TempDir())
 	if _, err := git(repo, "init", "-q"); err != nil {
 		t.Fatal(err)
@@ -149,7 +176,10 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
 	}
 	here, there := canonicalRoot(e.project), canonicalRoot(other)
-	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}, {Root: sub}}); err != nil {
+	write(t, projectConfigFile(repo), "[components.dist]\nref = \"master\"\n")
+	dist := filepath.Join(repo, "dist")
+	write(t, projectConfigFile(dist), "[components.dist]\nref = \"next\"\n")
+	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}, {Root: sub}, {Root: dist}}); err != nil {
 		t.Fatal(err)
 	}
 	m := newTUIModel(e.home, e.repo, e.project, darkPalette)
@@ -158,20 +188,51 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	press(m, "3")
 	want := map[string]string{
 		here:  "run `gap update util`",
-		there: "run `cd " + shellQuote(there) + " && gap update util`",
+		there: " && gap update util`",
 		sub:   "inside the Git repo " + repo + ",",
+		dist:  "run `cd " + shellQuote(dist) + " && gap pin dist@next`",
 	}
-	copies := map[string]string{here: "gap update util", there: "cd " + shellQuote(there) + " && gap update util", sub: ""}
+	copies := map[string]string{here: "gap update util", sub: "", dist: "cd " + shellQuote(dist) + " && gap pin dist@next"}
 	for i, p := range m.projects {
 		m.sel[tabProjects] = i
 		s := screen(m)
 		if !strings.Contains(s, want[p.Root]) || (p.Root == here && strings.Contains(s, "cd ")) {
 			t.Fatalf("hint for %s, want %q:\n%s", p.Root, want[p.Root], s)
 		}
+		if p.Root == dist && !strings.Contains(s, "requests master at the enclosing Git root") {
+			t.Fatalf("missing shared pin warning: %s", s)
+		}
 		cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
 		got := ""
 		if cmd != nil {
 			got = fmt.Sprint(cmd())
+		}
+		if p.Root == there {
+			if got == "" || !strings.Contains(s, "run `"+got+"`") {
+				t.Fatalf("displayed and copied commands differ: %q\n%s", got, s)
+			}
+			bin := t.TempDir()
+			stub := filepath.Join(bin, "gap")
+			write(t, stub, "#!/bin/sh\n[ \"$#:$1:$2\" = 2:update:util ] && pwd -P\n")
+			if err := os.Chmod(stub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, shell := range []string{"sh", "bash", "zsh", "fish"} {
+				path, err := exec.LookPath(shell)
+				if err != nil && shell != "sh" {
+					continue
+				}
+				args := []string{"-c", got}
+				if shell == "fish" {
+					args = append([]string{"--no-config"}, args...)
+				}
+				cmd := exec.Command(path, args...)
+				cmd.Env = append(os.Environ(), "PATH="+bin)
+				if out, err := cmd.CombinedOutput(); err != nil || string(out) != there+"\n" {
+					t.Errorf("%s -c %q: %v: %q, want folder %q", shell, got, err, out, there)
+				}
+			}
+			copies[there] = got
 		}
 		if got != copies[p.Root] {
 			t.Fatalf("y on %s copied %q, want %q", p.Root, got, copies[p.Root])
@@ -197,8 +258,56 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		}
 		press(m, "esc")
 	}
-	if len(m.projects) != 3 {
+	if len(m.projects) != 4 {
 		t.Fatalf("projects = %+v", m.projects)
+	}
+	if code := run([]string{"pin", "dist@next"}); code != 0 {
+		t.Fatalf("pin from outside the nested project exited %d", code)
+	}
+	if row := projectInventory(e.home, e.repo, projectRecord{Root: dist}, nil); row.Err != nil {
+		t.Fatalf("distro pin did not repair the nested project: %v", row.Err)
+	}
+}
+
+func TestProjectGitRootPreservesTrailingSpace(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	for _, name := range []string{"project ", "project\n"} {
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			root := filepath.Join(canonicalRoot(t.TempDir()), name)
+			write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
+			if err := writeProjects(e.home, []projectRecord{{Root: root}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := git(root, "init", "-q"); err != nil {
+				t.Fatal(err)
+			}
+			msg := loadTUIProjects(e.home, e.repo, e.project, nil)
+			if msg.projErr != nil || len(msg.projects) != 1 {
+				t.Fatalf("load projects: %+v", msg)
+			}
+			if got := repairCommand(msg.projects[0].Err); got != "cd "+shellQuote(root)+" && gap update util" {
+				t.Errorf("missing repair command for %q: %v", root, msg.projects[0].Err)
+			}
+			if strings.Contains(name, "\n") {
+				m := newTUIModel(e.home, e.repo, e.project, darkPalette)
+				m.Update(tea.WindowSizeMsg{Width: 600, Height: 30})
+				m.Update(msg)
+				press(m, "3")
+				hint := strings.Join(m.projectDetailLines(), "\n")
+				if !strings.Contains(hint, "y copies") || strings.Contains(hint, "run `cd ") {
+					t.Fatalf("expected copy guidance instead of a partial command: %s", hint)
+				}
+				cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
+				if cmd == nil || fmt.Sprint(cmd()) != "cd "+shellQuote(root)+" && gap update util" {
+					t.Fatal("copy did not preserve the full command")
+				}
+			}
+			t.Chdir(filepath.Join(root, ".gap"))
+			if got, err := invokingProjectRoot(); err != nil || got != root {
+				t.Errorf("CLI project root = %q, %v; want %q", got, err, root)
+			}
+		})
 	}
 }
 

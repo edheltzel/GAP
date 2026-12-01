@@ -105,11 +105,29 @@ func interruptGroup(pgid int) error {
 	return term
 }
 
-func killGroup(pgid int) {
-	syscall.Kill(-pgid, syscall.SIGKILL)
+type groupObservation uint8
+
+const (
+	groupUnobserved groupObservation = iota
+	groupLive
+	groupZombies
+)
+
+var observeGroup = func(int) groupObservation { return groupUnobserved }
+
+func confirmedZombieGroup(pgid int) bool {
+	return observeGroup(pgid) == groupZombies && observeGroup(pgid) == groupZombies
 }
 
-var groupAlive = func(pgid int) bool { return syscall.Kill(-pgid, 0) == nil }
+func killGroup(pgid int) bool {
+	zombies := confirmedZombieGroup(pgid)
+	err := syscall.Kill(-pgid, syscall.SIGKILL)
+	return err == nil && !zombies
+}
+
+var groupAlive = func(pgid int) bool {
+	return syscall.Kill(-pgid, 0) != syscall.ESRCH && !confirmedZombieGroup(pgid)
+}
 
 // runOnPty runs cmd with its stdout on a pty, so gap status draws the framed table instead of the
 // piped lines. The returned text is the screen with ANSI stripped. ok is false when no pty is available.

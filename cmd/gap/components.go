@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -372,7 +373,7 @@ func lockRepair(id string, c component) string {
 	arg := id + "@" + c.Ref
 	word := arg
 	if strings.IndexFunc(arg, shellSpecial) >= 0 {
-		word = shellQuote(arg)
+		word = quoteRepairWord(arg)
 	}
 	if strings.HasPrefix(arg, "-") {
 		word = "-- " + word
@@ -388,13 +389,19 @@ type lockRepairError struct {
 	top    string
 }
 
+var repairWordEscapes = strings.NewReplacer("'", `'\''`, `\`, `'\\'`)
+
+func quoteRepairWord(s string) string {
+	return "'" + repairWordEscapes.Replace(s) + "'"
+}
+
 func (e *lockRepairError) command() string {
 	if e.top != "" {
 		return ""
 	}
 	fix := lockRepair(e.id, e.c)
 	if e.dir != "" {
-		fix = "cd " + shellQuote(e.dir) + " && " + fix
+		fix = "cd " + quoteRepairWord(e.dir) + " && " + fix
 	}
 	return fix
 }
@@ -652,18 +659,41 @@ func effectivePins(repoRoot, home, projectRoot, profile string) (distro, lockFil
 }
 
 func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *storeCache) (distro, lockFile, error) {
+	return resolveEffectivePins(repoRoot, home, projectRoot, profile, stores, nil, nil)
+}
+
+func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *storeCache, files map[string]string, pins map[string]lockEntryM1) (distro, lockFile, error) {
 	d, lk, err := readPins(repoRoot)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	d, err = applyOverrides(d, home, repoRoot, projectRoot, profile)
+	d, err = mergeOverrides(d, home, repoRoot, projectRoot, profile, files)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
+	for id, pin := range pins {
+		store := storePath(home, id, pin.Commit)
+		c, err := applyManifest(d.Components[id], store)
+		if err != nil {
+			return distro{}, lockFile{}, err
+		}
+		if !c.Disabled {
+			for _, entry := range selectedEntries(c, store, projectRoot) {
+				for _, name := range entry.Skills {
+					if entrySkillDir(entry, name) == "" {
+						return distro{}, lockFile{}, fmt.Errorf("package %s: no source for selected skill %s under %s", id, name, filepath.Join(store, c.SkillPath))
+					}
+				}
+			}
+		}
+		d.Components[id] = c
+	}
+	dropDisabled(d)
 	userLk, err := readLock(userConfigDir(home))
 	if err != nil {
 		return distro{}, lockFile{}, fmt.Errorf("%s: %w", filepath.Join(userConfigDir(home), "gap.lock"), err)
 	}
+	maps.Copy(userLk.Components, pins)
 	for id, c := range d.Components {
 		if !c.User {
 			continue
@@ -778,7 +808,7 @@ func invokingProjectRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if root, err := git(cwd, "rev-parse", "--show-toplevel"); err == nil {
+	if root, err := gitRoot(cwd); err == nil {
 		return root, nil
 	}
 	return cwd, nil

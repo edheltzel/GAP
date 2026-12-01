@@ -46,7 +46,7 @@ func (p gapProject) configWithRegistration(project bool, registration *component
 		if e != nil {
 			return e
 		}
-		d, e = mergeOverrideBytes(d, path, user, b)
+		d, e = mergeOverrideText(d, path, user, string(b))
 		return e
 	}
 	if registration != nil {
