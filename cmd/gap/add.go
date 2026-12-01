@@ -539,7 +539,7 @@ type addRun struct {
 	chosen                           []addSkill
 	agents, subagents, skipped       []string
 	explicit                         map[string]bool
-	owners, unmaskedOwners           skillOwners
+	owners                           skillOwners
 	copyMode                         bool
 	state                            stateFile
 	env                              agentEnv
@@ -1167,7 +1167,7 @@ func (owners skillOwners) claim(id string, names []string) {
 func (owners skillOwners) check(name string, merged bool) error {
 	if owner := owners[name]; owner != "" {
 		if merged {
-			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills before re-adding", name, owner)
+			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills and remove any per-skill overrides for excluded names before re-adding", name, owner)
 		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
 	}
@@ -1224,9 +1224,9 @@ func (r *addRun) guard() error {
 		}
 		return nil
 	}
+	baseOwners := skillOwners{}
 	if global {
-		r.unmaskedOwners = maps.Clone(r.owners)
-		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, "", r.unmaskedOwners); err != nil {
+		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, projectRootFrom(r.home), baseOwners); err != nil {
 			return err
 		}
 	}
@@ -1239,13 +1239,17 @@ func (r *addRun) guard() error {
 	}
 	for _, c := range r.chosen {
 		if !r.readd && global {
-			if err := r.unmaskedOwners.check(c.install, false); err != nil {
+			if err := baseOwners.check(c.install, false); err != nil {
 				return err
 			}
 		}
 		if err := r.owners.check(c.install, false); err != nil {
 			return err
 		}
+	}
+	if global {
+		maps.Copy(baseOwners, r.owners)
+		r.owners = baseOwners
 	}
 	return nil
 }

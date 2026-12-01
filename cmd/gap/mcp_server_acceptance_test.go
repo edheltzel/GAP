@@ -180,7 +180,7 @@ func TestMCPServerReaddChecksRenderedProjectSelection(t *testing.T) {
 	a, _ := mcpReadFixture(t)
 	p := a.Project
 	write(t, userConfigFile(p.Home), "[components.demo]\nrepo = \"github.com/example/demo\"\nref = \"HEAD\"\nload = \"project\"\n")
-	write(t, projectConfigFile(p.Root), "[components.demo]\nload = \"project\"\n")
+	write(t, projectConfigFile(p.Root), "[components.demo]\nload = \"project\"\n[components.demo.skills.shared]\nload = \"always\"\n")
 	write(t, filepath.Join(p.Source, "gap.toml"), "schema = \"2\"\n[components.owner]\nrepo = \"fixture/owner\"\nref = \"master\"\nnames = [\"shared\"]\n[components.owner.skills.shared]\nload = \"project\"\nwhen.files = [\"match.txt\"]\n")
 	write(t, filepath.Join(p.Root, "match.txt"), "")
 	a.fetch = func(_ context.Context, dir string, c component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
@@ -194,8 +194,8 @@ func TestMCPServerReaddChecksRenderedProjectSelection(t *testing.T) {
 	if plan.Cleanup != nil {
 		defer plan.Cleanup()
 	}
-	if err == nil || !strings.Contains(err.Error(), "skill shared is already installed by owner") {
-		t.Fatalf("expected configured owner conflict for an implicit skill, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "skill shared is already installed by owner") || !strings.Contains(err.Error(), "per-skill overrides") {
+		t.Fatalf("expected owner and recovery advice for an implicit skill with an override, got %v", err)
 	}
 }
 
@@ -208,6 +208,7 @@ func TestMCPServerReaddRefusalsLeaveRegistrationUnchanged(t *testing.T) {
 	}{
 		{"disabled", user + "load = \"project\"\n", project + "enabled = false\n", "is disabled", false},
 		{"malformed", user + "load = \"project\"\n", project + "enabled = \"false\"\n", "enabled must be true or false", false},
+		{"duplicate user key", user + "ref = \"other\"\n", project, filepath.Join(".config", "gap", "gap.toml") + ": toml line", false},
 		{"candidate manifest", user + "load = \"project\"\n", project + "names = [\"retired\"]\n", "does not declare", false},
 		{"masked global", user, project + "[components.demo.skills.retired]\nload = \"off\"\n", "different scope or source", false},
 		{"home project", user + "load = \"project\"\n", project, "distinct from home", true},

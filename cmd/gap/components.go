@@ -749,17 +749,13 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 }
 
 type addCandidate struct {
-	id                     string
-	pin                    lockEntryM1
-	owners, unmaskedOwners skillOwners
+	id     string
+	pin    lockEntryM1
+	owners skillOwners
 }
 
 func (p addCandidate) validate(c component, home, projectRoot string) (component, error) {
-	owners := p.owners
-	if projectRoot == "" {
-		owners = p.unmaskedOwners
-	}
-	return validateAddSelection(c, storePath(home, p.id, p.pin.Commit), projectRoot, owners)
+	return validateAddSelection(c, storePath(home, p.id, p.pin.Commit), projectRoot, p.owners)
 }
 
 func validateAddSelection(c component, store, projectRoot string, owners skillOwners) (component, error) {
@@ -869,10 +865,14 @@ func invokingProjectRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if root, err := gitRoot(cwd); err == nil {
-		return root, nil
+	return projectRootFrom(cwd), nil
+}
+
+func projectRootFrom(dir string) string {
+	if root, err := gitRoot(dir); err == nil {
+		return root
 	}
-	return cwd, nil
+	return dir
 }
 
 // errCrew ends status for a crew project, which never reads machine-local tools such as Recall.
