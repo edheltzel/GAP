@@ -741,9 +741,9 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 }
 
 type addCandidate struct {
-	id     string
-	pin    lockEntryM1
-	owners skillOwners
+	id                     string
+	pin                    lockEntryM1
+	owners, unmaskedOwners skillOwners
 }
 
 func (p addCandidate) validate(c component, home, projectRoot string) (component, error) {
@@ -752,9 +752,13 @@ func (p addCandidate) validate(c component, home, projectRoot string) (component
 	if err != nil || c.Disabled {
 		return c, err
 	}
+	owners := p.owners
+	if projectRoot == "" {
+		owners = p.unmaskedOwners
+	}
 	for _, entry := range selectedEntries(c, store, projectRoot) {
 		for _, name := range entry.Skills {
-			if err := p.owners.check(name); err != nil {
+			if err := owners.check(name, true); err != nil {
 				return component{}, err
 			}
 			if entrySkillDir(entry, name) == "" {

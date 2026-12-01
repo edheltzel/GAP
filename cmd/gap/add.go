@@ -539,7 +539,7 @@ type addRun struct {
 	chosen                           []addSkill
 	agents, subagents, skipped       []string
 	explicit                         map[string]bool
-	owners                           skillOwners
+	owners, unmaskedOwners           skillOwners
 	copyMode                         bool
 	state                            stateFile
 	env                              agentEnv
@@ -769,7 +769,7 @@ func (r *addRun) checkExisting() error {
 			return err
 		}
 		if cc, declared, err := readComponentConfig(text, r.id); err != nil {
-			return err
+			return fmt.Errorf("%s: %w", userConfigFile(r.home), err)
 		} else if declared && cc.Repo == "" {
 			return fmt.Errorf("%s already declares components.%s; pass --id to use another id", userConfigFile(r.home), tomlKey(r.id))
 		}
@@ -1021,10 +1021,13 @@ func (r *addRun) recorded() (componentConfig, error) {
 		return componentConfig{}, err
 	}
 	cc, declared, err := readComponentConfig(text, r.id)
+	if err != nil {
+		return componentConfig{}, fmt.Errorf("%s: %w", path, err)
+	}
 	if declared && len(cc.Agents) == 0 {
 		cc.Agents, cc.Copy = []string{"claude-code", "codex"}, true
 	}
-	return cc, err
+	return cc, nil
 }
 
 func (r *addRun) detectAgents() error {
@@ -1153,8 +1156,19 @@ func (r *addRun) root() string {
 
 type skillOwners map[string]string
 
-func (owners skillOwners) check(name string) error {
+func (owners skillOwners) claim(id string, names []string) {
+	for _, name := range names {
+		if owners[name] == "" {
+			owners[name] = id
+		}
+	}
+}
+
+func (owners skillOwners) check(name string, merged bool) error {
 	if owner := owners[name]; owner != "" {
+		if merged {
+			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills before re-adding", name, owner)
+		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
 	}
 	return nil
@@ -1162,39 +1176,57 @@ func (owners skillOwners) check(name string) error {
 
 func (r *addRun) guard() error {
 	global := r.scope == "global"
-	others := distro{Components: maps.Clone(r.d.Components)}
+	others := r.d
+	others.Components = maps.Clone(r.d.Components)
 	delete(others.Components, r.id)
-	if err := loadLocalManifests(r.home, others, r.lk, nil); err != nil {
-		return err
-	}
 	r.owners = skillOwners{}
-	claim := func(id string, names []string) {
-		for _, name := range names {
-			if r.owners[name] == "" {
-				r.owners[name] = id
-			}
-		}
-	}
 	for _, id := range slices.Sorted(maps.Keys(r.state.Components)) {
 		if id == r.id {
 			continue
 		}
 		entry := r.state.Components[id]
 		if global {
-			claim(id, entry.Skills)
+			r.owners.claim(id, entry.Skills)
 		} else {
-			claim(id, entry.ProjectSkills[r.root()])
+			r.owners.claim(id, entry.ProjectSkills[r.root()])
 		}
 	}
-	if global {
-		for _, id := range sortedIDs(others.Components) {
-			if c := others.Components[id]; !c.Disabled && !c.ProjectOnly {
-				claim(id, c.Skills)
+	stores := newStoreCache()
+	claimSelected := func(view distro, root string, owners skillOwners) error {
+		dropDisabled(view)
+		if err := loadLocalManifests(r.home, view, r.lk, stores); err != nil {
+			return err
+		}
+		for _, id := range sortedIDs(view.Components) {
+			c := view.Components[id]
+			for _, entry := range selectedEntries(c, c.Store, root) {
+				if global == (entry.Project == "") {
+					owners.claim(id, entry.Skills)
+				}
 			}
 		}
+		return nil
+	}
+	if global {
+		r.unmaskedOwners = maps.Clone(r.owners)
+		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, "", r.unmaskedOwners); err != nil {
+			return err
+		}
+	}
+	view, err := mergeProjectOverrides(others, r.repoRoot, r.projectRoot, "", nil)
+	if err != nil {
+		return err
+	}
+	if err := claimSelected(view, r.projectRoot, r.owners); err != nil {
+		return err
 	}
 	for _, c := range r.chosen {
-		if err := r.owners.check(c.install); err != nil {
+		if !r.readd && global {
+			if err := r.unmaskedOwners.check(c.install, false); err != nil {
+				return err
+			}
+		}
+		if err := r.owners.check(c.install, false); err != nil {
 			return err
 		}
 	}

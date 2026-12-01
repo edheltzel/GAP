@@ -110,10 +110,66 @@ func TestReaddImplicitSkillConflict(t *testing.T) {
 	write(t, projectConfigFile(e.project), "[components.util.skills.shared]\nload = \"off\"\n")
 	check := unchangedRegistration(t, e)
 	stderr := expectAddExit(t, 1, append(args, "-s", "util-skill"))
-	if !strings.Contains(stderr, "skill shared is already installed by other") {
+	if !strings.Contains(stderr, "skill shared is already installed by other") || !strings.Contains(stderr, "names") || strings.Contains(stderr, "--rename") {
 		t.Errorf("missing owner: %s", stderr)
 	}
 	check()
+}
+
+func TestReaddConfiguredSkillScope(t *testing.T) {
+	for _, scope := range []string{"global", "project"} {
+		t.Run(scope, func(t *testing.T) {
+			e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"shared\"]\n")
+			write(t, filepath.Join(e.remote, "skills", "shared", "SKILL.md"), "---\nname: shared\ndescription: candidate\n---\n")
+			commitAll(t, e.remote)
+			args := addGlobalArgs("add", e.remote, "--id", "util")
+			if scope == "project" {
+				args = addProjectArgs("add", e.remote, "--id", "util")
+			}
+			expectAddExit(t, 0, args)
+			write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"shared\"]\n[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"not-here\"]\n")
+			path := projectConfigFile(e.project)
+			text, err := readOptional(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, path, text+"\n[components.dist.skills.shared]\nwhen.files = [\"astro.config.*\"]\n")
+			write(t, filepath.Join(e.project, "astro.config.mjs"), "")
+			if scope == "global" {
+				expectAddExit(t, 0, append(args, "-s", "util-skill"))
+				return
+			}
+			check := unchangedRegistration(t, e)
+			stderr := expectAddExit(t, 1, append(args, "-s", "util-skill"))
+			if !strings.Contains(stderr, "skill shared is already installed by dist") {
+				t.Errorf("missing project owner: %s", stderr)
+			}
+			check()
+		})
+	}
+}
+
+func TestAddProjectCannotMaskGlobalOwner(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"util-skill\"]\n")
+	write(t, projectConfigFile(e.project), "[components.dist]\nenabled = false\n")
+	stderr := expectAddExit(t, 1, addGlobalArgs("add", e.remote, "--id", "util"))
+	if !strings.Contains(stderr, "skill util-skill is already installed by dist") || fileExists(userConfigFile(e.home)) {
+		t.Errorf("masked owner should prevent registration: %s", stderr)
+	}
+}
+
+func TestReaddMalformedUserConfigPath(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addGlobalArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	path := userConfigFile(e.home)
+	text := readString(t, path) + "enabled = \"false\"\n"
+	write(t, path, text)
+	stderr := expectAddExit(t, 1, args)
+	if !strings.Contains(stderr, path) || !strings.Contains(stderr, "enabled") || readString(t, path) != text {
+		t.Errorf("malformed user setting not preserved and identified: %s", stderr)
+	}
 }
 
 func TestReaddMaskedGlobalSource(t *testing.T) {
