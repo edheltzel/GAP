@@ -1,10 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -297,59 +297,83 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func writeSelectedPin(home, id string, prev, pin lockEntryM1, validate, beforeRename func() error) error {
-	dir := userConfigDir(home)
-	changed := errors.New("the package lock changed before saving the locked ref")
-	for range 2 {
-		current, err := readLock(dir)
-		if err != nil {
-			return err
-		}
-		if current.Components[id] != prev {
-			return fmt.Errorf("%s: the locked version changed during the update", id)
-		}
-		next := maps.Clone(current.Components)
-		next[id] = pin
-		path := filepath.Join(dir, "gap.lock")
-		err = writeStaged(path, writeLockTOML(next), func(tmp string) error {
-			if validate != nil {
-				if err := validate(); err != nil {
-					return err
-				}
-			}
-			live, err := readLock(dir)
-			if err != nil {
+func readRefFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return readRegular(path)
+}
+
+func checkRefFile(path string, expected []byte) error {
+	live, err := readRefFile(path)
+	if err != nil {
+		return err
+	}
+	if (live == nil) != (expected == nil) || !bytes.Equal(live, expected) {
+		return fmt.Errorf("%s changed during the ref save; left the newer contents untouched", path)
+	}
+	return nil
+}
+
+func writeRefFile(path string, expected []byte, replacement string, sigs <-chan os.Signal, validate func() error) error {
+	return writeStaged(path, replacement, func(tmp string) error {
+		if validate != nil {
+			if err := validate(); err != nil {
 				return err
 			}
-			if !maps.Equal(live.Components, current.Components) {
-				return changed
-			}
-			if beforeRename != nil {
-				if err := beforeRename(); err != nil {
-					return err
-				}
-			}
-			return os.Rename(tmp, path)
-		})
-		if !errors.Is(err, changed) {
+		}
+		if err := checkRefFile(path, expected); err != nil {
 			return err
 		}
-	}
-	return changed
+		select {
+		case <-sigs:
+			activeProgress.stop()
+			return errors.New("interrupted before saving the locked ref")
+		default:
+			return os.Rename(tmp, path)
+		}
+	})
 }
 
 func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, beforeLock func() error) error {
-	if ref == "" {
-		return writeSelectedPin(home, id, prev, pin, nil, nil)
+	var sigs chan os.Signal
+	if ref != "" {
+		sigs = make(chan os.Signal, 1)
+		signal.Notify(sigs, terminationSignals...)
+		defer signal.Stop(sigs)
 	}
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, terminationSignals...)
-	defer signal.Stop(sigs)
-	path := userConfigFile(home)
-	text, e := readOptional(path)
+	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
+	originalLock, e := readRefFile(lockPath)
 	if e != nil {
 		return e
 	}
+	lk := lockFile{Components: map[string]lockEntryM1{}}
+	if originalLock != nil {
+		if lk, e = parseLockBytes(originalLock); e != nil {
+			return e
+		}
+	}
+	if lk.Components[id] != prev {
+		return fmt.Errorf("%s: the locked version changed during the update", id)
+	}
+	lk.Components[id] = pin
+	lockText := writeLockTOML(lk.Components)
+	if ref == "" {
+		return writeRefFile(lockPath, originalLock, lockText, nil, nil)
+	}
+	path := userConfigFile(home)
+	originalConfig, e := readRefFile(path)
+	if e != nil {
+		return e
+	}
+	text := string(originalConfig)
 	cc, ok, e := readComponentConfig(text, id)
 	if e != nil || !ok || cc.Ref != old {
 		return errors.New("the configured ref changed before the pin was ready")
@@ -361,66 +385,29 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 	if e != nil {
 		return e
 	}
-	writeConfig := func(expected, replacement string, rollback bool) error {
-		return writeStaged(path, replacement, func(tmp string) error {
-			live, err := readOptional(path)
-			if err != nil {
+	if e = writeRefFile(path, originalConfig, next, sigs, nil); e != nil {
+		return e
+	}
+	written := []byte(next)
+	e = writeRefFile(lockPath, originalLock, lockText, sigs, func() error {
+		if beforeLock != nil {
+			if err := beforeLock(); err != nil {
 				return err
 			}
-			if live != expected {
-				return errors.New("the package config changed during the ref save")
-			}
-			if rollback {
-				lk, err := readLock(userConfigDir(home))
-				if err != nil {
-					return err
-				}
-				if current := lk.Components[id]; current != prev && current.Ref == ref {
+		}
+		return checkRefFile(path, written)
+	})
+	if e != nil {
+		rollback := writeRefFile(path, written, text, nil, func() error {
+			live, err := readRefFile(lockPath)
+			if err == nil && live != nil {
+				if current, err := parseLockBytes(live); err == nil && current.Components[id] != prev && current.Components[id].Ref == ref {
 					return fmt.Errorf("%s: kept the configured ref matching the newer locked version", id)
 				}
 			}
-			return os.Rename(tmp, path)
-		})
-	}
-	if e = writeConfig(text, next, false); e != nil {
-		return e
-	}
-	e = writeSelectedPin(home, id, prev, pin, beforeLock, func() error {
-		live, err := readOptional(path)
-		if err != nil {
-			return err
-		}
-		if live != next {
-			return errors.New("the package config changed before saving the locked ref")
-		}
-		select {
-		case <-sigs:
-			activeProgress.stop()
-			return errors.New("interrupted before saving the locked ref")
-		default:
 			return nil
-		}
-	})
-	if e != nil {
-		live, err := readOptional(path)
-		if err != nil {
-			return errors.Join(e, err)
-		}
-		if live == next {
-			return errors.Join(e, writeConfig(next, text, true))
-		}
-		current, exists, err := readComponentConfig(live, id)
-		if err != nil {
-			return errors.Join(e, err)
-		}
-		if !exists || current.Repo != repo || current.Ref != ref {
-			return errors.Join(e, fmt.Errorf("%s: registration changed; left the newer config untouched", id))
-		}
-		restored, err := withKey(live, id, "ref", tomlString(old))
-		if err != nil {
-			return errors.Join(e, err)
-		}
-		return errors.Join(e, writeConfig(live, restored, true))
+		})
+		return errors.Join(e, rollback)
 	}
 	select {
 	case <-sigs:

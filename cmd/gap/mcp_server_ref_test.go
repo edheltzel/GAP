@@ -60,12 +60,8 @@ func TestMCPServerTUIRefEditPreservesConcurrentPins(t *testing.T) {
 			if readErr != nil || after.Components[changed] != manual {
 				t.Fatalf("concurrent pin %s was lost: %+v, read: %v, save: %v", changed, after, readErr, err)
 			}
-			if changed == "demo" {
-				if err == nil || readString(t, cfg) != prior {
-					t.Fatalf("expected conflict and config rollback, got %v", err)
-				}
-			} else if err != nil || after.Components["demo"] != next {
-				t.Fatalf("selected pin not committed: %+v, %v", after, err)
+			if err == nil || readString(t, cfg) != prior || changed == "other" && after.Components["demo"] != pin {
+				t.Fatalf("expected conflict with original config and external pin intact: %+v, %v", after, err)
 			}
 		})
 	}
@@ -145,7 +141,7 @@ func TestMCPServerTUIRefRollbackPreservesReplacementRepo(t *testing.T) {
 		write(t, cfg, replacement)
 		return nil
 	})
-	if err == nil || !strings.Contains(err.Error(), "left the newer config untouched") || readString(t, cfg) != replacement {
+	if err == nil || !strings.Contains(err.Error(), "left the newer contents untouched") || readString(t, cfg) != replacement {
 		t.Fatalf("replacement registration not preserved: %s, save: %v", readString(t, cfg), err)
 	}
 	after, err := readLock(userConfigDir(home))

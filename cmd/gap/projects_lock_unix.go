@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +19,7 @@ func gapOwnedFile(info os.FileInfo) bool {
 const tuiLockFD = "GAP_TUI_MUTATION_LOCK_FD"
 
 func giveTUILock(cmd *exec.Cmd, home string) (func(), error) {
-	p, err := flockFile(home, syscall.LOCK_EX)
+	p, err := waitMutationLock(context.Background(), func() (*os.File, error) { return flockFile(home, syscall.LOCK_EX) })
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,7 @@ func takeTUILock(home string) (func(), bool) {
 	return func() { syscall.Close(fd) }, true
 }
 
-func lockGapMutations(home string) (func(), error) {
+func tryLockGapMutations(home string) (func(), error) {
 	if real, err := filepath.EvalSymlinks(home); err == nil {
 		home = real
 	}
