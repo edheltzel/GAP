@@ -794,6 +794,9 @@ func (r *addRun) checkExisting() error {
 	case r.scope != "" && r.scope != existingScope:
 		return scopeMismatch(r.id, e.ProjectOnly)
 	}
+	if _, err := overrideView(r.d, r.home, r.repoRoot, r.projectRoot); err != nil {
+		return err
+	}
 	r.scope, r.repo = existingScope, e.Repo
 	if r.src.Kind != "local" || r.held != "" {
 		r.ref = r.track

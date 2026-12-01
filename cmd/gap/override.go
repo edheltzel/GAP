@@ -158,6 +158,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 			c.RefOverride = true
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
+			c.SkillSet = maps.Clone(c.SkillSet)
 			for name, value := range skills {
 				if len(name) > 0 && name[0] == 0 {
 					continue

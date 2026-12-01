@@ -181,6 +181,18 @@ func TestAddManifestRenameReAdd(t *testing.T) {
 	}
 }
 
+func TestReaddProjectManifestAlias(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	args := addProjectArgs("add", e.remote, "--id", "util", "-s", "util-skill", "--rename", "alias")
+	for i := 0; i < 2; i++ {
+		var code int
+		_, stderr := captureStd(t, func() { code = run(args) })
+		if code != 0 {
+			t.Fatalf("add %d exited %d: %s", i+1, code, stderr)
+		}
+	}
+}
+
 func TestAddBadProjectConfigWritesNothing(t *testing.T) {
 	e := newUtilityEnv(t, "")
 	webDesignRemote(t, e)
@@ -1100,6 +1112,31 @@ func TestReaddInProjectFollowsRefOverride(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestReaddInvalidOverrideKeepsSharedLock(t *testing.T) {
+	e, source, _ := newOverrideEnv(t)
+	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	config := userConfigFile(e.home)
+	lock := filepath.Join(userConfigDir(e.home), "gap.lock")
+	originalConfig, originalLock := readString(t, config), readString(t, lock)
+	write(t, projectConfigFile(e.project), "[components.util]\nref = \"next\"\npin = \"invalid\"\n")
+	var code int
+	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", source+"#next", "--id", "util", "-a", "windsurf")) })
+	if code != 1 || !strings.Contains(stderr, "components.util pin must be true or false") {
+		t.Fatalf("re-add exited %d: %s", code, stderr)
+	}
+	if readString(t, config) != originalConfig || readString(t, lock) != originalLock {
+		t.Error("rejected re-add changed the shared registration or lock")
+	}
+	t.Chdir(t.TempDir())
+	out, stderr := captureStd(t, func() { code = run([]string{"status"}) })
+	if code != 0 || !strings.Contains(out, "util ref=master ") {
+		t.Errorf("outside status exited %d: %s\n%s", code, out, stderr)
+	}
+	assertUtilRefs(t, e, "master", "")
 }
 
 func TestReaddInProjectOtherRefNamesProjectEdit(t *testing.T) {
