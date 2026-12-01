@@ -63,7 +63,7 @@ func TestFormatResolve(t *testing.T) {
 		flags  string
 	}{
 		{nil, "", formatHuman, false, ""},
-		{[]string{"status"}, "toon", formatTOON, false, ""},
+		{[]string{"status"}, "toon", formatTOON, false, "--format toon"},
 		{[]string{"status", "--axi"}, "", formatTOON, false, "--axi"},
 		{[]string{"--axi", "status", "--format", "json"}, "", formatJSON, false, "--format json"},
 		{[]string{"status", "--format=json", "--full"}, "toon", formatJSON, true, "--format json --full"},
@@ -72,10 +72,10 @@ func TestFormatResolve(t *testing.T) {
 		{[]string{"axi"}, "", formatTOON, false, "--axi"},
 		{[]string{"--full", "describe", "sync"}, "", formatTOON, true, "--axi --full"},
 		{[]string{"describe", "--format", "human"}, "", formatHuman, false, "--format human"},
-		{[]string{"axi"}, "json", formatJSON, false, ""},
+		{[]string{"axi"}, "json", formatJSON, false, "--format json"},
 		{[]string{"help", "axi"}, "", formatHuman, false, ""},
 		{[]string{"--axi=true", "--version"}, "", formatTOON, false, "--axi"},
-		{[]string{"status", "--axi=false"}, "json", formatJSON, false, ""},
+		{[]string{"status", "--axi=false"}, "json", formatJSON, false, "--format json"},
 		{[]string{"status", "--axi", "--axi=0"}, "", formatHuman, false, ""},
 		{[]string{"status", "--format=json", "--full=true"}, "", formatJSON, true, "--format json --full"},
 		{[]string{"status", "--format", "json", "--full=maybe"}, "", formatJSON, false, "--format json"},
@@ -101,6 +101,47 @@ func TestFormatResolve(t *testing.T) {
 	got := stripOutputFlags([]string{"owner/repo", "--axi=true", "-y", "--format", "json", "--format=toon", "--full=false", "--full=maybe", "--", "--axi"})
 	if strings.Join(got, " ") != "owner/repo -y -- --axi" {
 		t.Fatalf("strip = %v", got)
+	}
+}
+
+func TestAXIEnvironmentRetryKeepsFormat(t *testing.T) {
+	for _, value := range []string{"json", "toon"} {
+		t.Run(value, func(t *testing.T) {
+			format, full, flags, err := resolveFormat(nil, value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			runAgent(rootCmd(), nil, format, full, flags, &out)
+			want := "gap status --format " + value
+			if format == formatJSON {
+				var env axiEnvelope
+				if err := json.Unmarshal(out.Bytes(), &env); err != nil {
+					t.Fatalf("initial output is not JSON: %v\n%s", err, out.String())
+				}
+				if env.Error == nil || env.Error.RetryCmd != want {
+					t.Fatalf("retry = %+v, want %q", env.Error, want)
+				}
+			} else if !strings.Contains(out.String(), "retry_cmd: "+want+"\n") {
+				t.Fatalf("initial output lacks retry %q:\n%s", want, out.String())
+			}
+
+			args := strings.Fields(strings.TrimPrefix(want, "gap "))
+			retryFormat, retryFull, retryFlags, err := resolveFormat(args, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.Reset()
+			runAgent(rootCmd(), args, retryFormat, retryFull, retryFlags, &out)
+			if retryFormat == formatJSON {
+				var env axiEnvelope
+				if err := json.Unmarshal(out.Bytes(), &env); err != nil || env.Command != "gap status" {
+					t.Fatalf("retry is not structured JSON for gap status: %v\n%s", err, out.String())
+				}
+			} else if !strings.HasPrefix(out.String(), "command: gap status\n") {
+				t.Fatalf("retry is not structured TOON for gap status:\n%s", out.String())
+			}
+		})
 	}
 }
 

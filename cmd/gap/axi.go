@@ -146,6 +146,9 @@ func resolveFormat(args []string, env string) (format outputFormat, full bool, f
 		format, flags = formatTOON, "--axi"
 	case env != "":
 		format, err = parseFormat(env, "GAP_FORMAT")
+		if err == nil {
+			flags = "--format " + env
+		}
 	case agentEntry(args):
 		format, flags = formatTOON, "--axi"
 	default:
