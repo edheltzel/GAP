@@ -21,18 +21,20 @@ import (
 )
 
 func TestMCPServerForegroundStoppedChild(t *testing.T) {
-	a, base := mcpReadFixture(t)
-	_ = a
+	_, base := mcpReadFixture(t)
 	script := filepath.Join(base, "gap")
-	write(t, script, "#!/bin/sh\nkill -STOP $$\nexit 0\n")
+	write(t, script, "#!/bin/sh\ntrap 'echo completed > \"$HOME/finished-save\"; exit 1' TERM\nkill -STOP $$\nexit 0\n")
 	if e := os.Chmod(script, 0700); e != nil {
 		t.Fatal(e)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, script, "update")
+	cmd := exec.CommandContext(ctx, script, "update", "--tui-from-ref=old", "--tui-to-ref=new")
 	if e := runForeground(cmd); e == nil || ctx.Err() != nil {
 		t.Fatal("handoff did not cancel a stopped child", e, ctx.Err())
+	}
+	if _, e := os.Stat(filepath.Join(os.Getenv("HOME"), "finished-save")); e != nil {
+		t.Fatal("stopped ref edit did not reach its guarded boundary", e)
 	}
 }
 
@@ -54,7 +56,20 @@ func TestMCPServerForegroundTerminalSettlement(t *testing.T) {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		tuiStopGrace = 100 * time.Millisecond
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		cmd.ExtraFiles = []*os.File{w}
 		e := runForeground(cmd)
+		w.Close()
+		if err := r.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := io.ReadAll(r); err != nil || string(b) != "ready" {
+			t.Fatal("descendant retained its lifetime pipe", string(b), err)
+		}
 		if e == nil || !strings.Contains(e.Error(), "continued") || cmd.ProcessState.ExitCode() != 0 || fg() != prior {
 			t.Fatal(e, cmd.ProcessState, fg(), prior)
 		}
@@ -63,7 +78,7 @@ func TestMCPServerForegroundTerminalSettlement(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	script := filepath.Join(home, "gap")
-	write(t, script, "#!/bin/sh\nread -r answer || exit 2\n[ \"$answer\" = ok ] || exit 3\n/bin/sleep 8 </dev/null >/dev/null 2>&1 &\n")
+	write(t, script, "#!/bin/sh\nread -r answer || exit 2\n[ \"$answer\" = ok ] || exit 3\n/bin/sleep 8 </dev/null >/dev/null 2>&1 &\nprintf ready >&3\n")
 	if e := os.Chmod(script, 0700); e != nil {
 		t.Fatal(e)
 	}

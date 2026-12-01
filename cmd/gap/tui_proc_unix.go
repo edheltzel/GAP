@@ -68,8 +68,24 @@ func waitForeground(cmd *exec.Cmd) error {
 			return e
 		case <-events:
 			if foregroundStopped(cmd.Process.Pid) {
-				if e := cmd.Process.Kill(); e == nil {
-					return errors.Join(errors.New("stopped foreground command cancelled"), <-done)
+				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); e != nil {
+					continue
+				}
+				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGCONT); e != nil {
+					continue
+				}
+				stop := errors.New("stopped foreground command cancelled")
+				if len(cmd.Args) > 2 && cmd.Args[1] == "update" && strings.HasPrefix(cmd.Args[2], "--tui-from-ref=") {
+					return errors.Join(stop, <-done)
+				}
+				timer := time.NewTimer(tuiStopGrace)
+				defer timer.Stop()
+				select {
+				case err := <-done:
+					return errors.Join(stop, err)
+				case <-timer.C:
+					_ = cmd.Process.Kill()
+					return errors.Join(stop, <-done)
 				}
 			}
 		}

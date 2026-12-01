@@ -43,7 +43,8 @@ func TestMCPServerTUIRefEditTransaction(t *testing.T) {
 	if err != nil || after.Ref != "master" || locks.Components["fixture"].Ref != "master" {
 		t.Fatal("ref edit changed a pin behind a project override")
 	}
-	write(t, override, "")
+	write(t, override, "profile = \"crew\"\n[components.fixture]\nref = \"master\"\n")
+	write(t, filepath.Join(a.Project.Source, "profiles", "crew.toml"), "[components.fixture]\nref = \"next\"\n")
 	if code := update("next"); code != 0 {
 		t.Fatalf("update next: exit %d", code)
 	}

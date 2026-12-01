@@ -87,6 +87,7 @@ func testTempPath(path string) bool {
 	}
 	root := canonicalRoot(os.TempDir())
 	path = filepath.Clean(path)
+	original := path
 	for {
 		_, err := os.Lstat(path)
 		if !os.IsNotExist(err) {
@@ -98,7 +99,11 @@ func testTempPath(path string) bool {
 	if err != nil {
 		return false
 	}
-	rel, e := filepath.Rel(root, real)
+	suffix, e := filepath.Rel(path, original)
+	if e != nil {
+		return false
+	}
+	rel, e := filepath.Rel(root, filepath.Join(real, suffix))
 	return e == nil && rel != "." && filepath.IsLocal(rel)
 }
 

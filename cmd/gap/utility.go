@@ -450,6 +450,7 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		return err
 	}
 	if ref != "" {
+		winningRef, winningPath := ref, ""
 		for _, file := range []string{projectConfigFile(projectRoot), filepath.Join(repoRoot, "profiles", "crew.toml")} {
 			if file != projectConfigFile(projectRoot) && d.Profile != "crew" {
 				continue
@@ -462,9 +463,12 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 			if e != nil {
 				return e
 			}
-			if cc.Ref != "" && cc.Ref != ref {
-				return fmt.Errorf("%s selects ref %s; change the override before changing the machine ref", file, cc.Ref)
+			if cc.Ref != "" {
+				winningRef, winningPath = cc.Ref, file
 			}
+		}
+		if winningRef != ref {
+			return fmt.Errorf("%s selects ref %s; change the override before changing the machine ref", winningPath, winningRef)
 		}
 		c := d.Components[id]
 		if !c.User || c.Ref != old && c.Ref != ref {

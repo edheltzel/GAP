@@ -319,6 +319,7 @@ func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
 	if e = writeLock(userConfigDir(home), lk); e != nil {
 		return errors.Join(e, setComponentFields(path, id, []configField{{"ref", old}}))
 	}
+	signal.Stop(sigs)
 	select {
 	case <-sigs:
 		return errors.New("interrupted after saving the configured and locked refs")
