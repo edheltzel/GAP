@@ -154,11 +154,14 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			if e != nil || !os.SameFile(actual, info) {
 				return errors.New("checkout changed during capture")
 			}
-			out, e := dst.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600|info.Mode().Perm()&0111)
+			out, e := dst.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 			if e != nil {
 				return e
 			}
 			n, e := io.Copy(out, io.LimitReader(f, info.Size()+1))
+			if e == nil {
+				e = out.Chmod(actual.Mode().Perm())
+			}
 			e = errors.Join(e, out.Close())
 			if e != nil {
 				return e
