@@ -865,10 +865,14 @@ func invokingProjectRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if root, err := gitRoot(cwd); err == nil {
-		return root, nil
+	return projectRootFrom(cwd), nil
+}
+
+func projectRootFrom(dir string) string {
+	if root, err := gitRoot(dir); err == nil {
+		return root
 	}
-	return cwd, nil
+	return dir
 }
 
 // errCrew ends status for a crew project, which never reads machine-local tools such as Recall.

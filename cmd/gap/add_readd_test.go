@@ -189,13 +189,44 @@ func TestReaddConfiguredSkillScope(t *testing.T) {
 	}
 }
 
-func TestGlobalReaddPreservesConfiguredHomeSkillFromSeparateProject(t *testing.T) {
-	e := newUtilityEnv(t, readdManifest)
+func globalReaddWithNewSharedSkill(t *testing.T, e *utilityEnv) []string {
+	t.Helper()
 	args := addGlobalArgs("add", e.remote, "--id", "util")
 	expectAddExit(t, 0, args)
 	write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"shared\"]\n")
 	write(t, filepath.Join(e.remote, "skills", "shared", "SKILL.md"), "---\nname: shared\ndescription: candidate\n---\nreplacement\n")
 	commitAll(t, e.remote)
+	return append(args, "-s", "shared")
+}
+
+func TestGlobalReaddAllowsProjectSkillWhenHomeIsNestedInCheckout(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	outer := t.TempDir()
+	write(t, filepath.Join(outer, "marker"), "outer\n")
+	commitAll(t, outer)
+	e.home = filepath.Join(outer, "nested-home")
+	if err := os.MkdirAll(e.home, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", e.home)
+	args := globalReaddWithNewSharedSkill(t, e)
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"shared\"]\n[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n")
+	write(t, filepath.Join(e.home, "astro.config.mjs"), "")
+	t.Chdir(e.home)
+	resolved, err := invokingProjectRoot()
+	if err != nil || !sameInstallRoot(resolved, outer) {
+		t.Fatalf("home resolves to %q, want %q: %v", resolved, outer, err)
+	}
+	t.Chdir(e.project)
+	expectAddExit(t, 0, args)
+	if got := readString(t, filepath.Join(e.home, ".agents", "skills", "shared", "SKILL.md")); !strings.Contains(got, "replacement") {
+		t.Fatalf("re-add did not install candidate: %q", got)
+	}
+}
+
+func TestGlobalReaddPreservesConfiguredHomeSkillFromSeparateProject(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := globalReaddWithNewSharedSkill(t, e)
 	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"shared\"]\n[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n")
 	write(t, filepath.Join(e.home, "astro.config.mjs"), "")
 	path := filepath.Join(e.home, ".agents", "skills", "shared", "SKILL.md")
@@ -204,7 +235,7 @@ func TestGlobalReaddPreservesConfiguredHomeSkillFromSeparateProject(t *testing.T
 
 	for _, root := range []string{e.home, e.project} {
 		t.Chdir(root)
-		stderr := expectAddExit(t, 1, append(args, "-s", "shared"))
+		stderr := expectAddExit(t, 1, args)
 		if !strings.Contains(stderr, "skill shared is already installed by dist") {
 			t.Errorf("re-add from %s did not name the configured owner: %s", root, stderr)
 		}
