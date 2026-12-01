@@ -3,8 +3,13 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -14,6 +19,58 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 )
+
+func TestMCPServerForegroundTerminalSettlement(t *testing.T) {
+	if script := os.Getenv("GAP_FOREGROUND_FIXTURE"); script != "" {
+		if !testTempPath(script) {
+			t.Fatal("not a fixture")
+		}
+		fg := func() int {
+			pg, e := unix.IoctlGetInt(0, unix.TIOCGPGRP)
+			if e != nil {
+				t.Fatal(e)
+			}
+			return pg
+		}
+		prior := fg()
+		cmd := exec.Command(script, "update")
+		cmd.Stdin = os.Stdin
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		tuiStopGrace = 100 * time.Millisecond
+		e := runForeground(cmd)
+		if e == nil || !strings.Contains(e.Error(), "continued") || cmd.ProcessState.ExitCode() != 0 || fg() != prior {
+			t.Fatal(e, cmd.ProcessState, fg(), prior)
+		}
+		return
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	script := filepath.Join(home, "gap")
+	write(t, script, "#!/bin/sh\nread -r answer || exit 2\n[ \"$answer\" = ok ] || exit 3\n/bin/sleep 8 </dev/null >/dev/null 2>&1 &\n")
+	if e := os.Chmod(script, 0700); e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMCPServerForegroundTerminalSettlement$")
+	child.Env = append(os.Environ(), "GAP_FOREGROUND_FIXTURE="+script)
+	tty, e := pty.Start(child)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer tty.Close()
+	if _, e = io.WriteString(tty, "ok\n"); e != nil {
+		t.Fatal(e)
+	}
+	output, e := io.ReadAll(tty)
+	if e != nil && !errors.Is(e, syscall.EIO) {
+		t.Fatal(e)
+	}
+	if e = child.Wait(); e != nil {
+		t.Fatalf("foreground session: %v: %s", e, output)
+	}
+}
 
 func TestTUIRunCancelStopsDescendants(t *testing.T) {
 	oldExe, oldGrace := tuiExecutable, tuiStopGrace
