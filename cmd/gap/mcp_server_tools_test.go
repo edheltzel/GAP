@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -108,7 +109,7 @@ func TestMCPServerManifestlessRestoreConcurrentStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	dest := filepath.Join(p.Home, ".claude", "skills", "sample", "SKILL.md")
-	write(t, dest, "drifted")
+	write(t, dest, strings.Repeat("x", len(skill)))
 	s, err := newGapMCPService(p, gapMCPServerOptions{AllowMutations: true})
 	if err != nil {
 		t.Fatal(err)
