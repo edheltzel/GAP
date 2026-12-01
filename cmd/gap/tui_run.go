@@ -60,7 +60,7 @@ type childCmd struct {
 	kill      *time.Timer
 	out       io.Closer
 	in        io.Closer
-	escalated bool
+	killSent  bool
 	done      bool
 	signalled bool
 }
@@ -128,7 +128,7 @@ func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
 func (c *childCmd) interrupt() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.kill != nil || c.Process == nil {
+	if c.done || c.kill != nil || c.Process == nil {
 		return nil
 	}
 	pgid := c.Process.Pid
@@ -143,36 +143,26 @@ func (c *childCmd) escalate(pgid int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.done && killGroup(pgid) {
-		c.escalated = true
+		c.killSent = true
 	}
 }
 
-func (c *childCmd) wasEscalated() bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.escalated
-}
-
-func (c *childCmd) settle(cancelled bool) (gone, forced, signalled bool) {
+func (c *childCmd) settle() (gone, killSent, signalled bool) {
 	if c.Process == nil {
 		return true, false, false
 	}
 	pgid := c.Process.Pid
-	if groupGone(pgid, 0) {
-		c.disarm()
-		return true, false, false
-	}
-	c.interrupt()
-	gone = groupGone(pgid, tuiStopGrace)
+	gone = groupGone(pgid, 0)
 	if !gone {
-		c.escalate(pgid)
-		gone = groupGone(pgid, 2*time.Second)
+		c.interrupt()
+		gone = groupGone(pgid, tuiStopGrace)
+		if !gone {
+			c.escalate(pgid)
+			gone = groupGone(pgid, 2*time.Second)
+		}
 	}
-	c.disarm()
-	c.mu.Lock()
-	signalled = c.signalled
-	c.mu.Unlock()
-	return gone, c.wasEscalated(), signalled
+	killSent, signalled = c.disarm()
+	return gone, killSent, signalled
 }
 
 func (c *childCmd) closeIn() {
@@ -185,15 +175,14 @@ func (c *childCmd) closeIn() {
 	}
 }
 
-func (c *childCmd) disarm() {
+func (c *childCmd) disarm() (killSent, signalled bool) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.done = true
-	kill := c.kill
-	c.kill = nil
-	c.mu.Unlock()
-	if kill != nil {
-		kill.Stop()
+	if c.kill != nil {
+		c.kill.Stop()
 	}
+	return c.killSent, c.signalled
 }
 
 type jobRunner interface {
@@ -260,10 +249,10 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 			cancelled := r.stopped || ctx.Err() != nil || signalled
 			r.stop, r.child = nil, nil
 			r.mu.Unlock()
-			lingering, forced, signalledGroup := false, false, false
+			lingering, killSent, signalledGroup := false, false, false
 			if child != nil {
 				var gone bool
-				gone, forced, signalledGroup = child.settle(cancelled)
+				gone, killSent, signalledGroup = child.settle()
 				lingering = !gone
 			}
 			stop()
@@ -275,11 +264,11 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 					<-drained
 				}
 			}
-			if !cancelled && (forced || lingering || signalledGroup) {
+			if !cancelled && (killSent || lingering || signalledGroup) {
 				code = 1
 				why := "was interrupted"
-				if forced {
-					why = "had to be killed"
+				if killSent {
+					why = "its process group was sent SIGKILL"
 				}
 				if lingering {
 					why = "could not be killed"
@@ -390,7 +379,7 @@ func statusText(g *childGroup, req context.Context, cols int) tea.Cmd {
 		}
 		cmd.Env = append(cmd.Env, "TMPDIR="+tmp)
 		out, err := runStatus(cmd, cols)
-		cmd.settle(ctx.Err() != nil)
+		cmd.settle()
 		if req.Err() != nil {
 			return nil
 		}

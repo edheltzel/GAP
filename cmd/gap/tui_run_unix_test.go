@@ -51,8 +51,8 @@ read ok < ready
 	life := hookLifetime(t, dir)
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
-	if len(done) != 1 || done[0].cancelled || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "had to be killed") {
-		t.Fatalf("done = %+v", done)
+	if len(done) != 1 || done[0].cancelled || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent SIGKILL") {
+		t.Fatalf("done = %+v, err = %v", done, done[0].err)
 	}
 	if err := life(false); err != io.EOF {
 		t.Fatalf("descendant still holds its pipe after the step was reported done: %v", err)
@@ -185,8 +185,10 @@ func TestTUIStopGraceExpiresDuringQuietWindow(t *testing.T) {
 		if err := c.Wait(); err != nil {
 			t.Fatalf("hook did not exit on TERM: %v", err)
 		}
-		if !groupGone(c.Process.Pid, tuiStopGrace) || c.wasEscalated() {
-			t.Fatal("hook exited on TERM but was reported as killed during the quiet window")
+		gone := groupGone(c.Process.Pid, tuiStopGrace)
+		killSent, _ := c.disarm()
+		if !gone || killSent {
+			t.Fatal("hook exited on TERM but SIGKILL was reported during the quiet window")
 		}
 	})
 }
@@ -199,7 +201,8 @@ read ok < ready
 	life := hookLifetime(t, dir)
 	r := &execRunner{}
 	ch := make(chan tea.Msg, 64)
-	r.start([]tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}}, func(msg tea.Msg) {
+	jobs := []tuiJob{{label: "remove ua", args: []string{"remove", "--", "ua"}}, {label: "queued", fn: func() error { return nil }}}
+	r.start(jobs, func(msg tea.Msg) {
 		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
 			r.cancel()
 		}
@@ -207,6 +210,9 @@ read ok < ready
 	})
 	var stopped bool
 	for msg := range ch {
+		if s, ok := msg.(jobStartedMsg); ok && s.i == 1 {
+			t.Error("queued job started after late Stop")
+		}
 		if o, ok := msg.(jobOutputMsg); ok && o.line == "started" {
 			stopped = true
 		}

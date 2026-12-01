@@ -22,7 +22,7 @@
 
 ## Local Contracts
 
-TUI Stop sends TERM and INT to the job's process group. A hook that exits on those signals is reported as interrupted, not killed, even if the grace timer expires while `groupGone` confirms the exit. A writer outside the group can hold the output pipe open, but does not make an otherwise successful step fail.
+TUI Stop interrupts the job's process group and skips queued jobs. A stopped step with a nonzero exit code is cancelled. After an uncancelled command exits, a hook left in its group fails the step. Cleanup reports an interrupt unless a live group was observed and its SIGKILL request succeeded. That reports the signal, not an orphan's exit status. A writer outside the group can hold the output pipe open without failing the step.
 
 User-facing text (help, reports, errors, TUI) names four things: policy, command, skill, and package. A recorded commit is a lock or locked version. "Component", "utility", and "pin" stay in code, config keys (`[components]`, `pin = true`), the `gap-utility.toml` file name, and the `gap pin` command. `TestHelpUsesUserTerms` fails on either word in command help.
 
