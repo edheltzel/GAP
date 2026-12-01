@@ -142,22 +142,22 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				return &axiError{Code: codeChanged, Message: "Existing store differs from the lock."}
 			}
 		}
+		var declared []string
+		if in.Operation == "add" && hasUtilityManifest(dir) {
+			m, e := readUtilityManifest(dir)
+			if e != nil {
+				return e
+			}
+			declared = m.Skills
+			if preserveAll {
+				c.Skills = appendMissing(c.Skills, declared...)
+			}
+		}
 		c, err = applyManifest(c, dir)
 		if err != nil {
 			return err
 		}
 		if in.Operation == "add" {
-			var declared []string
-			if c.Manifest {
-				m, e := readUtilityManifest(dir)
-				if e != nil {
-					return e
-				}
-				declared = m.Skills
-				if preserveAll {
-					c.Skills = appendMissing(c.Skills, declared...)
-				}
-			}
 			if e := changes.projectAdd(ctx, p, c, in, declared); e != nil {
 				return e
 			}

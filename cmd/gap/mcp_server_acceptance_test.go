@@ -145,6 +145,36 @@ func TestMCPServerLargeHarnessPolicyIsUnreadable(t *testing.T) {
 	t.Fatal(rows)
 }
 
+func TestMCPServerFirstCatalogAddPreservesAllSkills(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	project := projectConfigFile(a.Project.Root)
+	write(t, project, "[components.demo]\nload = \"project\"\n[components.demo.skills.other]\nload = \"off\"\n")
+	a.fetch = func(_ context.Context, dir string, c component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
+		writeUtilityRepo(t, dir, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\", \"other\"]\n")
+		write(t, filepath.Join(dir, "skills", "other", "SKILL.md"), "---\nname: other\ndescription: fixture\n---\n")
+		commit, tree := commitAll(t, dir)
+		return lockEntryM1{Ref: c.Ref, Commit: commit, Tree: tree}, nil
+	}
+	in := gapManageInput{Operation: "add", PackageID: "demo", Skills: []string{"util-skill"}, Agents: []string{"claude-code"}, Copy: true}
+	r := executeGapMutation(t.Context(), gapMutationRequest{Home: a.Project.Home, Project: a.Project.Root, Profile: a.Project.Profile, Operation: "add", ID: "first-catalog-add-01", Allowed: true, Confirm: true}, func(ctx context.Context) (gapMutationPlan, error) {
+		plan, err := a.manage(ctx, in, false)
+		if err != nil {
+			t.Logf("add preflight: %v", err)
+		}
+		return plan, err
+	})
+	if r.State != "committed" {
+		t.Fatal(r)
+	}
+	cc, ok, err := readComponentConfig(readString(t, project), "demo")
+	if err != nil || !ok || cc.Names != nil || cc.Skills["other"]["load"] != "off" {
+		t.Fatalf("saved selection = %+v, error = %v", cc, err)
+	}
+	if _, err := os.Stat(filepath.Join(a.Project.Root, ".claude", "skills", "util-skill", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMCPServerProjectAddKeepsRegistrationAndAlias(t *testing.T) {
 	a, base := mcpReadFixture(t)
 	p := a.Project
