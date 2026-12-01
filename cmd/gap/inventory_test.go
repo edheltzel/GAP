@@ -176,6 +176,7 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
 	}
 	here, there := canonicalRoot(e.project), canonicalRoot(other)
+	write(t, projectConfigFile(repo), "[components.dist]\nref = \"master\"\n")
 	dist := filepath.Join(repo, "dist")
 	write(t, projectConfigFile(dist), "[components.dist]\nref = \"next\"\n")
 	if err := writeProjects(e.home, []projectRecord{{Root: here}, {Root: there}, {Root: sub}, {Root: dist}}); err != nil {
@@ -197,6 +198,9 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		s := screen(m)
 		if !strings.Contains(s, want[p.Root]) || (p.Root == here && strings.Contains(s, "cd ")) {
 			t.Fatalf("hint for %s, want %q:\n%s", p.Root, want[p.Root], s)
+		}
+		if p.Root == dist && !strings.Contains(s, "requests master at the enclosing Git root") {
+			t.Fatalf("missing shared pin warning: %s", s)
 		}
 		cmd := m.key(tea.KeyPressMsg{Code: 'y', Text: "y"})
 		got := ""

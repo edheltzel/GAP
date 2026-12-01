@@ -236,6 +236,20 @@ func loadTUIItems(home, repoRoot, projectRoot string, stores *storeCache) loaded
 	return loadedMsg{items: items, err: fmt.Errorf("status unavailable: %w", ierr)}
 }
 
+func enclosingPinWarning(home, repoRoot, top string, fix *lockRepairError) string {
+	d, err := readDistro(repoRoot)
+	if err == nil {
+		d, err = applyOverrides(d, home, repoRoot, top, "")
+	}
+	if err != nil {
+		return "; could not check the shared pin against the enclosing Git root " + top
+	}
+	if c := d.Components[fix.id]; c.RefOverride && c.Ref != fix.c.Ref {
+		return fmt.Sprintf("; %s requests %s at the enclosing Git root %s, where moving the shared lock will break gap status", fix.id, c.Ref, top)
+	}
+	return ""
+}
+
 func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loadedMsg {
 	list, err := readProjects(home)
 	here := canonicalRoot(projectRoot)
@@ -245,9 +259,11 @@ func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loa
 		var fix *lockRepairError
 		if root := canonicalRoot(p.Root); root != here && errors.As(v.Err, &fix) {
 			fix.dir = p.Root
-			if fix.c.User {
-				if top, err := gitRoot(p.Root); err == nil && canonicalRoot(top) != root {
+			if top, err := gitRoot(p.Root); err == nil && canonicalRoot(top) != root {
+				if fix.c.User {
 					fix.top = top
+				} else {
+					fix.reason += enclosingPinWarning(home, repoRoot, top, fix)
 				}
 			}
 		}
