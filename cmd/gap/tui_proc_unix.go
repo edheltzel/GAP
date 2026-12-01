@@ -63,18 +63,18 @@ func groupGone(pgid int, wait time.Duration) bool {
 	if wait == 0 {
 		return !groupAlive(pgid)
 	}
-	quiet := time.Duration(0)
+	var quiet time.Time
 	for end := time.Now().Add(wait); ; time.Sleep(20 * time.Millisecond) {
+		now := time.Now()
 		if groupAlive(pgid) {
-			quiet = 0
-		} else {
-			quiet += 20 * time.Millisecond
-			if quiet >= 200*time.Millisecond {
-				return true
+			if now.After(end) {
+				return false
 			}
-		}
-		if time.Now().After(end) {
-			return false
+			quiet = time.Time{}
+		} else if quiet.IsZero() {
+			quiet = now
+		} else if now.Sub(quiet) >= 200*time.Millisecond {
+			return true
 		}
 	}
 }
