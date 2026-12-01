@@ -297,49 +297,88 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func readRefFile(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if os.IsNotExist(err) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	return readRegular(path)
+func refConflict(path string) error {
+	return fmt.Errorf("%s changed during the ref save; left the newer contents untouched", path)
 }
 
-func checkRefFile(path string, expected []byte) error {
-	live, err := readRefFile(path)
+type refSnapshot struct {
+	path string
+	info os.FileInfo
+	data []byte
+}
+
+func readRefSnapshot(path string) (refSnapshot, error) {
+	info, err := os.Lstat(path)
+	s := refSnapshot{path: path, info: info}
+	if os.IsNotExist(err) {
+		return s, nil
+	}
 	if err != nil {
+		return s, err
+	}
+	if !info.Mode().IsRegular() {
+		return s, fmt.Errorf("%s is not a regular file", path)
+	}
+	s.data, err = readRegular(path)
+	return s, err
+}
+
+func (s refSnapshot) unchanged() error {
+	live, err := os.Lstat(s.path)
+	if os.IsNotExist(err) && s.info == nil {
+		return nil
+	}
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if (live == nil) != (expected == nil) || !bytes.Equal(live, expected) {
-		return fmt.Errorf("%s changed during the ref save; left the newer contents untouched", path)
+	if s.info == nil || live == nil || !sameEntryMetadata(s.info, live) {
+		return refConflict(s.path)
 	}
 	return nil
 }
 
+func readRefFile(path string) ([]byte, error) {
+	s, err := readRefSnapshot(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.data, s.unchanged()
+}
+
+func compareRefFile(path string, expected []byte) (refSnapshot, error) {
+	s, err := readRefSnapshot(path)
+	if err == nil && ((s.data == nil) != (expected == nil) || !bytes.Equal(s.data, expected)) {
+		err = refConflict(path)
+	}
+	return s, err
+}
+
 func writeRefFile(path string, expected []byte, replacement string, sigs <-chan os.Signal, validate func() error) error {
 	return writeStaged(path, replacement, func(tmp string) error {
-		if validate != nil {
-			if err := validate(); err != nil {
-				return err
-			}
-		}
-		if err := checkRefFile(path, expected); err != nil {
+		return commitRefFile(tmp, path, expected, sigs, validate)
+	})
+}
+
+func commitRefFile(tmp, path string, expected []byte, sigs <-chan os.Signal, validate func() error) error {
+	s, err := compareRefFile(path, expected)
+	if err != nil {
+		return err
+	}
+	if validate != nil {
+		if err := validate(); err != nil {
 			return err
 		}
-		select {
-		case <-sigs:
-			activeProgress.stop()
-			return errors.New("interrupted before saving the locked ref")
-		default:
-			return os.Rename(tmp, path)
-		}
-	})
+	}
+	if err := s.unchanged(); err != nil {
+		return err
+	}
+	select {
+	case <-sigs:
+		activeProgress.stop()
+		return errors.New("interrupted before saving the locked ref")
+	default:
+		return os.Rename(tmp, path)
+	}
 }
 
 func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, beforeLock func() error) error {
@@ -389,23 +428,47 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		return e
 	}
 	written := []byte(next)
-	e = writeRefFile(lockPath, originalLock, lockText, sigs, func() error {
+	e = writeStaged(lockPath, lockText, func(tmp string) error {
 		if beforeLock != nil {
 			if err := beforeLock(); err != nil {
 				return err
 			}
 		}
-		return checkRefFile(path, written)
+		return commitRefFile(tmp, lockPath, originalLock, sigs, func() error {
+			cfg, err := compareRefFile(path, written)
+			if err != nil {
+				return err
+			}
+			return cfg.unchanged()
+		})
 	})
 	if e != nil {
-		rollback := writeRefFile(path, written, text, nil, func() error {
-			live, err := readRefFile(lockPath)
-			if err == nil && live != nil {
-				if current, err := parseLockBytes(live); err == nil && current.Components[id] != prev && current.Components[id].Ref == ref {
+		liveConfig, err := readRefFile(path)
+		if err != nil {
+			return errors.Join(e, err)
+		}
+		restore := text
+		if !bytes.Equal(liveConfig, written) {
+			cc, ok, err := readComponentConfig(string(liveConfig), id)
+			if err != nil || !ok || cc.Repo != repo || cc.Ref != ref {
+				return errors.Join(e, refConflict(path))
+			}
+			restore, err = withKey(string(liveConfig), id, "ref", tomlString(old))
+			if err != nil {
+				return errors.Join(e, err)
+			}
+		}
+		rollback := writeRefFile(path, liveConfig, restore, nil, func() error {
+			live, err := readRefSnapshot(lockPath)
+			if err != nil && (live.info == nil || live.info.Mode().IsRegular()) {
+				return err
+			}
+			if live.data != nil {
+				if current, err := parseLockBytes(live.data); err == nil && current.Components[id] != prev && current.Components[id].Ref == ref {
 					return fmt.Errorf("%s: kept the configured ref matching the newer locked version", id)
 				}
 			}
-			return nil
+			return live.unchanged()
 		})
 		return errors.Join(e, rollback)
 	}

@@ -127,6 +127,26 @@ func TestTUIRefWaitsForTransaction(t *testing.T) {
 	}
 }
 
+func TestTUIRefValidatesPeerAfterLockRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gap.lock")
+	write(t, path, "external lock")
+	called := false
+	err := writeRefFile(path, []byte("previous lock"), "new lock", nil, func() error {
+		called = true
+		return nil
+	})
+	if err == nil || called || readString(t, path) != "external lock" {
+		t.Fatalf("peer validated before lock comparison: called=%t err=%v", called, err)
+	}
+	err = writeRefFile(path, []byte("external lock"), "new lock", nil, func() error {
+		write(t, path+".other", "another lock!")
+		return os.Rename(path+".other", path)
+	})
+	if err == nil || readString(t, path) != "another lock!" {
+		t.Fatalf("lost lock replacement during peer read: %v", err)
+	}
+}
+
 func TestTUIRefRefusesRawEdits(t *testing.T) {
 	for _, changed := range []string{"gap.lock", "gap.toml", "malformed lock"} {
 		t.Run(changed, func(t *testing.T) {
@@ -141,8 +161,9 @@ func TestTUIRefRefusesRawEdits(t *testing.T) {
 					wantLock += "\n# saved by the editor\n"
 					return os.WriteFile(lock, []byte(wantLock), 0600)
 				case "gap.toml":
-					wantConfig = readString(t, cfg) + "color = \"#AA00CC\"\n"
-					return os.WriteFile(cfg, []byte(wantConfig), 0600)
+					color := "color = \"#AA00CC\"\n"
+					wantConfig += color
+					return os.WriteFile(cfg, []byte(readString(t, cfg)+color), 0600)
 				default:
 					wantLock = "[components.demo\n"
 					return os.WriteFile(lock, []byte(wantLock), 0600)
