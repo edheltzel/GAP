@@ -20,11 +20,75 @@ func TestMCPServerTUIRefEditConcurrentConfig(t *testing.T) {
 	}
 	next := pin
 	next.Ref = "next"
-	lk.Components["demo"] = next
 	edited := strings.ReplaceAll(prior, "master", "manual")
-	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", lk, func() error { write(t, path, edited); return nil })
+	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error { write(t, path, edited); return nil })
 	if err == nil || readString(t, path) != edited {
 		t.Fatal("concurrent ref edit not preserved", err)
+	}
+	after, err := readLock(userConfigDir(home))
+	if err != nil || after.Components["demo"] != pin {
+		t.Fatal(after, err)
+	}
+}
+
+func TestMCPServerTUIRefEditPreservesConcurrentPins(t *testing.T) {
+	for _, changed := range []string{"other", "demo"} {
+		t.Run(changed, func(t *testing.T) {
+			a, _ := mcpReadFixture(t)
+			home := a.Project.Home
+			cfg, dir := userConfigFile(home), userConfigDir(home)
+			prior := "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n"
+			write(t, cfg, prior)
+			pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
+			lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
+			if err := writeLock(dir, lk); err != nil {
+				t.Fatal(err)
+			}
+			next, manual := pin, pin
+			next.Ref, manual.Commit = "next", strings.Repeat("c", 40)
+			err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+				current, err := readLock(dir)
+				if err != nil {
+					return err
+				}
+				current.Components[changed] = manual
+				write(t, filepath.Join(dir, "gap.lock"), writeLockTOML(current.Components))
+				return nil
+			})
+			after, readErr := readLock(dir)
+			if readErr != nil || after.Components[changed] != manual {
+				t.Fatalf("concurrent pin %s was lost: %+v, read: %v, save: %v", changed, after, readErr, err)
+			}
+			if changed == "demo" {
+				if err == nil || readString(t, cfg) != prior {
+					t.Fatalf("expected conflict and config rollback, got %v", err)
+				}
+			} else if err != nil || after.Components["demo"] != next {
+				t.Fatalf("selected pin not committed: %+v, %v", after, err)
+			}
+		})
+	}
+}
+
+func TestMCPServerTUIRefRollbackPreservesReplacementRepo(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	home := a.Project.Home
+	cfg := userConfigFile(home)
+	write(t, cfg, "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n")
+	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
+	lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
+	if err := writeLock(userConfigDir(home), lk); err != nil {
+		t.Fatal(err)
+	}
+	next := pin
+	next.Ref = "next"
+	replacement := "[components.demo]\nrepo = \"replacement/demo\"\nref = \"next\"\n"
+	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+		write(t, cfg, replacement)
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "left the newer config untouched") || readString(t, cfg) != replacement {
+		t.Fatalf("replacement registration not preserved: %s, save: %v", readString(t, cfg), err)
 	}
 	after, err := readLock(userConfigDir(home))
 	if err != nil || after.Components["demo"] != pin {

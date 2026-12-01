@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -296,9 +297,38 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func saveSelectedPin(home, id, repo, old, ref string, lk lockFile, beforeLock func() error) error {
+func writeSelectedPin(home, id string, prev, pin lockEntryM1, beforeCommit func() error) error {
+	dir := userConfigDir(home)
+	current, err := readLock(dir)
+	if err != nil {
+		return err
+	}
+	if current.Components[id] != prev {
+		return fmt.Errorf("%s: the locked version changed during the update", id)
+	}
+	next := maps.Clone(current.Components)
+	next[id] = pin
+	path := filepath.Join(dir, "gap.lock")
+	return writeStaged(path, writeLockTOML(next), func(tmp string) error {
+		live, err := readLock(dir)
+		if err != nil {
+			return err
+		}
+		if !maps.Equal(live.Components, current.Components) {
+			return errors.New("the package lock changed before saving the locked ref")
+		}
+		if beforeCommit != nil {
+			if err := beforeCommit(); err != nil {
+				return err
+			}
+		}
+		return os.Rename(tmp, path)
+	})
+}
+
+func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, beforeLock func() error) error {
 	if ref == "" {
-		return writeLock(userConfigDir(home), lk)
+		return writeSelectedPin(home, id, prev, pin, nil)
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, terminationSignals...)
@@ -334,26 +364,24 @@ func saveSelectedPin(home, id, repo, old, ref string, lk lockFile, beforeLock fu
 	if e = writeConfig(text, next); e != nil {
 		return e
 	}
-	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
-	e = writeStaged(lockPath, writeLockTOML(lk.Components), func(tmp string) error {
-		if err := beforeLock(); err != nil {
-			return err
-		}
-		live, err := readOptional(path)
-		if err != nil {
-			return err
-		}
-		if live != next {
-			return errors.New("the package config changed before saving the locked ref")
-		}
-		select {
-		case <-sigs:
-			activeProgress.stop()
-			return errors.New("interrupted before saving the locked ref")
-		default:
-			return os.Rename(tmp, lockPath)
-		}
-	})
+	if e = beforeLock(); e == nil {
+		e = writeSelectedPin(home, id, prev, pin, func() error {
+			live, err := readOptional(path)
+			if err != nil {
+				return err
+			}
+			if live != next {
+				return errors.New("the package config changed before saving the locked ref")
+			}
+			select {
+			case <-sigs:
+				activeProgress.stop()
+				return errors.New("interrupted before saving the locked ref")
+			default:
+				return nil
+			}
+		})
+	}
 	if e != nil {
 		live, err := readOptional(path)
 		if err != nil {
@@ -363,8 +391,11 @@ func saveSelectedPin(home, id, repo, old, ref string, lk lockFile, beforeLock fu
 			return errors.Join(e, writeConfig(next, text))
 		}
 		current, exists, err := readComponentConfig(live, id)
-		if err != nil || !exists || current.Ref != ref {
+		if err != nil {
 			return errors.Join(e, err)
+		}
+		if !exists || current.Repo != repo || current.Ref != ref {
+			return errors.Join(e, fmt.Errorf("%s: registration changed; left the newer config untouched", id))
 		}
 		restored, err := withKey(live, id, "ref", tomlString(old))
 		if err != nil {

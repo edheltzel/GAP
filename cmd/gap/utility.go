@@ -631,10 +631,10 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 				return fmt.Errorf("%s at %s: %w", cid, commit[:7], err)
 			}
 			work.end()
-			lk.Components[cid] = pin
-			if err := saveSelectedPin(home, cid, c.Repo, old, ref, lk, func() error { return checkSharedRef(home, repoRoot, projectRoot, cid, ref) }); err != nil {
+			if err := saveSelectedPin(home, cid, c.Repo, old, ref, prev, pin, func() error { return checkSharedRef(home, repoRoot, projectRoot, cid, ref) }); err != nil {
 				return err
 			}
+			lk.Components[cid] = pin
 			updated++
 			if pinned {
 				out.done(true, fmt.Sprintf("%s moved from %s to %s @ %s", cid, prev.Commit[:min(7, len(prev.Commit))], commit[:7], c.Ref))

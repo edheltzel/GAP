@@ -50,12 +50,12 @@ func TestMCPServerTUIRefEditInterrupt(t *testing.T) {
 	const helper = "GAP_TEST_REF_INTERRUPT"
 	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
 	if which := os.Getenv(helper); which != "" {
-		pin.Ref = "next"
-		lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
+		next := pin
+		next.Ref = "next"
 		bar := &progressBar{quit: make(chan struct{})}
 		activeProgress = bar
 		restoreOnSignal(bar)
-		err := saveSelectedPin(os.Getenv("HOME"), "demo", "fixture/demo", "master", "next", lk, func() error {
+		err := saveSelectedPin(os.Getenv("HOME"), "demo", "fixture/demo", "master", "next", pin, next, func() error {
 			if !strings.Contains(readString(t, userConfigFile(os.Getenv("HOME"))), `ref = "next"`) {
 				t.Fatal("config not staged before lock commit")
 			}
