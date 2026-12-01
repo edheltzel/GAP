@@ -249,7 +249,7 @@ func installTldrFrom(out *report, exe string) {
 		return
 	}
 	var page bytes.Buffer
-	cmd := exec.Command(exe, "tldr")
+	cmd := humanCommand(exe, "tldr")
 	cmd.Stdout = &page
 	kept := false
 	err = cmd.Run()

@@ -125,32 +125,36 @@ func runSearch(args []string) int {
 	return searchTo(os.Stdout, os.Stderr, strings.Join(args, " "))
 }
 
-func searchTo(stdout, stderr io.Writer, query string) int {
+func searchMatches(query string) ([]catalogEntry, map[string]bool, error) {
 	root, err := sourceRoot()
 	if err != nil {
-		fmt.Fprintln(stderr, "gap search:", err)
-		return 1
+		return nil, nil, err
 	}
 	b, err := os.ReadFile(filepath.Join(root, "catalog.toml"))
 	if err != nil {
-		fmt.Fprintln(stderr, "gap search:", err)
-		return 1
+		return nil, nil, err
 	}
 	entries, err := parseCatalog(string(b))
 	if err != nil {
-		fmt.Fprintln(stderr, "gap search:", err)
-		return 1
+		return nil, nil, err
 	}
 	d, err := readDistro(root)
 	if err != nil {
-		fmt.Fprintln(stderr, "gap search:", err)
-		return 1
+		return nil, nil, err
 	}
 	distroIDs := map[string]bool{}
 	for id := range d.Components {
 		distroIDs[id] = true
 	}
-	matches := searchCatalog(entries, query)
+	return searchCatalog(entries, query), distroIDs, nil
+}
+
+func searchTo(stdout, stderr io.Writer, query string) int {
+	matches, distroIDs, err := searchMatches(query)
+	if err != nil {
+		fmt.Fprintln(stderr, "gap search:", err)
+		return 1
+	}
 	if len(matches) == 0 {
 		fmt.Fprintf(stderr, "No package matches %q.\n", query)
 		return 1

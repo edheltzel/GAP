@@ -74,6 +74,9 @@ func syncAll(opts syncOptions) error {
 		if opts.RemoveLegacy {
 			return errors.New("crew sync cannot remove home-directory Codex policy")
 		}
+		if agentMode() && !opts.Yes {
+			return crewInteraction(projectRoot)
+		}
 		return initProject(projectRoot, "crew", false)
 	}
 	_, statErr := os.Stat(projectConfigFile(projectRoot))
@@ -849,7 +852,23 @@ func writeStaged(path, text string, commit func(string) error) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return commit(tmp)
+	err = commit(tmp)
+	if committed(tmp, path) {
+		markMutated()
+	}
+	return err
+}
+
+func committed(tmp, path string) bool {
+	staged, err := os.Lstat(tmp)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		return false
+	}
+	live, err := os.Lstat(path)
+	return err == nil && os.SameFile(staged, live)
 }
 
 func copyFile(src, dst string) error {
@@ -864,6 +883,7 @@ func copyFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
+	markMutated()
 	return os.WriteFile(dst, b, info.Mode().Perm())
 }
 
@@ -952,6 +972,7 @@ func recoveryHoldsSymlink(dir string) bool {
 var relocateDir = relocateDirFile
 
 func copyTree(src, dst string) error {
+	markMutated()
 	info, err := os.Lstat(src)
 	if err != nil {
 		return err
@@ -1486,6 +1507,9 @@ func commitPublish(dest, text, body string, ledger map[string]string, ledgerFile
 		}
 		return nil
 	})
+	if restoreErr != nil {
+		markMutated()
+	}
 	if backup == "" && preparedBackup != "" {
 		os.RemoveAll(filepath.Dir(preparedBackup))
 	}
@@ -1535,7 +1559,7 @@ func publish(payload, dest string, ledger map[string]string, ledgerFile string, 
 		return false, err
 	}
 	if symlink || !ours(existing, exists, payload, ledger[dest]) {
-		if !allowPrompt || !stdinIsTerminal() {
+		if !foreignPrompt(allowPrompt, stdinIsTerminal, dest, false) {
 			return refuse("Refusing to replace foreign file (no prompt): %s", dest)
 		}
 		backup := backupPath(dest, backupRoot)
@@ -1593,7 +1617,7 @@ func publishPolicy(source, dest string, cursor bool, ledger map[string]string, l
 		return false, err
 	}
 	if symlink {
-		if !allowPrompt || !termReady() {
+		if !foreignPrompt(allowPrompt, termReady, dest, false) {
 			return refuse("Refusing to replace foreign file (no prompt): %s", dest)
 		}
 		backup, err := makeRecovery(dest, backupRoot)
@@ -1616,7 +1640,7 @@ func publishPolicy(source, dest string, cursor bool, ledger map[string]string, l
 	if ours(existing, true, unmarked, ledger[dest]) {
 		return commitPublish(dest, canonical(body, cursor), body, ledger, ledgerFile, existing, linkTarget, backupRoot, "", info)
 	}
-	if !allowPrompt || !termReady() {
+	if !foreignPrompt(allowPrompt, termReady, dest, true) {
 		return refuse("Refusing to replace foreign file (no prompt): %s", dest)
 	}
 	backup := backupPath(dest, backupRoot)

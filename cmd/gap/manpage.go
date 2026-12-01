@@ -412,7 +412,7 @@ func manualBeside(exe string) (page, hint string, err error) {
 }
 
 func writeManual(exe, page string) error {
-	text, err := exec.Command(exe, "man").Output()
+	text, err := humanCommand(exe, "man").Output()
 	if err != nil {
 		return err
 	}

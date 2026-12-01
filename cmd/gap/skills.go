@@ -339,7 +339,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 			}
 		}
 	}()
-	tty := termReady()
+	tty := termReady() && !agentMode()
 	ok := true
 	n, total := 0, skillCount(entries)
 	for _, e := range entries {
@@ -399,6 +399,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 				}
 			}
 			if !tty {
+				driftChoiceIssue(e.ID, name)
 				ok = false
 				continue
 			}
@@ -534,15 +535,20 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		installErr = dropSkillLockEntry(home, name)
 	}
 	if installErr == nil {
+		markMutated()
 		if err := recordDests(e, entryHome(home, e), name, destDirs(dests)); err != nil {
 			return results, err
 		}
 		return results, recordOwnership(home, e.Owner, []string{name}, nil, e.Path)
 	}
+	var cleanErr error
 	for _, d := range dests {
-		installErr = errors.Join(installErr, os.RemoveAll(d.Dir))
+		cleanErr = errors.Join(cleanErr, os.RemoveAll(d.Dir))
 	}
-	return nil, errors.Join(installErr, restore())
+	if cleanErr = errors.Join(cleanErr, restore()); cleanErr != nil {
+		markMutated()
+	}
+	return nil, errors.Join(installErr, cleanErr)
 }
 
 type skillLockSnap struct {
@@ -1251,11 +1257,13 @@ func refreshJcodeShadows(home string, e manifestEntry, name string) error {
 	}
 	if err := renameJcodeShadow(staged, shadow); err != nil {
 		if back := renameJcodeShadow(saved, shadow); back != nil {
+			markMutated()
 			return errors.Join(err, fmt.Errorf("the old copy is still at %s: %w", saved, back))
 		}
 		os.RemoveAll(stage)
 		return err
 	}
+	markMutated()
 	if err := os.RemoveAll(stage); err != nil {
 		return fmt.Errorf("refreshed %s, but could not remove staging directory %s: %w", shadow, stage, err)
 	}

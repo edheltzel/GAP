@@ -84,6 +84,10 @@ func (g *hookGate) approve(c component, hook, command string) bool {
 	if g.trusted(c) {
 		return true
 	}
+	if agentMode() {
+		hookIssue(c, hook)
+		return false
+	}
 	if !termReady() {
 		fmt.Fprintf(os.Stderr, "%s: skipped its %s hook; it is not approved. Run gap from a terminal to approve it, or add %q to [trust] repos in ~/.config/gap/gap.toml.\n", c.ID, hook, repoIdentity(c.Repo))
 		return false

@@ -42,7 +42,7 @@ squote() {
 install_man() (
 	man1="${1%/*}/../share/man/man1"
 	page=""
-	if mkdir -p "$man1" && page="$(mktemp "$man1/gap.1.XXXXXX")" && "$1" man > "$page" 2>/dev/null && chmod 644 "$page" && mv -f "$page" "$man1/gap.1"; then
+	if mkdir -p "$man1" && page="$(mktemp "$man1/gap.1.XXXXXX")" && GAP_FORMAT=human "$1" man > "$page" 2>/dev/null && chmod 644 "$page" && mv -f "$page" "$man1/gap.1"; then
 		echo "Installed the manual: man gap"
 		pages="$(cd -P "$man1" 2>/dev/null && pwd -P)" || exit 0
 		mandir="$(cd -P "${1%/*}/../share/man" 2>/dev/null && pwd -P)" || exit 0

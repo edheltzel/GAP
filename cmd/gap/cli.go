@@ -23,6 +23,14 @@ import (
 var version string
 
 func main() {
+	format, full, flags, err := resolveFormat(os.Args[1:], os.Getenv("GAP_FORMAT"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gap:", err)
+		os.Exit(2)
+	}
+	if format != formatHuman {
+		os.Exit(runAgent(rootCmd(), os.Args[1:], format, full, flags, os.Stdout))
+	}
 	root := rootCmd()
 	if err := withoutHelpQuery(root, os.Args[1:], func() error {
 		return fang.Execute(context.Background(), root, fangOptions(root)...)
@@ -147,22 +155,32 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if agentMode() {
+				exitCode = 2
+				return &axiError{Code: codeValidation, Message: "no command given", Hint: "gap help lists the commands; gap status shows the state of every package", RetryCmd: retryCmd("status")}
+			}
 			if tuiReady() {
 				return runTUI()
 			}
 			exitCode = 2
-			return cmd.Help()
+			if err := cmd.Help(); err != nil {
+				return err
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "Agents: gap axi prints live state and next steps; gap describe <command> prints exact flags.")
+			return nil
 		},
 	}
+	addOutputFlags(root)
 	for _, g := range commandGroups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
 	}
-	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), selfUpdateCmd(), completionCmd(), conceptsCmd())
+	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
 	root.SetHelpCommandGroupID("inspect")
 	root.AddCommand(manCmd(), tldrCmd())
 	root.InitDefaultHelpCmd()
 	if help, _, err := root.Find([]string{"help"}); err == nil && help != root {
 		help.Example = "  gap help sync\n  gap help concepts"
+		readOnly(help)
 	}
 	for _, c := range root.Commands() {
 		for _, g := range commandGroups {
@@ -180,7 +198,7 @@ var commandGroups = []struct {
 }{
 	{"start", "get started", []string{"sync", "status", "tui", "add"}},
 	{"manage", "manage", []string{"update", "remove", "check", "pin", "restore"}},
-	{"inspect", "inspect", []string{"list", "source", "doctor", "search"}},
+	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "axi", "describe"}},
 	{"setup", "setup", []string{"init", "completion", "self-update", "uninstall"}},
 }
 
@@ -260,6 +278,10 @@ The Status view shows gap status. The Projects view lists each repo recorded in
 Plain gap opens it too when stdin and stdout are a terminal and NO_COLOR and TERM=dumb are unset.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if agentMode() {
+				exitCode = 2
+				return &axiError{Code: codeInteraction, Message: "gap tui needs a person at a terminal", Hint: "gap status and gap list report the same state without a terminal", RetryCmd: retryCmd("status")}
+			}
 			if !tuiReady() {
 				exitCode = 2
 				fmt.Fprintln(os.Stderr, "gap tui needs a terminal on stdin and stdout, with NO_COLOR and TERM=dumb unset; use gap list and gap status instead.")
@@ -274,13 +296,14 @@ func syncCmd() *cobra.Command {
 	var opts syncOptions
 	cmd := &cobra.Command{
 		Use:     "sync",
-		Example: "  gap sync\n  gap sync --only policy\n  gap sync --skip recall,echo --yes\n  gap sync --profile crew",
+		Example: "  gap sync --only policy\n  gap sync --skip recall,echo --yes\n  gap sync --yes\n  gap sync --profile crew --yes",
 		Short:   "Preview, then publish the policy and commands, install package skills, check skills for drift",
 		Long: `sync prints what it will touch, grouped as policy and each package in gap.toml.
 On a terminal it opens a picker with every group
 checked: space toggles a group, enter syncs, ctrl+c quits before anything is written.
 --only, --skip, or --yes skip the picker. Without a terminal every group syncs unless
-a flag leaves it out.`,
+a flag leaves it out. Agent mode (--format toon|json) writes nothing until one of those
+flags picks the groups; with the crew profile it needs --yes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return finish(syncAll(opts))
@@ -299,7 +322,7 @@ a flag leaves it out.`,
 }
 
 func statusCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "status",
 		Example: "  gap status",
 		Short:   "Show each package's locked version, store, and skill drift. Writes nothing",
@@ -317,7 +340,7 @@ func statusCmd() *cobra.Command {
 			}
 			return finish(err)
 		},
-	}
+	})
 }
 
 var recallTimeout = 5 * time.Second
@@ -341,11 +364,12 @@ func printRecallCandidates() {
 	if json.Unmarshal(out, &report) != nil || report.Candidates == nil {
 		return
 	}
+	noteRecall(len(report.Candidates))
 	fmt.Printf("recall: %d promotion candidates\n", len(report.Candidates))
 }
 
 func sourceCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "source",
 		Example: "  gap source\n  cd \"$(gap source)\"",
 		Short:   "Print the GAP checkout that sync publishes from. Writes nothing",
@@ -355,10 +379,11 @@ func sourceCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			setResult(&sourceData{Path: root})
 			fmt.Println(root)
 			return nil
 		},
-	}
+	})
 }
 
 func restoreCmd() *cobra.Command {
@@ -429,6 +454,10 @@ Commands, hooks, and MCP servers are machine-wide in both scopes. gap remove <id
 removes the package everywhere, including every project copy.`,
 		DisableFlagParsing: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := badOutputFlag(args); err != nil {
+				return err
+			}
+			args = stripOutputFlags(args)
 			if addWantsHelp(args) {
 				return cmd.Help()
 			}
@@ -451,11 +480,13 @@ removes the package everywhere, including every project copy.`,
 	flags.StringSlice("subagent", nil, "Eve subagents to install to, space-separated or repeated")
 	flags.String("rename", "", "install the one selected skill under this new name")
 	flags.String("id", "", "package id to record (default: the repo name, lowercased)")
+	cmd.MarkFlagsMutuallyExclusive("global", "project")
+	cmd.MarkFlagsMutuallyExclusive("global", "local")
 	return cmd
 }
 
 func checkCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "check [id]",
 		Example: "  gap check\n  gap check do-skills",
 		Short:   "List the commits waiting on each package's ref. Changes no lock",
@@ -471,7 +502,7 @@ check. A package with pin = true is skipped unless it is named.`,
 			}
 			return finish(checkComponents(id))
 		},
-	}
+	})
 }
 
 func updateCmd() *cobra.Command {
@@ -531,23 +562,29 @@ every step succeeds; a failure exits 1 and keeps them so the command can run aga
 }
 
 func searchCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "search [query]",
 		Example: "  gap search\n  gap search review",
 		Short:   "Search the package catalog",
 		Args:    cobra.MaximumNArgs(1),
-		RunE:    func(cmd *cobra.Command, args []string) error { exitCode = runSearch(args); return nil },
-	}
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if agentMode() {
+				return searchAgent(args)
+			}
+			exitCode = runSearch(args)
+			return nil
+		},
+	})
 }
 
 func listCmd() *cobra.Command {
-	return &cobra.Command{
+	return readOnly(&cobra.Command{
 		Use:     "list",
 		Example: "  gap list",
 		Short:   "List every package with its source, locked version, and hook trust",
 		Args:    cobra.NoArgs,
 		RunE:    func(cmd *cobra.Command, _ []string) error { return finish(listUtilities()) },
-	}
+	})
 }
 
 func initCommand() *cobra.Command {

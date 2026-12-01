@@ -129,6 +129,7 @@ func moveToBackup(home, backup, path string) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return false, err
 	}
+	markMutated()
 	if err := renameBackup(path, dest); err != nil {
 		if !isCrossDevice(err) {
 			return false, err
@@ -426,6 +427,9 @@ func uninstallAll(opts uninstallOptions) error {
 		return nil
 	}
 	if !opts.Yes {
+		if agentMode() {
+			return &axiError{Code: codeInteraction, Message: "gap uninstall needs a yes to remove these", Hint: "gap uninstall --dry-run lists what would go; --yes removes it without asking", RetryCmd: retryWith("--yes")}
+		}
 		if !termReady() {
 			return errors.New("gap uninstall needs a terminal to confirm; rerun with --yes")
 		}

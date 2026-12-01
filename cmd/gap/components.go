@@ -798,6 +798,7 @@ func statusAll() error {
 	out := newReport(os.Stdout)
 	if d.Profile == "crew" {
 		work.end()
+		noteStatus("crew", nil)
 		out.heading("crew: project files only")
 		return errCrew
 	}
@@ -806,8 +807,7 @@ func statusAll() error {
 		return err
 	}
 	bad := false
-	missing := false
-	changed := false
+	var missing, changed []string
 	behind := false
 	var pinSteps []string
 	var rows []statusRow
@@ -824,8 +824,13 @@ func statusAll() error {
 			pinSteps = append(pinSteps, lockRepair(id, c)+"    create the missing lock entry")
 		}
 		bad = bad || row.store != storeOK || row.drifted > 0
-		changed = changed || row.store == storeChanged
-		missing = missing || row.store == storeMissing
+		if row.store == storeChanged {
+			changed = append(changed, id)
+			storeChangedIssue(id)
+		}
+		if row.store == storeMissing {
+			missing = append(missing, id)
+		}
 		behind = behind || row.pending > 0
 		if !out.tty {
 			work.end()
@@ -855,12 +860,13 @@ func statusAll() error {
 	if behind {
 		steps = append(steps, "gap update    move the packages with new commits, as of the last gap check")
 	}
-	if missing {
-		steps = append(steps, "gap sync    fetch each missing source checkout and install it")
+	if len(missing) > 0 {
+		steps = append(steps, syncStep(missing, "fetch each missing source checkout and install it"))
 	}
-	if changed {
-		steps = append(steps, "gap sync    replace changed source checkouts from the lock; inspect local changes first")
+	if len(changed) > 0 && !agentMode() {
+		steps = append(steps, syncStep(changed, "replace changed source checkouts from the lock; inspect local changes first"))
 	}
+	noteStatus(d.Profile, rows)
 	out.next(steps...)
 	if bad {
 		return errSkipped
@@ -884,15 +890,15 @@ func restoreAll(id string) error {
 		return err
 	}
 	out := newReport(os.Stdout)
+	if id != "" {
+		if _, ok := d.Components[id]; !ok {
+			return missingPackage(home, repoRoot, projectRoot, id, "package %s is not in gap.toml")
+		}
+	}
 	if d.Profile == "crew" {
 		work.end()
 		out.done(true, "Crew profile: no package skills are managed here, so there is nothing to restore.")
 		return nil
-	}
-	if id != "" {
-		if _, ok := d.Components[id]; !ok {
-			return fmt.Errorf("package %s is not in gap.toml", id)
-		}
 	}
 	ok := true
 	restored := 0
@@ -967,7 +973,7 @@ func pinComponent(spec string) error {
 	}
 	c, found := d.Components[id]
 	if !found {
-		return fmt.Errorf("package %s is not in gap.toml; move a package added with gap add using `gap update %s`", id, cliArg(id))
+		return notFoundf("package %s is not in gap.toml; move a package added with gap add using `gap update %s`", id, cliArg(id))
 	}
 	url, err := cloneURL(c.Repo)
 	if err != nil {
@@ -990,6 +996,7 @@ func pinComponent(spec string) error {
 	if err := writeLock(repoRoot, lk); err != nil {
 		return err
 	}
+	setResult(&pinData{ID: id, Ref: pin.Ref, Commit: pin.Commit, Previous: prev.Commit, Changed: !pinned || prev.Commit != pin.Commit || prev.Ref != pin.Ref})
 	out := newReport(os.Stdout)
 	switch {
 	case pinned && prev.Commit == pin.Commit && prev.Ref == pin.Ref:
@@ -998,6 +1005,9 @@ func pinComponent(spec string) error {
 		out.done(true, fmt.Sprintf("%s lock moved from %s to %s @ %s in gap.lock; run gap sync to install it", id, prev.Commit[:min(7, len(prev.Commit))], pin.Commit[:7], pin.Ref))
 	default:
 		out.done(true, id+" locked"+pinLabel(pin)+" in gap.lock; run gap sync to install it")
+	}
+	if !pinned || prev.Commit != pin.Commit || prev.Ref != pin.Ref {
+		noteNext([]string{"commit gap.lock in " + repoRoot + " and merge it    gap sync installs a lock only from origin/HEAD", syncStep([]string{id}, "install "+id+" at the new lock after the merge")})
 	}
 	return nil
 }

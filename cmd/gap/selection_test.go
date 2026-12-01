@@ -62,6 +62,61 @@ func TestSyncPickerPreview(t *testing.T) {
 	}
 }
 
+func TestAgentSyncNeedsExplicitSelection(t *testing.T) {
+	groups := []syncGroup{{"policy", "publish policy"}, {"owned", "run installer"}}
+	for _, tc := range []struct {
+		name       string
+		only, skip []string
+		yes        bool
+		want       map[string]bool
+	}{
+		{"no flag", nil, nil, false, nil},
+		{"yes", nil, nil, true, map[string]bool{"policy": true, "owned": true}},
+		{"only", []string{"owned"}, nil, false, map[string]bool{"policy": false, "owned": true}},
+		{"skip", nil, []string{"owned"}, false, map[string]bool{"policy": true, "owned": false}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inAgentMode(t)
+			noPrompt(t)
+			axiRun.args = []string{"sync"}
+			oldReady := pickReady
+			pickReady = func() bool { t.Fatal("agent mode opened the picker"); return false }
+			t.Cleanup(func() { pickReady = oldReady })
+			var sel map[string]bool
+			var err error
+			stdout, _ := captureStd(t, func() {
+				sel, err = chooseGroups(groups, tc.only, tc.skip, tc.yes)
+			})
+			if tc.want == nil {
+				var ae *axiError
+				if !errors.As(err, &ae) || ae.Code != codeInteraction || ae.RetryCmd != "gap sync --only policy --yes" || sel != nil || stdout != "" {
+					t.Fatalf("selection = %v, %v; stdout %q", sel, err, stdout)
+				}
+				return
+			}
+			if err != nil || sel["policy"] != tc.want["policy"] || sel["owned"] != tc.want["owned"] {
+				t.Fatalf("selection = %v, %v; want %v", sel, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestAXISyncWithoutFlagWritesNothing(t *testing.T) {
+	home := selectionFixture(t)
+	noPrompt(t)
+	env, _, code := agentRun(t, rootCmd(), "sync", "--format", "json")
+	if code != 1 || env.Error == nil || env.Error.Code != codeInteraction || env.Error.Mutated || env.Error.RetryCmd != "gap sync --format json --only policy --yes" || !strings.Contains(env.Error.Hint, "policy, owned") {
+		t.Fatalf("sync without a flag: code %d env %+v", code, env)
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatalf("agent sync without a flag wrote %v", entries)
+	}
+	env, _, code = agentRun(t, rootCmd(), "sync", "--format", "json", "--only", "owned")
+	if code != 0 || env.Error != nil || !exists(filepath.Join(home, "install.log")) {
+		t.Fatalf("sync --only owned: code %d env %+v", code, env)
+	}
+}
+
 func TestDumbTerminalSkipsPicker(t *testing.T) {
 	for term, want := range map[string]bool{"xterm-256color": true, "": true, "dumb": false} {
 		if got := usesPicker(term, true, true); got != want {
