@@ -54,6 +54,20 @@ func TestTUIRunKillsUnobservedHookGroup(t *testing.T) {
 	checkResistantHookCleanup(t)
 }
 
+func TestTUIRunRechecksZombieGroupBeforeSkippingHook(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	first := true
+	observeGroup = func(pgid int) groupObservation {
+		if first {
+			first = false
+			return groupZombies
+		}
+		return probe(pgid)
+	}
+	checkResistantHookCleanup(t)
+}
+
 func TestTUIStopZombieObservationDoesNotVetoSignal(t *testing.T) {
 	probe := observeGroup
 	t.Cleanup(func() { observeGroup = probe })
