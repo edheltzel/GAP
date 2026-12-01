@@ -17,6 +17,7 @@ GAP is one set of rules that every coding agent on your machine follows. You, or
 
 - macOS or Linux. `gap` builds on Windows, but its harness paths and tests are not checked there.
 - git and curl on your `PATH`. Go is optional; the installer can download a release binary.
+- On macOS and Linux, run one package or configuration change at a time for the same home. If another CLI or TUI change holds the lock, GAP stops before writing. Wait for the first change to finish, then retry.
 
 ## Install `gap`
 
@@ -87,6 +88,7 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap list` | List every package with its source, repo, ref, locked commit, and hook trust |
 | `gap axi` | For agents: version, GAP checkout, project, harnesses, package counts with drift and new commits, a one-line command index, and next steps in one call. Prints TOON by default. See [Agent output](#agent-output) |
 | `gap describe [command]` (alias `gap axi schema`) | For agents: the live spec of one command (arguments, flags, safety, examples), or every command with its safety, the global flags, and the error codes. Prints TOON by default |
+| `gap mcp` | Serve six read tools over stdio, or use [authenticated local HTTP](#mcp-server). Package changes require operator opt-in |
 | `gap tui` | Open the terminal UI to update, check, remove, and disable items and see status and projects. Plain `gap` on a terminal opens it too. See [Terminal UI](#terminal-ui) |
 | `gap init [--adopt] [dir]` | Create project configuration and a policy pointer; `--adopt` reports and preserves existing project files |
 | `gap self-update` | Update the `gap` program itself: rebuild from its clone (source builds) or download the latest release (release builds). Moves no package. See [Update vs self-update](#update-vs-self-update) |
@@ -100,10 +102,27 @@ Use `gap --help` or `gap <command> --help` for usage and flags. Help and termina
 
 Changed stores, skill drift, crew projects, and disabled packages require a person to review them. Their agent results have no repair command, retry, or next step. A successful changed pin includes a package-scoped install next step after its lock is merged.
 
-`--format toon|json` (or `--axi`, which means `--format toon`) turns any command into one structured result on stdout for an agent; `GAP_FORMAT=toon|json` sets the default and `--format human` overrides it. `status`, `list`, `doctor`, `check`, `search`, `source`, and `pin` return typed `data`; other commands return their report as `output` lines. TOON keeps the first 50 rows of a list, the last 40 output lines (doctor hook output included), and 200 characters of a value, and says so in `truncated`; a `retry_cmd` or a next step's `cmd` is never cut, and a next step that runs gap carries the same output flags. `--full` prints everything. A failure carries `error` with `code` (`INTERACTION_REQUIRED`, `VALIDATION_ERROR`, `UNTRUSTED_HOOK`, `DRIFT_DETECTED`, `STORE_CHANGED`, `CREW_PROJECT`, `PACKAGE_DISABLED`, `NOT_FOUND`, `IO_ERROR`, `INCOMPLETE`, `FAILED`), `message`, `hint`, `retry_cmd`, and `mutated` (whether anything was written before it stopped). Agent mode never reads stdin: a prompt fails at once with `INTERACTION_REQUIRED`, an untrusted hook is skipped with `UNTRUSTED_HOOK`, and `retry_cmd` names the exact command to run instead. Without these flags, output is unchanged.
+`--format toon|json` (or `--axi`, which means `--format toon`) turns a CLI command other than `mcp` into one structured result on stdout for an agent; `GAP_FORMAT=toon|json` sets the default and `--format human` overrides it. `status`, `list`, `doctor`, `check`, `search`, `source`, and `pin` return typed `data`; other commands return their report as `output` lines. TOON keeps the first 50 rows of a list, the last 40 output lines (doctor hook output included), and 200 characters of a value, and says so in `truncated`; a `retry_cmd` or a next step's `cmd` is never cut, and a next step that runs gap carries the same output flags. `--full` prints everything. A failure carries `error` with `code` (`INTERACTION_REQUIRED`, `VALIDATION_ERROR`, `UNTRUSTED_HOOK`, `DRIFT_DETECTED`, `STORE_CHANGED`, `CREW_PROJECT`, `PACKAGE_DISABLED`, `NOT_FOUND`, `IO_ERROR`, `INCOMPLETE`, `FAILED`), `message`, `hint`, `retry_cmd`, and `mutated` (whether anything was written before it stopped). Agent mode never reads stdin: a prompt fails at once with `INTERACTION_REQUIRED`, an untrusted hook is skipped with `UNTRUSTED_HOOK`, and `retry_cmd` names the exact command to run instead. Without these flags, output is unchanged.
 
 An agent learns GAP from the binary, not from these docs: `gap axi` returns the live state, and `gap describe <command>` returns the exact flags and safety (`read_only`, `mutates_lock`, `may_prompt`, `may_run_hooks`, and the `non_interactive_flags` that skip every question). Both print TOON unless `--format` or `GAP_FORMAT` says otherwise; a section `gap axi` cannot read says `unknown` and the rest still print. Plain `gap` without a terminal prints help plus a line pointing agents at both. [`skills/gap-axi/SKILL.md`](skills/gap-axi/SKILL.md) is a harness-neutral Agent Skill that only sends an agent to those two commands, so it cannot go stale; install it with `gap add edheltzel/GAP --skill gap-axi`.
 
+
+### MCP server
+
+Start `gap mcp --project /absolute/project` as an MCP stdio command. Use a client supporting protocol `2026-07-28`; older `initialize` handshakes are refused. Diagnostics go to stderr. Six tools are available: `gap_dashboard`, `gap_describe`, `gap_status`, `gap_list`, `gap_search`, and `gap_source`. Search reads GAP's published catalog over HTTPS. Clients cannot supply URLs, directories, environment variables, shell commands, or another profile.
+
+For Streamable HTTP, create a new private token file with 32 random bytes encoded as hex or base64. For example, from a private directory:
+
+```sh
+(umask 077; set -C; openssl rand -hex 32 > gap-mcp.token)
+gap mcp --transport http --token-file "$PWD/gap-mcp.token" --project /absolute/project
+```
+
+Read the numeric `/mcp` URL from stderr. Send `Authorization: Bearer <token>` on every request; never put the token in a URL, cookie, or command argument. `GAP_MCP_TOKEN` is an alternative to a token file, not an additional credential. To rotate a token, replace it and restart. HTTP accepts POST only, checks the exact Host including port, and rejects browser origins by default. `--allow-origin` filters Origin headers on direct POST requests; it does not enable cross-origin browser JavaScript or unauthenticated CORS preflights. `--allow-host` adds a canonical host:port. `--network tailnet --listen <your-own-numeric-tailnet-IP>:0` verifies the local Tailscale node before binding. No public, wildcard, LAN, hostname or proxy listener is supported.
+
+`--allow-mutations` adds `gap_doctor` and `gap_manage`. Every call needs `confirm_mutation: true` and a unique 16 to 64 character `request_id`. Manage supports only explicitly selected sync groups (`only`), one package for update or restore, or a catalog ID with named skills and agents for project add. The project and optional `--profile` are fixed at startup. **Package hooks never run.** If a selected change needs one, the whole request fails before writing with `UNTRUSTED_HOOK` and `hook approval not available in M2`, even with both hook opt-ins. Use the local CLI for machine-wide package MCP registration or changes requiring intervention.
+
+Receipts under `~/.gap/mcp/operations/` record completed and remaining steps. Repeating a request ID with the same arguments returns its receipt; different arguments conflict. A `partial` or `unknown` result requires manual review, not an automatic retry. Displaced files stay under `.gap/recovery/mcp/` in the affected home, project, or GAP checkout. Each request is limited to 512 durable steps; split large operations where possible, otherwise use the local CLI. Read the [server specification](docs/plans/2026-12-01-gap-mcp-spec.md) for schemas, limits and the hook policy.
 
 ## Update vs self-update
 

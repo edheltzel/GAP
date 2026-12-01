@@ -350,7 +350,7 @@ func discoverSkills(base, subpath string, fullDepth, includeInternal bool, warn 
 	return skills, nil
 }
 
-var discoveredBySource = map[string][]discoveredSkill{}
+type skillDiscovery map[string][]discoveredSkill
 
 func insideCheckout(root, dir string) bool {
 	resolve := func(path string) (string, error) {
@@ -372,14 +372,14 @@ func insideCheckout(root, dir string) bool {
 	return true
 }
 
-func discoverByName(base, subpath, want string) string {
+func (cache skillDiscovery) byName(base, subpath, want string) string {
 	fallback := ""
 	for _, fullDepth := range []bool{false, true} {
 		key := fmt.Sprintf("%s\x00%s\x00%t", base, subpath, fullDepth)
-		skills, cached := discoveredBySource[key]
+		skills, cached := cache[key]
 		if !cached {
 			skills, _ = discoverSkills(base, subpath, fullDepth, true, nil)
-			discoveredBySource[key] = skills
+			cache[key] = skills
 		}
 		for _, s := range skills {
 			if s.Name == want {

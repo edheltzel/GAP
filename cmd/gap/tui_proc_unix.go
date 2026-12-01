@@ -5,8 +5,11 @@ package main
 import (
 	"bytes"
 	"errors"
+	"golang.org/x/sys/unix"
 	"io"
+	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"syscall"
 	"time"
@@ -14,6 +17,80 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 )
+
+func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
+	ownGroup(cmd)
+	noop := func() error { return nil }
+	f, ok := cmd.Stdin.(*os.File)
+	if !ok {
+		return noop, nil
+	}
+	fd := int(f.Fd())
+	pg, e := unix.IoctlGetInt(fd, unix.TIOCGPGRP)
+	if errors.Is(e, unix.ENOTTY) {
+		return noop, nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	if pg != unix.Getpgrp() {
+		return nil, errors.New("terminal belongs to a different foreground process group")
+	}
+	cmd.SysProcAttr.Foreground = true
+	cmd.SysProcAttr.Ctty = fd
+	return func() error {
+		ignored := signal.Ignored(syscall.SIGTTOU)
+		if !ignored {
+			signal.Ignore(syscall.SIGTTOU)
+			defer signal.Reset(syscall.SIGTTOU)
+		}
+		return unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, pg)
+	}, nil
+}
+
+var foregroundStopped func(int) bool
+
+func waitForeground(cmd *exec.Cmd) error {
+	if foregroundStopped == nil {
+		return cmd.Run()
+	}
+	events := make(chan os.Signal, 1)
+	signal.Notify(events, syscall.SIGCHLD)
+	defer signal.Stop(events)
+	if e := cmd.Start(); e != nil {
+		return e
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	for {
+		select {
+		case e := <-done:
+			return e
+		case <-events:
+			if foregroundStopped(cmd.Process.Pid) {
+				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); e != nil {
+					continue
+				}
+				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGCONT); e != nil {
+					continue
+				}
+				stop := errors.New("stopped foreground command cancelled")
+				if len(cmd.Args) > 2 && cmd.Args[1] == "update" && strings.HasPrefix(cmd.Args[2], "--tui-from-ref=") {
+					return errors.Join(stop, <-done)
+				}
+				timer := time.NewTimer(tuiStopGrace)
+				defer timer.Stop()
+				select {
+				case err := <-done:
+					return errors.Join(stop, err)
+				case <-timer.C:
+					_ = cmd.Process.Kill()
+					return errors.Join(stop, <-done)
+				}
+			}
+		}
+	}
+}
 
 func ownGroup(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

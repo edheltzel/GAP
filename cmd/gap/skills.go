@@ -29,7 +29,7 @@ type manifestEntry struct {
 	Copy      bool
 	Subagents []string
 	From      map[string]string
-	Discover  bool
+	discovery skillDiscovery
 }
 
 // installSkills copies each missing skill out of its pinned store and hands unedited
@@ -215,7 +215,7 @@ func driftCount(e manifestEntry, home, name string, record bool, git *gitInitCac
 }
 
 func renamedTo(e manifestEntry, name string) string {
-	if from := e.From[name]; from != "" && (!e.Discover || sanitizeName(from) != name) {
+	if from := e.From[name]; from != "" && (e.discovery == nil || sanitizeName(from) != name) {
 		return name
 	}
 	return ""
@@ -650,8 +650,8 @@ func entrySkillDir(e manifestEntry, name string) string {
 	want := cmp.Or(e.From[name], name)
 	var dir string
 	switch {
-	case e.Discover:
-		dir = discoverByName(e.Path, e.SkillPath, want)
+	case e.discovery != nil:
+		dir = e.discovery.byName(e.Path, e.SkillPath, want)
 	case e.SkillPath != "":
 		dir = findSkillDir(e.Path, want, e.SkillPath)
 	default:
@@ -975,7 +975,10 @@ func backfillLegacyTrees(entry *stateEntry, e manifestEntry, root, name string) 
 	}
 	earlier := e
 	earlier.Path = filepath.Join(filepath.Dir(e.Path), commit)
-	earlier.Discover = !hasUtilityManifest(earlier.Path)
+	earlier.discovery = nil
+	if !hasUtilityManifest(earlier.Path) {
+		earlier.discovery = skillDiscovery{}
+	}
 	if !verifiedStore(earlier.Path, commit) || entrySkillDir(earlier, name) == "" {
 		return
 	}

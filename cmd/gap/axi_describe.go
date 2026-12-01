@@ -35,6 +35,7 @@ var safetyTable = map[string]commandSafety{
 	"help":        {},
 	"init":        {},
 	"list":        {},
+	"mcp":         {MutatesLock: true, Note: "read-only by default; operator-enabled package changes need per-call confirmation, and package hooks never run"},
 	"man":         {Note: "prints the page; --install writes it beside the binary"},
 	"pin":         {MutatesLock: true},
 	"remove":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted uninstall hook is UNTRUSTED_HOOK in agent mode"},
@@ -230,6 +231,10 @@ func describeAll(root *cobra.Command) describeIndex {
 }
 
 func describeOne(cmd *cobra.Command) commandSpec {
+	return describeOneFormatted(cmd, axiRun.flags)
+}
+
+func describeOneFormatted(cmd *cobra.Command, flags string) commandSpec {
 	spec := commandSpec{
 		Command:  cmd.CommandPath(),
 		Purpose:  cmd.Short,
@@ -247,8 +252,8 @@ func describeOne(cmd *cobra.Command) commandSpec {
 		}
 		if before, after, ok := strings.Cut(line, " > "); ok {
 			line = before + " --format human > " + after
-		} else if axiRun.flags != "" {
-			line += " " + axiRun.flags
+		} else if flags != "" {
+			line += " " + flags
 		}
 		spec.Examples = append(spec.Examples, line)
 	}

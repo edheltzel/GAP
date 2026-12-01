@@ -56,13 +56,14 @@ var (
 
 type childCmd struct {
 	*exec.Cmd
-	mu        sync.Mutex
-	kill      *time.Timer
-	out       io.Closer
-	in        io.Closer
-	killSent  bool
-	done      bool
-	signalled bool
+	releaseMutation func()
+	mu              sync.Mutex
+	kill            *time.Timer
+	out             io.Closer
+	in              io.Closer
+	killSent        bool
+	done            bool
+	signalled       bool
 }
 
 type handedBackMsg struct {
@@ -96,7 +97,7 @@ func (h *handoff) Run() error {
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt)
-	runErr := h.cmd.Run()
+	runErr := runForeground(h.cmd)
 	signal.Stop(sigs)
 	if h.after != nil {
 		h.note = h.after(runErr)
@@ -109,6 +110,54 @@ func (h *handoff) Run() error {
 		}
 	}
 	return runErr
+}
+
+func lockTUICommand(cmd *exec.Cmd) (func(), error) {
+	if len(cmd.Args) > 1 {
+		switch cmd.Args[1] {
+		case "update", "remove", "check", "sync", "add", "restore", "pin", "doctor", "init", "uninstall", "self-update":
+			home, e := os.UserHomeDir()
+			if e != nil {
+				return nil, e
+			}
+			return giveTUILock(cmd, home)
+		}
+	}
+	return nil, nil
+}
+
+func (c *childCmd) releaseAfterGroup(gone bool) {
+	if c.releaseMutation == nil {
+		return
+	}
+	if gone || c.Process == nil {
+		c.releaseMutation()
+		return
+	}
+	go func() {
+		for !groupGone(c.Process.Pid, time.Second) {
+		}
+		c.releaseMutation()
+	}()
+}
+
+func runForeground(cmd *exec.Cmd) (err error) {
+	release, e := lockTUICommand(cmd)
+	if e != nil {
+		return e
+	}
+	if release == nil {
+		return cmd.Run()
+	}
+	c := childCmd{Cmd: cmd, releaseMutation: release}
+	restore, e := foregroundGroup(cmd)
+	if e != nil {
+		release()
+		return e
+	}
+	cmd.WaitDelay = tuiStopGrace
+	err = waitForeground(cmd)
+	return errors.Join(err, c.settle(), restore())
 }
 
 func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
@@ -151,6 +200,7 @@ func (c *childCmd) escalate(pgid int) {
 func (c *childCmd) settle() error {
 	if c.Process == nil || groupGone(c.Process.Pid, 0) {
 		c.disarm()
+		c.releaseAfterGroup(true)
 		return nil
 	}
 	pgid := c.Process.Pid
@@ -161,6 +211,7 @@ func (c *childCmd) settle() error {
 		gone = groupGone(pgid, 2*time.Second)
 	}
 	killSent, signalled := c.disarm()
+	c.releaseAfterGroup(gone)
 	var why string
 	switch {
 	case killSent:
@@ -305,7 +356,17 @@ func runJob(ctx context.Context, i int, job tuiJob, send func(tea.Msg), started 
 	}
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.out, cmd.in = pw, pr
+	cmd.releaseMutation, err = lockTUICommand(cmd.Cmd)
+	if err != nil {
+		pw.Close()
+		pr.Close()
+		send(jobOutputMsg{i: i, line: err.Error()})
+		return nil, 1, err, nil
+	}
 	if err := cmd.Start(); err != nil {
+		if cmd.releaseMutation != nil {
+			cmd.releaseMutation()
+		}
 		pw.Close()
 		pr.Close()
 		send(jobOutputMsg{i: i, line: err.Error()})

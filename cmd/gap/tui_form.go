@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -251,27 +253,88 @@ func (m *tuiModel) editForm(r itemRow) tea.Cmd {
 	}, fields...)
 }
 
-// moveVersion saves the new ref and runs gap update. It puts the old ref back unless the
-// user lock now pins the new one, so a bad ref or failed fetch leaves a working setup.
 func (m *tuiModel) moveVersion(id, old, ref string) tea.Cmd {
-	path := userConfigFile(m.home)
-	if err := setComponentFields(path, id, []configField{{"ref", ref}}); err != nil {
-		m.note = err.Error()
-		return nil
-	}
-	return m.handOverThen("", []string{"update", "--", id}, func(error) string { return m.restoreVersion(id, old, ref) })
+	return m.handOverThen("", []string{"update", "--tui-from-ref=" + old, "--tui-to-ref=" + ref, "--", id}, func(error) string { return m.restoreVersion(id, old, ref) })
 }
 
-// restoreVersion keeps ref only when the user lock now pins it, and puts old back otherwise.
 func (m *tuiModel) restoreVersion(id, old, ref string) string {
 	lk, err := readLock(userConfigDir(m.home))
-	if err == nil && lk.Components[id].Ref == ref {
+	b, e := os.ReadFile(userConfigFile(m.home))
+	cc, ok, ce := readComponentConfig(string(b), id)
+	if err != nil || e != nil || ce != nil || !ok {
+		return id + ": cannot verify the configured and locked refs. Refresh before retrying."
+	}
+	locked := lk.Components[id].Ref
+	if cc.Ref == ref && locked == ref {
 		return id + " now follows " + ref + "."
 	}
-	if err := setComponentFields(userConfigFile(m.home), id, []configField{{"ref", old}}); err != nil {
-		return "Could not put " + id + " back on " + old + ": " + err.Error()
+	if cc.Ref != old || locked != "" && locked != old {
+		return fmt.Sprintf("%s: configured ref %s, locked ref %s. Refresh before retrying.", id, cc.Ref, cmp.Or(locked, "unpinned"))
 	}
 	return id + " stays on " + old + ": the locked version did not move to " + ref + "."
+}
+
+func updateSelectedRef(id, old, ref string) error {
+	if !validID(id) || old == "" || ref == "" {
+		return errors.New("a version edit needs one package and both refs")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	path := userConfigFile(home)
+	text, err := readOptional(path)
+	if err != nil {
+		return err
+	}
+	cc, ok, err := readComponentConfig(text, id)
+	if err != nil {
+		return err
+	}
+	if !ok || cc.Repo == "" || cc.Ref != old {
+		return errors.New("the selected package ref has changed; refresh the TUI")
+	}
+	return updateUtilitiesAtRef(id, old, ref)
+}
+
+func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
+	if ref == "" {
+		return writeLock(userConfigDir(home), lk)
+	}
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigs)
+	path := userConfigFile(home)
+	text, e := readOptional(path)
+	if e != nil {
+		return e
+	}
+	cc, ok, e := readComponentConfig(text, id)
+	if e != nil || !ok || cc.Ref != old {
+		return errors.New("the configured ref changed before the pin was ready")
+	}
+	if e = setComponentFields(path, id, []configField{{"ref", ref}}); e != nil {
+		return e
+	}
+	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
+	e = writeStaged(lockPath, writeLockTOML(lk.Components), func(tmp string) error {
+		select {
+		case <-sigs:
+			return errors.New("interrupted before saving the locked ref")
+		default:
+			return os.Rename(tmp, lockPath)
+		}
+	})
+	if e != nil {
+		return errors.Join(e, setComponentFields(path, id, []configField{{"ref", old}}))
+	}
+	signal.Stop(sigs)
+	select {
+	case <-sigs:
+		return errors.New("interrupted after saving the configured and locked refs")
+	default:
+		return nil
+	}
 }
 
 // enabledNow says where the item is on or off today, for every scope the form can save to.
@@ -286,6 +349,11 @@ func saveItem(home, path string, project bool, root, id string, set []configFiel
 	if len(set) == 0 {
 		return nil
 	}
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if project {
 		if err := ensureProjectConfig(root); err != nil {
 			return err
@@ -331,16 +399,23 @@ func (m *tuiModel) editorForm(project string) tea.Cmd {
 }
 
 func (m *tuiModel) openEditor(path, project string) tea.Cmd {
+	release, err := lockLocalMutation(m.home)
+	if err != nil {
+		m.note = err.Error()
+		return nil
+	}
 	if project != "" {
 		if err := ensureProjectConfig(project); err != nil {
+			release()
 			m.note = err.Error()
 			return nil
 		}
 	} else if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		release()
 		m.note = err.Error()
 		return nil
 	}
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	cmd := exec.Command(editor[0], append(editor[1:], path)...)
-	return tea.ExecProcess(cmd, func(err error) tea.Msg { return handedBackMsg{err: err, edited: path} })
+	return tea.ExecProcess(cmd, func(err error) tea.Msg { release(); return handedBackMsg{err: err, edited: path} })
 }

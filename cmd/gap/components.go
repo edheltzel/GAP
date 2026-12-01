@@ -73,6 +73,10 @@ func readDistro(repoRoot string) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
+	return parseDistroBytes(b)
+}
+
+func parseDistroBytes(b []byte) (distro, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return distro{}, fmt.Errorf("gap.toml: %w", err)
@@ -335,6 +339,10 @@ func readLock(repoRoot string) (lockFile, error) {
 	if err != nil {
 		return lockFile{}, err
 	}
+	return parseLockBytes(b)
+}
+
+func parseLockBytes(b []byte) (lockFile, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return lockFile{}, fmt.Errorf("gap.lock: %w", err)
@@ -747,14 +755,17 @@ type addCandidate struct {
 }
 
 func (p addCandidate) validate(c component, home, projectRoot string) (component, error) {
-	store := storePath(home, p.id, p.pin.Commit)
-	c, err := applyManifest(c, store)
-	if err != nil || c.Disabled {
-		return c, err
-	}
 	owners := p.owners
 	if projectRoot == "" {
 		owners = p.unmaskedOwners
+	}
+	return validateAddSelection(c, storePath(home, p.id, p.pin.Commit), projectRoot, owners)
+}
+
+func validateAddSelection(c component, store, projectRoot string, owners skillOwners) (component, error) {
+	c, err := applyManifest(c, store)
+	if err != nil || c.Disabled {
+		return c, err
 	}
 	for _, entry := range selectedEntries(c, store, projectRoot) {
 		for _, name := range entry.Skills {
@@ -1251,7 +1262,10 @@ func componentEntries(home, projectRoot string, d distro, pins map[string]lockEn
 }
 
 func componentEntry(c component, store string) manifestEntry {
-	e := manifestEntry{Source: componentSource(c.Repo), Path: store, SkillPath: c.SkillPath, ID: c.ID, Agents: c.Agents, Copy: c.Copy, Subagents: c.Subagents, Discover: c.User && !c.Manifest}
+	e := manifestEntry{Source: componentSource(c.Repo), Path: store, SkillPath: c.SkillPath, ID: c.ID, Agents: c.Agents, Copy: c.Copy, Subagents: c.Subagents}
+	if c.User && !c.Manifest {
+		e.discovery = skillDiscovery{}
+	}
 	for name, spec := range c.SkillSet {
 		if spec.From != "" {
 			if e.From == nil {

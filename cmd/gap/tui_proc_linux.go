@@ -12,6 +12,11 @@ import (
 
 func init() {
 	observeGroup = func(pgid int) groupObservation { return linuxObserveGroup(os.DirFS("/proc"), pgid) }
+	foregroundStopped = func(pid int) bool {
+		name := strconv.Itoa(pid)
+		state, err := linuxTaskState(os.DirFS("/proc"), name, name)
+		return err == nil && (state == "T" || state == "t")
+	}
 }
 
 func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {

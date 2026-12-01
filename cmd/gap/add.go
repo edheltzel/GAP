@@ -1174,41 +1174,53 @@ func (owners skillOwners) check(name string, merged bool) error {
 	return nil
 }
 
-func (r *addRun) guard() error {
-	global := r.scope == "global"
-	root := r.root()
-	matchesRoot := func(path string) bool { return path == root || sameFile(path, root) }
-	others := r.d
-	others.Components = maps.Clone(r.d.Components)
-	delete(others.Components, r.id)
-	r.owners = skillOwners{}
-	for _, id := range slices.Sorted(maps.Keys(r.state.Components)) {
-		if id == r.id {
+func sameInstallRoot(a, b string) bool {
+	return a == b || sameFile(a, b)
+}
+
+func recordedSkillOwners(state stateFile, except, home, root string) skillOwners {
+	owners := skillOwners{}
+	global := sameInstallRoot(home, root)
+	for _, id := range slices.Sorted(maps.Keys(state.Components)) {
+		if id == except {
 			continue
 		}
-		entry := r.state.Components[id]
+		entry := state.Components[id]
 		if global {
-			r.owners.claim(id, entry.Skills)
+			owners.claim(id, entry.Skills)
 		}
 		for project, skills := range entry.ProjectSkills {
-			if matchesRoot(project) {
-				r.owners.claim(id, skills)
+			if sameInstallRoot(project, root) {
+				owners.claim(id, skills)
 			}
 		}
 	}
+	return owners
+}
+
+func (owners skillOwners) claimSelected(c component, home, project, root string) {
+	for _, entry := range selectedEntries(c, c.Store, project) {
+		if sameInstallRoot(entryHome(home, entry), root) {
+			owners.claim(c.ID, entry.Skills)
+		}
+	}
+}
+
+func (r *addRun) guard() error {
+	global := r.scope == "global"
+	root := r.root()
+	others := r.d
+	others.Components = maps.Clone(r.d.Components)
+	delete(others.Components, r.id)
+	r.owners = recordedSkillOwners(r.state, r.id, r.home, root)
 	stores := newStoreCache()
-	claimSelected := func(view distro, root string, owners skillOwners) error {
+	claimSelected := func(view distro, project string, owners skillOwners) error {
 		dropDisabled(view)
 		if err := loadLocalManifests(r.home, view, r.lk, stores); err != nil {
 			return err
 		}
 		for _, id := range sortedIDs(view.Components) {
-			c := view.Components[id]
-			for _, entry := range selectedEntries(c, c.Store, root) {
-				if matchesRoot(entryHome(r.home, entry)) {
-					owners.claim(id, entry.Skills)
-				}
-			}
+			owners.claimSelected(view.Components[id], r.home, project, root)
 		}
 		return nil
 	}

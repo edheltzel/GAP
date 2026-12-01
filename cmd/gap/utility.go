@@ -256,8 +256,13 @@ func updatedConfig(path, projectRoot, id string, update func(componentConfig, bo
 	if err != nil {
 		return "", err
 	}
-	if text == "" && projectRoot != "" {
-		text, err = initialProjectConfig(projectRoot, "project")
+	return updatedConfigText(text, path, projectRoot, "project", id, update)
+}
+
+func updatedConfigText(text, path, projectRoot, profile, id string, update func(componentConfig, bool) componentConfig) (string, error) {
+	if text == "" && projectRoot != "" && profile != "" {
+		var err error
+		text, err = initialProjectConfig(projectRoot, profile)
 		if err != nil {
 			return "", err
 		}
@@ -457,6 +462,10 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 }
 
 func updateUtilities(id string) (resultErr error) {
+	return updateUtilitiesAtRef(id, "", "")
+}
+
+func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	work := beginWorking("Reading gap.toml")
 	defer work.end()
 	home, repoRoot, err := gapHomes()
@@ -474,6 +483,34 @@ func updateUtilities(id string) (resultErr error) {
 	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "", nil)
 	if err != nil {
 		return err
+	}
+	if ref != "" {
+		winningRef, winningPath := ref, ""
+		for _, file := range []string{projectConfigFile(projectRoot), filepath.Join(repoRoot, "profiles", "crew.toml")} {
+			if file != projectConfigFile(projectRoot) && d.Profile != "crew" {
+				continue
+			}
+			b, e := readOptional(file)
+			if e != nil {
+				return e
+			}
+			cc, _, e := readComponentConfig(b, id)
+			if e != nil {
+				return e
+			}
+			if cc.Ref != "" {
+				winningRef, winningPath = cc.Ref, file
+			}
+		}
+		if winningRef != ref {
+			return fmt.Errorf("%s selects ref %s; change the override before changing the machine ref", winningPath, winningRef)
+		}
+		c := d.Components[id]
+		if !c.User || c.Ref != old && c.Ref != ref {
+			return errors.New("the effective ref differs from the selected version")
+		}
+		c.Ref = ref
+		d.Components[id] = c
 	}
 	var ids []string
 	for _, cid := range sortedIDs(d.Components) {
@@ -560,7 +597,7 @@ func updateUtilities(id string) (resultErr error) {
 		} else if pinned {
 			baselines[cid] = storePath(home, cid, prev.Commit)
 		}
-		if pinned && prev.Commit == commit && prev.Ref == c.Ref {
+		if pinned && prev.Commit == commit && prev.Ref == c.Ref && ref == "" {
 			out.done(true, cid+" is up to date"+pinLabel(prev))
 		} else {
 			work.set("Fetching " + cid + " at " + commit[:7])
@@ -573,7 +610,7 @@ func updateUtilities(id string) (resultErr error) {
 			}
 			work.end()
 			lk.Components[cid] = pin
-			if err := writeLock(userConfigDir(home), lk); err != nil {
+			if err := saveSelectedPin(home, cid, old, ref, lk); err != nil {
 				return err
 			}
 			updated++
@@ -689,6 +726,11 @@ func removeTOMLComponent(text, id string) (string, bool) {
 }
 
 func setComponentEnabled(home, repoRoot, id string, enabled bool) error {
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	d, _, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err

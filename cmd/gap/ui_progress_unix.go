@@ -18,7 +18,7 @@ func restoreOnSignal(p *progressBar) {
 		select {
 		case sig := <-sigs:
 			p.stop()
-			signal.Reset(sig)
+			signal.Stop(sigs)
 			if s, ok := sig.(syscall.Signal); ok {
 				syscall.Kill(os.Getpid(), s)
 			}
