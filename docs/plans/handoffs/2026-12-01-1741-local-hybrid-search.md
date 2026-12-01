@@ -56,21 +56,23 @@ Hit = the primary skill is in the top 3. Overlap = expected skills in the top 3.
 - Query 8: vector alone has benchmark-checklist and do-perf; hybrid lets BM25's do-docs in at rank 1 and drops benchmark-checklist.
 - Ten queries written with the plan are a smoke test, not a benchmark.
 
-## Verification re-run (2026-12-01, after the judge's PARTIAL)
+## Verification re-run (2026-12-01, after the judge's second PARTIAL)
 
-Run at branch head `b4c67a04` with a clean worktree (`git status --porcelain` empty before and after). Go 1.27.4, darwin/arm64.
+Every command ran inside `.worktrees/feat-local-vector-search` at branch head `c95322bd` (`go version -m /tmp/gap-dev`: `vcs.revision=c95322bd…`, `vcs.modified=false`, `CGO_ENABLED=0`). `git status --porcelain` was empty after each check. Go 1.27.4, darwin/arm64. Merge-base with `master`: `01413d25`.
 
 | Check | Command | Result |
 |---|---|---|
-| Four-target static build | `CGO_ENABLED=0 GOOS={darwin,linux} GOARCH={amd64,arm64} GOPROXY=off GOFLAGS=-mod=readonly go build ./...` | ok darwin/amd64, darwin/arm64, linux/amd64, linux/arm64 |
-| CgoFiles vs baseline | `CGO_ENABLED=1 go list -deps -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' ./cmd/gap`, diffed against step 1's capture and against a fresh `git archive` of merge-base `01413d25` | identical, both empty (0 cgo packages) |
-| Offline full suite | `GOPROXY=off GOFLAGS=-mod=readonly HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 CGO_ENABLED=0 go test -count=1 -timeout 40m -json ./...` | exit 0 in 551 s; 1140 pass, 0 fail, 5 skip (`TestFindRealModel` opt-in, plus 4 skips that also skip at the merge-base) |
+| Four-target static build | `CGO_ENABLED=0 GOOS={darwin,linux} GOARCH={amd64,arm64} GOPROXY=off GOFLAGS=-mod=readonly go build ./...` | ok darwin/amd64, darwin/arm64, linux/amd64, linux/arm64. `file` on the linux/amd64 `cmd/gap` binary: `statically linked`; `go version -m`: `CGO_ENABLED=0` |
+| CgoFiles vs baseline | `CGO_ENABLED=1 GOOS=$os GOARCH=$a go list -deps -f '{{if .CgoFiles}}{{.ImportPath}}{{end}}' ./cmd/gap` on the branch and on a `git archive 01413d25` export, all four targets; also diffed against step 1's capture | identical on all four. darwin: empty (same as step 1). linux: `runtime/cgo os/user net` on both sides, so no new cgo package. `internal/find` deps: 0 cgo packages |
+| Dependency compliance | `git diff 01413d25..HEAD -- go.mod go.sum`; `GOPROXY=off GOFLAGS=-mod=readonly go list -m all` | go.mod adds only `richardwooding/bm25 v0.2.0`, `trengrj/go-potion v0.2.0` (direct), `nlpodyssey/safetensors v0.0.0-20250209183917-bfb01cc25f7c` (indirect), and `golang.org/x/text v0.24.0 → v0.25.0`. go.sum also moves `stretchr/testify v1.10.0 → v1.11.1` hashes only. `uniseg v0.4.7` and `x/sys v0.47.0` unchanged. Nothing outside the approved table |
+| Forbidden files | `git diff --name-only 01413d25..HEAD -- site README.md CONCEPTS.md .goreleaser.yaml .github global/AGENTS.md gap.toml gap.lock` | empty. The branch touches only `cmd/gap/`, `internal/find/`, `go.mod`, `go.sum`, and `docs/plans/` |
+| Offline full suite | `GOPROXY=off GOFLAGS=-mod=readonly HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 CGO_ENABLED=0 go test -count=1 -timeout 40m -json ./...` | exit 0, empty stderr; 1140 pass, 0 fail, 5 skip (`TestFindRealModel` opt-in, `TestReviewCrossDevice`, and three `TestProgress*Helper` subprocess helpers). `cmd/gap` 625 s, `internal/find` 0.25 s |
 | Vet | `GOPROXY=off CGO_ENABLED=0 go vet ./...` | exit 0 |
-| Safety and man coverage | from the suite above | `TestDescribeCoversEveryCommand`, `TestDescribeSpecs`, `TestManCoversEveryCommand`, all `TestUninstall*`, and the `TestFind*`/`TestSyncIndex*`/`TestIndex*` tests pass |
-| Network-blocked real-model find | `CGO_ENABLED=0 go build -o /tmp/gap-dev ./cmd/gap`, then `/tmp/gap-dev find "review my PR"` with both proxies at `127.0.0.1:9`, and again under `sandbox-exec -p '(version 1)(allow default)(deny network*)'` | exit 0 both ways, `"vector":"on"`, rank 1 `do-skills/do-git-pr-review` (bm25 4, vector 2); `curl https://example.com` in the same sandbox fails with exit 6 |
+| Safety, man, find, uninstall | from the suite above | pass: `TestDescribeCoversEveryCommand`, `TestDescribeSpecs`, `TestManCoversEveryCommand`, `TestFindRanksOfflineAndReportsVectors`, `TestFindWithoutIndexIsNotFound`, `TestFindSkillDirIsDeterministic`, `TestSyncIndexNeverDownloads`, `TestIndexKeyChangesRebuildOnlyWhatChanged`, `TestIndexProjectScopesStaySeparate`, all 9 `TestUninstall*` |
+| Real-model test, offline | `GAP_TEST_POTION=1 GAP_TEST_POTION_MODELS=<copy of ~/.gap/models> go test -count=1 -run '^TestFindRealModel$' ./cmd/gap` with `GOPROXY=off` and both proxies at `127.0.0.1:9` | PASS (2.8 s) |
+| Network-blocked real-model find | `CGO_ENABLED=0 go build -o /tmp/gap-dev ./cmd/gap`, then `/tmp/gap-dev find "review my PR" --k 3` with both proxies at `127.0.0.1:9`, and again under `sandbox-exec -p '(version 1)(allow default)(deny network*)'` | exit 0 both ways, `"vector":"on"`, `"reason":""`; rank 1 `do-skills/do-git-pr-review` (bm25 4, vector 2), then `do-git-pr-babysit`, `do-git-pr-review-triage`. `curl https://example.com` in the same sandbox exits 6 |
 
-- The suite needs more than `go test`'s default 10 m timeout on this machine. A first run without `-timeout` hit `panic: test timed out after 10m0s` inside `TestUtilityBulkUpdateRepairsLaterCache` with no failing test. The merge-base suite takes 520 s under the same flags, so the cost predates this branch. The branch suite took 551 s (+31 s); the new find, index, and sync-index tests sum to about 9 s of that.
-- At the merge-base export, `TestSyncEndToEnd` fails only because a `git archive` copy is not a git repository (`fatal: repository ... does not exist`); it passes on the branch.
+- The suite needs more than `go test`'s default 10 m timeout on this machine, so `-timeout 40m` is required. An earlier run without it, in the main checkout rather than this worktree, hit `panic: test timed out after 10m0s` and verified nothing about this branch. The merge-base suite took 520 s under the same flags in an earlier run, so the cost predates this branch; the new find, index, and sync-index tests add about 9 s.
 
 ## Risks
 
