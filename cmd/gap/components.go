@@ -765,7 +765,7 @@ func validateAddSelection(c component, store, projectRoot string, owners skillOw
 	}
 	for _, entry := range selectedEntries(c, store, projectRoot) {
 		for _, name := range entry.Skills {
-			if err := owners.check(name, true); err != nil {
+			if err := owners.check(name, &entry); err != nil {
 				return component{}, err
 			}
 			if entrySkillDir(entry, name) == "" {

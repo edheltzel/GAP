@@ -1155,11 +1155,13 @@ func (r *addRun) root() string {
 }
 
 type skillOwners struct {
-	installed, unverified map[string]string
+	home       string
+	installed  map[string]string
+	unverified map[string]error
 }
 
-func newSkillOwners() skillOwners {
-	return skillOwners{installed: map[string]string{}, unverified: map[string]string{}}
+func newSkillOwners(home string) skillOwners {
+	return skillOwners{home: home, installed: map[string]string{}, unverified: map[string]error{}}
 }
 
 func (owners skillOwners) claim(id string, names []string) {
@@ -1170,15 +1172,22 @@ func (owners skillOwners) claim(id string, names []string) {
 	}
 }
 
-func (owners skillOwners) check(name string, merged bool) error {
+func (owners skillOwners) check(name string, merged *manifestEntry) error {
 	if owner := owners.installed[name]; owner != "" {
-		if merged {
+		if merged != nil {
 			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills and remove any per-skill overrides for excluded names before re-adding", name, owner)
 		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
 	}
-	if id := owners.unverified[name]; id != "" {
-		return fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run gap restore %s before re-adding", name, id, id)
+	if conflict := owners.unverified[name]; conflict != nil && merged != nil && sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
+		if !filepath.IsLocal(name) || name == "." {
+			return conflict
+		}
+		for _, dest := range entryDests(owners.home, *merged, name) {
+			if _, err := os.Lstat(dest.Dir); !errors.Is(err, os.ErrNotExist) {
+				return conflict
+			}
+		}
 	}
 	return nil
 }
@@ -1188,7 +1197,7 @@ func sameInstallRoot(a, b string) bool {
 }
 
 func recordedSkillOwners(state stateFile, except, home, root string) skillOwners {
-	owners := newSkillOwners()
+	owners := newSkillOwners(home)
 	global := sameInstallRoot(home, root)
 	for _, id := range slices.Sorted(maps.Keys(state.Components)) {
 		if id == except {
@@ -1215,25 +1224,21 @@ func (owners skillOwners) claimSelected(c component, home, project, root string)
 	}
 }
 
-func (owners skillOwners) claimUnverifiedHome(c component, home, project string) {
+func (owners skillOwners) claimUnverifiedHome(c component, project string, pinned bool) {
 	if c.Named || c.Store != "" {
 		return
 	}
+	fix := "gap restore " + cliArg(c.ID)
+	if !pinned {
+		fix = lockRepair(c.ID, c)
+	}
 	c.Skills = slices.Sorted(maps.Keys(c.SkillSet))
 	for _, entry := range selectedEntries(c, "", project) {
-		if !sameInstallRoot(entryHome(home, entry), home) {
+		if !sameInstallRoot(entryHome(owners.home, entry), owners.home) {
 			continue
 		}
 		for _, name := range entry.Skills {
-			if !filepath.IsLocal(name) || filepath.Base(name) != name || name == "." {
-				continue
-			}
-			for _, dest := range entryDests(home, entry, name) {
-				if _, err := os.Lstat(dest.Dir); !errors.Is(err, os.ErrNotExist) {
-					owners.unverified[name] = c.ID
-					break
-				}
-			}
+			owners.unverified[name] = fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run %s before re-adding", name, c.ID, fix)
 		}
 	}
 }
@@ -1255,15 +1260,30 @@ func (r *addRun) guard() error {
 			c := view.Components[id]
 			owners.claimSelected(c, r.home, project, root)
 			if global && r.readd {
-				owners.claimUnverifiedHome(c, r.home, project)
+				_, pinned := r.lk.Components[id]
+				owners.claimUnverifiedHome(c, project, pinned)
 			}
 		}
 		return nil
 	}
-	baseOwners := newSkillOwners()
+	baseOwners := newSkillOwners(r.home)
 	if global {
-		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, projectRootFrom(r.home), baseOwners); err != nil {
+		homeProject := projectRootFrom(r.home)
+		base := others
+		base.Components = maps.Clone(others.Components)
+		if err := claimSelected(base, homeProject, baseOwners); err != nil {
 			return err
+		}
+		if r.readd && !sameInstallRoot(homeProject, r.projectRoot) {
+			homeView := others
+			homeView.Components = maps.Clone(others.Components)
+			homeView, err := mergeProjectOverrides(homeView, r.repoRoot, homeProject, "", nil)
+			if err != nil {
+				return err
+			}
+			if err := claimSelected(homeView, homeProject, baseOwners); err != nil {
+				return err
+			}
 		}
 	}
 	view, err := mergeProjectOverrides(others, r.repoRoot, r.projectRoot, "", nil)
@@ -1275,11 +1295,11 @@ func (r *addRun) guard() error {
 	}
 	for _, c := range r.chosen {
 		if !r.readd && global {
-			if err := baseOwners.check(c.install, false); err != nil {
+			if err := baseOwners.check(c.install, nil); err != nil {
 				return err
 			}
 		}
-		if err := r.owners.check(c.install, false); err != nil {
+		if err := r.owners.check(c.install, nil); err != nil {
 			return err
 		}
 	}

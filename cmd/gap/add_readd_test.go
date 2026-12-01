@@ -200,7 +200,7 @@ func globalReaddWithNewSharedSkill(t *testing.T, e *utilityEnv) []string {
 }
 
 func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
-	for _, mode := range []string{"both-present", "store-missing", "record-missing", "both-missing", "both-missing-implicit", "unoccupied"} {
+	for _, mode := range []string{"both-present", "store-missing", "record-missing", "both-missing", "both-missing-implicit", "both-missing-home-rule", "both-missing-moved-agent", "both-missing-no-lock", "unoccupied"} {
 		t.Run(mode, func(t *testing.T) {
 			e := newUtilityEnv(t, readdManifest)
 			args := globalReaddWithNewSharedSkill(t, e)
@@ -209,7 +209,14 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 			write(t, filepath.Join(dist, utilityManifestName), "schema = \"1\"\nname = \"dist\"\nskills = [\"shared\"]\n")
 			write(t, filepath.Join(dist, "skills", "shared", "SKILL.md"), original)
 			commit, tree := commitAll(t, dist)
-			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"codex\"]\n[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
+			config := fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"codex\"]\n", dist)
+			const rule = "[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n"
+			if mode == "both-missing-home-rule" {
+				write(t, projectConfigFile(e.home), rule)
+			} else {
+				config += rule
+			}
+			write(t, filepath.Join(e.repo, "gap.toml"), config)
 			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
 			write(t, filepath.Join(e.home, "astro.config.mjs"), "")
 			t.Chdir(e.home)
@@ -242,13 +249,20 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 				expectAddExit(t, 0, args)
 				return
 			}
-			if mode == "both-missing-implicit" {
+			recovery := "gap restore dist"
+			switch mode {
+			case "both-missing-implicit":
 				args[len(args)-1] = "util-skill"
+			case "both-missing-moved-agent":
+				write(t, filepath.Join(e.repo, "gap.toml"), strings.Replace(config, "agents = [\"codex\"]", "agents = [\"claude-code\"]\ncopy = true", 1))
+			case "both-missing-no-lock":
+				write(t, filepath.Join(e.repo, "gap.lock"), "schema = \"2\"\n")
+				recovery = "gap pin dist@master"
 			}
 			write(t, projectConfigFile(e.project), "")
 			check := unchangedRegistration(t, e)
 			stderr := expectAddExit(t, 1, args)
-			if !strings.Contains(stderr, "shared") || !strings.Contains(stderr, "dist") || strings.HasPrefix(mode, "both-missing") && !strings.Contains(stderr, "gap restore dist") {
+			if !strings.Contains(stderr, "shared") || !strings.Contains(stderr, "dist") || strings.HasPrefix(mode, "both-missing") && !strings.Contains(stderr, recovery) {
 				t.Errorf("missing ownership diagnostic: %s", stderr)
 			}
 			if got := readString(t, path); got != original {
