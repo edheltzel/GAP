@@ -2,10 +2,36 @@ package main
 
 import (
 	"fmt"
-	"os"
+
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestMCPServerTUIRefEditConcurrentConfig(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	home := a.Project.Home
+	path := userConfigFile(home)
+	prior := "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n"
+	write(t, path, prior)
+	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
+	lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
+	if err := writeLock(userConfigDir(home), lk); err != nil {
+		t.Fatal(err)
+	}
+	next := pin
+	next.Ref = "next"
+	lk.Components["demo"] = next
+	edited := strings.ReplaceAll(prior, "master", "manual")
+	err := saveSelectedPin(home, "demo", "master", "next", lk, func() error { write(t, path, edited); return nil })
+	if err == nil || readString(t, path) != edited {
+		t.Fatal("concurrent ref edit not preserved", err)
+	}
+	after, err := readLock(userConfigDir(home))
+	if err != nil || after.Components["demo"] != pin {
+		t.Fatal(after, err)
+	}
+}
 
 func TestMCPServerTUIRefEditTransaction(t *testing.T) {
 	a, base := mcpReadFixture(t)
@@ -20,8 +46,11 @@ func TestMCPServerTUIRefEditTransaction(t *testing.T) {
 	if e := writeLock(userConfigDir(a.Project.Home), lockFile{Components: map[string]lockEntryM1{"fixture": {Ref: "master", Commit: commit, Tree: tree}}}); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := os.Stat(filepath.Join(remote, ".git", "refs", "heads", "next")); e != nil {
+	if _, e := gapGit(t.Context(), remote, "pack-refs", "--all"); e != nil {
 		t.Fatal(e)
+	}
+	if got, e := gapGit(t.Context(), remote, "rev-parse", "--verify", "refs/heads/next"); e != nil || got != commit {
+		t.Fatal(got, e)
 	}
 	update := func(ref string) int {
 		return run([]string{"update", "--tui-from-ref=master", "--tui-to-ref=" + ref, "--", "fixture"})

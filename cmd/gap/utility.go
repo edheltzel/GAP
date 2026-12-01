@@ -465,6 +465,45 @@ func updateUtilities(id string) (resultErr error) {
 	return updateUtilitiesAtRef(id, "", "")
 }
 
+func checkSharedRef(home, source, project, id, ref string) error {
+	projects, err := readProjects(home)
+	if err != nil {
+		return err
+	}
+	projects = sortProjects(append(projects, projectRecord{Root: project}))
+	for _, rec := range projects {
+		if !filepath.IsAbs(rec.Root) {
+			return errors.New("registered project root is not absolute")
+		}
+		d, err := readDistro(source)
+		if err != nil {
+			return err
+		}
+		d, err = mergeOverride(d, userConfigFile(home), true)
+		if err != nil {
+			return err
+		}
+		c := d.Components[id]
+		if !c.User {
+			return errors.New("the selected package registration changed")
+		}
+		c.Ref = ref
+		d.Components[id] = c
+		d, err = mergeProjectOverrides(d, source, rec.Root, "", nil)
+		if err != nil {
+			return err
+		}
+		c = d.Components[id]
+		if rec.Root != project && c.Disabled {
+			continue
+		}
+		if c.Ref != ref {
+			return fmt.Errorf("%s selects ref %s for %s; change its project or profile override before changing the machine ref", rec.Root, c.Ref, id)
+		}
+	}
+	return nil
+}
+
 func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	work := beginWorking("Reading gap.toml")
 	defer work.end()
@@ -485,25 +524,8 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		return err
 	}
 	if ref != "" {
-		winningRef, winningPath := ref, ""
-		for _, file := range []string{projectConfigFile(projectRoot), filepath.Join(repoRoot, "profiles", "crew.toml")} {
-			if file != projectConfigFile(projectRoot) && d.Profile != "crew" {
-				continue
-			}
-			b, e := readOptional(file)
-			if e != nil {
-				return e
-			}
-			cc, _, e := readComponentConfig(b, id)
-			if e != nil {
-				return e
-			}
-			if cc.Ref != "" {
-				winningRef, winningPath = cc.Ref, file
-			}
-		}
-		if winningRef != ref {
-			return fmt.Errorf("%s selects ref %s; change the override before changing the machine ref", winningPath, winningRef)
+		if err := checkSharedRef(home, repoRoot, projectRoot, id, ref); err != nil {
+			return err
 		}
 		c := d.Components[id]
 		if !c.User || c.Ref != old && c.Ref != ref {
@@ -610,7 +632,7 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 			}
 			work.end()
 			lk.Components[cid] = pin
-			if err := saveSelectedPin(home, cid, old, ref, lk); err != nil {
+			if err := saveSelectedPin(home, cid, old, ref, lk, func() error { return checkSharedRef(home, repoRoot, projectRoot, cid, ref) }); err != nil {
 				return err
 			}
 			updated++

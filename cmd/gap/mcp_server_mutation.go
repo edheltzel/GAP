@@ -13,6 +13,7 @@ import (
 
 	"regexp"
 	"slices"
+	"strings"
 )
 
 type gapRecoveryConflict struct{ path string }
@@ -234,7 +235,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		return finish(r.fail(mutateErrorCode(err), false))
 	}
 	for _, step := range plan.Steps {
-		if step.Name == "package ledger" || step.Name == "publication ledger" {
+		if step.Name == "package ledger" || step.Name == "publication ledger" || strings.HasSuffix(step.Name, ":lock") {
 			if err := check(); err != nil {
 				return finish(r.fail(mutateErrorCode(err), false))
 			}

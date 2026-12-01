@@ -9,7 +9,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -297,12 +296,12 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
+func saveSelectedPin(home, id, old, ref string, lk lockFile, beforeLock func() error) error {
 	if ref == "" {
 		return writeLock(userConfigDir(home), lk)
 	}
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(sigs, terminationSignals...)
 	defer signal.Stop(sigs)
 	path := userConfigFile(home)
 	text, e := readOptional(path)
@@ -313,24 +312,66 @@ func saveSelectedPin(home, id, old, ref string, lk lockFile) error {
 	if e != nil || !ok || cc.Ref != old {
 		return errors.New("the configured ref changed before the pin was ready")
 	}
-	if e = setComponentFields(path, id, []configField{{"ref", ref}}); e != nil {
+	next, e := withKey(text, id, "ref", tomlString(ref))
+	if e != nil {
+		return e
+	}
+	writeConfig := func(expected, replacement string) error {
+		return writeStaged(path, replacement, func(tmp string) error {
+			live, err := readOptional(path)
+			if err != nil {
+				return err
+			}
+			if live != expected {
+				return errors.New("the package config changed during the ref save")
+			}
+			return os.Rename(tmp, path)
+		})
+	}
+	if e = writeConfig(text, next); e != nil {
 		return e
 	}
 	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
 	e = writeStaged(lockPath, writeLockTOML(lk.Components), func(tmp string) error {
+		if err := beforeLock(); err != nil {
+			return err
+		}
+		live, err := readOptional(path)
+		if err != nil {
+			return err
+		}
+		if live != next {
+			return errors.New("the package config changed before saving the locked ref")
+		}
 		select {
 		case <-sigs:
+			activeProgress.stop()
 			return errors.New("interrupted before saving the locked ref")
 		default:
 			return os.Rename(tmp, lockPath)
 		}
 	})
 	if e != nil {
-		return errors.Join(e, setComponentFields(path, id, []configField{{"ref", old}}))
+		live, err := readOptional(path)
+		if err != nil {
+			return errors.Join(e, err)
+		}
+		if live == next {
+			return errors.Join(e, writeConfig(next, text))
+		}
+		current, exists, err := readComponentConfig(live, id)
+		if err != nil || !exists || current.Ref != ref {
+			return errors.Join(e, err)
+		}
+		restored, err := withKey(live, id, "ref", tomlString(old))
+		if err != nil {
+			return errors.Join(e, err)
+		}
+		return errors.Join(e, writeConfig(live, restored))
 	}
-	signal.Stop(sigs)
 	select {
 	case <-sigs:
+		activeProgress.stop()
 		return errors.New("interrupted after saving the configured and locked refs")
 	default:
 		return nil

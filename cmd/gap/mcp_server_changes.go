@@ -391,13 +391,16 @@ func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
 				return e
 			}
 			defer f.Close()
-			to, e := r.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, st.Mode().Perm())
+			to, e := r.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 			if e != nil {
 				return e
 			}
 			n, e := io.Copy(to, io.LimitReader(f, st.Size()+1))
 			if e == nil && n != st.Size() {
 				e = errors.New("source changed")
+			}
+			if e == nil {
+				e = to.Chmod(st.Mode().Perm())
 			}
 			if e == nil {
 				e = to.Sync()
