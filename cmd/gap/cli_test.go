@@ -237,8 +237,14 @@ func TestSyncRejectsExtraArgs(t *testing.T) {
 	}
 }
 
+func TestInitialProjectConfigRejectsNonUTF8(t *testing.T) {
+	if _, err := initialProjectConfig("project\xff", "project"); err == nil {
+		t.Fatal("non-UTF-8 folder name accepted as a TOML slug")
+	}
+}
+
 func TestInitUsesParsedDirectory(t *testing.T) {
-	for _, dir := range []string{".", "project", "project\t", "--adopt", "--other", "-x"} {
+	for _, dir := range []string{".", "project", "project\t", "project\r", "project\a\b\v\f\x1b\x1f\x7f", "--adopt", "--other", "-x"} {
 		for _, adopt := range []bool{false, true} {
 			name := dir
 			if adopt {
@@ -263,7 +269,11 @@ func TestInitUsesParsedDirectory(t *testing.T) {
 						t.Errorf("init exit=%d", code)
 					}
 				})
-				config, err := parseTOML(readString(t, filepath.Join(target, ".gap", "gap.toml")))
+				text := readString(t, filepath.Join(target, ".gap", "gap.toml"))
+				if strings.ContainsFunc(text, func(r rune) bool { return r < ' ' && r != '\t' && r != '\n' || r == '\x7f' }) {
+					t.Fatalf("unescaped TOML control character: %q", text)
+				}
+				config, err := parseTOML(text)
 				if err != nil || config["slug"] != filepath.Base(target) || config["profile"] != "project" {
 					t.Fatalf("wrong project initialized: %#v, %v\n%s\n%s", config, err, out, stderr)
 				}

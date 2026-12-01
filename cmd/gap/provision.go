@@ -9,10 +9,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
-func initialProjectConfig(root, profile string) string {
-	return "profile = " + tomlString(profile) + "\nslug = " + tomlString(filepath.Base(root)) + "\n"
+func initialProjectConfig(root, profile string) (string, error) {
+	slug := filepath.Base(root)
+	if !utf8.ValidString(slug) {
+		return "", fmt.Errorf("project folder name %q must be valid UTF-8 for a TOML slug", slug)
+	}
+	return "profile = " + tomlString(profile) + "\nslug = " + tomlString(slug) + "\n", nil
 }
 
 func initProject(root, profile string, adopt bool) error {
@@ -29,8 +34,13 @@ func initProject(root, profile string, adopt bool) error {
 	if err != nil && !newConfig {
 		return fmt.Errorf("read project configuration %s: %w", config, err)
 	}
-	configText := initialProjectConfig(root, profile)
-	if !newConfig {
+	var configText string
+	if newConfig {
+		configText, err = initialProjectConfig(root, profile)
+		if err != nil {
+			return err
+		}
+	} else {
 		b, err := os.ReadFile(config)
 		if err != nil {
 			return fmt.Errorf("read project configuration %s: %w", config, err)

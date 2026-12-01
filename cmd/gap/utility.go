@@ -108,7 +108,26 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 }
 
 func tomlString(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' || c == '"':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c == '\r':
+			b.WriteString(`\r`)
+		case tomlControl(c):
+			fmt.Fprintf(&b, `\u%04x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 func tomlStrings(list []string) string {
@@ -229,13 +248,16 @@ func appendMissing(list []string, items ...string) []string {
 	return list
 }
 
-func updatedConfig(path, initial, id string, update func(componentConfig, bool) componentConfig) (string, error) {
+func updatedConfig(path, projectRoot, id string, update func(componentConfig, bool) componentConfig) (string, error) {
 	text, err := readOptional(path)
 	if err != nil {
 		return "", err
 	}
-	if text == "" {
-		text = initial
+	if text == "" && projectRoot != "" {
+		text, err = initialProjectConfig(projectRoot, "project")
+		if err != nil {
+			return "", err
+		}
 	}
 	cc, declared, err := readComponentConfig(text, id)
 	if err != nil {
@@ -265,8 +287,7 @@ func writeAddConfig(home, projectRoot, id string, global bool, base componentCon
 	if global {
 		return writeAtomic(userConfigFile(home), user)
 	}
-	initial := initialProjectConfig(projectRoot, "project")
-	project, err := updatedConfig(projectConfigFile(projectRoot), initial, id, func(cc componentConfig, declared bool) componentConfig {
+	project, err := updatedConfig(projectConfigFile(projectRoot), projectRoot, id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Load = "project"
 		return mergeSelection(cc, declared, sel)
 	})

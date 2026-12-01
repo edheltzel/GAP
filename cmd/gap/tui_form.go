@@ -302,7 +302,11 @@ func ensureProjectConfig(root string) error {
 	if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
 		return err
 	}
-	if err := writeAtomic(path, initialProjectConfig(root, "project")); err != nil {
+	text, err := initialProjectConfig(root, "project")
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(path, text); err != nil {
 		return err
 	}
 	noteProject(root)

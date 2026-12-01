@@ -166,7 +166,7 @@ func splitKey(s string, line int) ([]string, error) {
 func validSegment(part string, line int) error {
 	part = strings.TrimSpace(part)
 	if len(part) >= 2 && part[0] == '"' && part[len(part)-1] == '"' {
-		if _, err := unquote(part); err != nil {
+		if key, err := unquote(part); err != nil || strings.HasPrefix(key, "\x00") {
 			return tomlErr(line, "bad key")
 		}
 		return nil
@@ -228,9 +228,7 @@ func decodeKey(s string) string {
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		v, err := unquote(s)
 		if err == nil {
-			if text, ok := v.(string); ok {
-				return text
-			}
+			return v
 		}
 	}
 	return s
@@ -289,37 +287,33 @@ func parseValue(s string, line int) (any, error) {
 	return nil, tomlErr(line, "unsupported value")
 }
 
-func unquote(s string) (any, error) {
-	if len(s) < 2 || s[0] != '"' || !strings.HasSuffix(s, "\"") || strings.HasPrefix(s, "\"\"\"") {
-		return nil, fmt.Errorf("toml: bad string")
+func tomlControl(c byte) bool {
+	return c < ' ' && c != '\t' || c == 0x7f
+}
+
+func unquote(s string) (string, error) {
+	if len(s) < 2 || s[0] != '"' || s[len(s)-1] != '"' {
+		return "", fmt.Errorf("toml: bad string")
 	}
 	var b strings.Builder
-	esc := false
-	for i := 1; i < len(s)-1; i++ {
-		c := s[i]
-		if esc {
-			switch c {
-			case '\\', '"':
-				b.WriteByte(c)
-			case 'n':
-				b.WriteByte('\n')
-			default:
-				return nil, fmt.Errorf("toml: bad escape")
+	for s = s[1 : len(s)-1]; s != ""; {
+		switch s[0] {
+		case '"', '\n':
+			return "", fmt.Errorf("toml: bad string")
+		case '\\':
+			if len(s) < 2 || !strings.ContainsRune(`\"btnfruU`, rune(s[1])) {
+				return "", fmt.Errorf("toml: bad escape")
 			}
-			esc = false
-			continue
+			r, _, rest, err := strconv.UnquoteChar(s, '"')
+			if err != nil {
+				return "", fmt.Errorf("toml: bad escape")
+			}
+			b.WriteRune(r)
+			s = rest
+		default:
+			b.WriteByte(s[0])
+			s = s[1:]
 		}
-		if c == '\\' {
-			esc = true
-			continue
-		}
-		if c == '"' || c == '\n' {
-			return nil, fmt.Errorf("toml: bad string")
-		}
-		b.WriteByte(c)
-	}
-	if esc {
-		return nil, fmt.Errorf("toml: bad string")
 	}
 	return b.String(), nil
 }
@@ -345,7 +339,7 @@ func parseArray(s string, line int) ([]string, error) {
 		if err != nil {
 			return nil, tomlErr(line, "bad string in array")
 		}
-		out = append(out, v.(string))
+		out = append(out, v)
 	}
 	if out == nil {
 		out = []string{}
