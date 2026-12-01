@@ -151,8 +151,12 @@ func linkSkill(target, link string) error {
 		}
 	}
 	dir := filepath.Dir(link)
+	_, statErr := os.Lstat(dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
+	}
+	if statErr != nil {
+		markMutated()
 	}
 	rel, err := filepath.Rel(realOr(dir), realTarget)
 	if err != nil {

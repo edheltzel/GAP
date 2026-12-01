@@ -837,6 +837,7 @@ func statusAll() error {
 		steps = append(steps, syncStep(missing, "fetch each missing source checkout and install it"))
 	}
 	if len(changed) > 0 {
+		steps = append(steps, inspectSteps(home, changed, func(id string) string { return lk.Components[id].Commit })...)
 		steps = append(steps, syncStep(changed, "replace changed source checkouts from the lock; inspect local changes first"))
 	}
 	noteStatus(d.Profile, rows)
@@ -975,9 +976,9 @@ func pinComponent(spec string) error {
 	case pinned && prev.Commit == pin.Commit && prev.Ref == pin.Ref:
 		out.done(true, id+" is already locked"+pinLabel(pin)+"; gap.lock unchanged")
 	case pinned:
-		out.done(true, fmt.Sprintf("%s lock moved from %s to %s @ %s in gap.lock; run gap sync to install it", id, prev.Commit[:min(7, len(prev.Commit))], pin.Commit[:7], pin.Ref))
+		out.done(true, fmt.Sprintf("%s lock moved from %s to %s @ %s in gap.lock; run %s to install it", id, prev.Commit[:min(7, len(prev.Commit))], pin.Commit[:7], pin.Ref, syncLine([]string{id})))
 	default:
-		out.done(true, id+" locked"+pinLabel(pin)+" in gap.lock; run gap sync to install it")
+		out.done(true, id+" locked"+pinLabel(pin)+" in gap.lock; run "+syncLine([]string{id})+" to install it")
 	}
 	return nil
 }

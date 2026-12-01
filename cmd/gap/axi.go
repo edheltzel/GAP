@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -278,6 +278,17 @@ func syncLine(ids []string) string {
 	return commandLine([]string{"sync", "--only", only, "--yes"})
 }
 
+func inspectSteps(home string, ids []string, commit func(string) string) []string {
+	if !agentMode() {
+		return nil
+	}
+	var steps []string
+	for _, id := range ids {
+		steps = append(steps, "git -C "+shellQuote(storePath(home, id, commit(id)))+" status --short    inspect local changes in "+id+" before a sync replaces this checkout")
+	}
+	return steps
+}
+
 func syncStep(ids []string, why string) string {
 	if agentMode() && len(ids) == 0 {
 		why = "publish only the policy; name packages in --only, or pass --yes for every group, to install their locked versions"
@@ -392,19 +403,39 @@ func missingPackage(home, repoRoot, projectRoot, id, format string) error {
 	if err != nil || !view.Components[id].Disabled {
 		return notFoundf(format, id)
 	}
-	hint := "the " + view.Profile + " profile of " + projectRoot + " leaves it out; run the command outside that project, or change its profile in " + projectConfigFile(projectRoot)
-	d.Components = maps.Clone(d.Components)
-	user, userErr := mergeOverride(d, userConfigFile(home), true)
-	userOff := userErr == nil && user.Components[id].Disabled
-	user.Components = maps.Clone(user.Components)
-	project, projectErr := mergeOverride(user, projectConfigFile(projectRoot), false)
-	switch {
-	case userOff:
-		hint = "set enabled = true under [components." + id + "] in " + userConfigFile(home) + ", then retry"
-	case userErr == nil && projectErr == nil && project.Components[id].Disabled:
-		hint = "set enabled = true under [components." + id + "] in " + projectConfigFile(projectRoot) + ", then retry"
+	var files []string
+	for _, path := range []string{filepath.Join(repoRoot, "gap.toml"), userConfigFile(home), projectConfigFile(projectRoot)} {
+		if setsDisabled(path, id) {
+			files = append(files, path)
+		}
+	}
+	var hints []string
+	if len(files) > 0 {
+		hints = append(hints, "set enabled = true under [components."+id+"] in "+strings.Join(files, " and "))
+	}
+	if view.Profile != "" && setsDisabled(filepath.Join(repoRoot, "profiles", view.Profile+".toml"), id) {
+		hints = append(hints, "the "+view.Profile+" profile of "+projectRoot+" leaves it out; run the command outside that project, or change profile in "+projectConfigFile(projectRoot))
+	}
+	hint := strings.Join(hints, "; ")
+	if hint == "" {
+		hint = "gap list shows which packages are enabled here"
 	}
 	return &axiError{Code: codeValidation, Message: fmt.Sprintf("package %s is disabled here", id), Hint: hint}
+}
+
+func setsDisabled(path, id string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	doc, err := parseTOML(string(b))
+	if err != nil {
+		return false
+	}
+	tables, _ := doc["components"].(map[string]any)
+	table, _ := tables[id].(map[string]any)
+	enabled, ok := table["enabled"].(bool)
+	return ok && !enabled
 }
 
 func untrustedHook(c component, message string) *axiError {

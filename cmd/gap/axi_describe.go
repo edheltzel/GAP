@@ -352,11 +352,7 @@ func dashboard(root *cobra.Command) (*dashboardData, []nextStep) {
 		}
 	}
 	if stale && crewProject(home, repoRoot, projectRoot) {
-		if crewProject(home, repoRoot, home) {
-			unknown("policy", errors.New("stale or missing policy; this project and ~ both use the crew profile, which publishes no machine policy"))
-		} else {
-			step("cd ~ && gap sync --only policy --yes", "publish the policy to harnesses whose copy is stale or missing; a crew sync here writes only project files")
-		}
+		unknown("policy", errors.New("stale or missing in some harnesses; this project uses the crew profile, so a sync here writes only project files; run gap sync --only policy --yes from a folder outside any crew project"))
 	} else if stale {
 		step("gap sync --only policy --yes", "publish the policy to harnesses whose copy is stale or missing")
 	}

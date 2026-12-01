@@ -758,8 +758,8 @@ func TestAXISyncCrewNeedsYes(t *testing.T) {
 	}
 	write(t, filepath.Join(project, ".gap", "gap.toml"), "profile = \"crew\"\n[components.owned]\nenabled = false\n")
 	env, _, code = agentRun(t, rootCmd(), "restore", "owned", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Hint, "enabled = true under [components.owned] in ") || !strings.HasSuffix(env.Error.Hint, filepath.Join(filepath.Base(project), ".gap", "gap.toml")+", then retry") {
-		t.Fatalf("crew restore of a disabled package: code %d env %+v hint %q", code, env, env.Error.Hint)
+	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Hint, "enabled = true under [components.owned] in ") || !strings.HasSuffix(env.Error.Hint, filepath.Join(filepath.Base(project), ".gap", "gap.toml")) {
+		t.Fatalf("crew restore of a disabled package: code %d env %+v error %+v", code, env, env.Error)
 	}
 	repoRoot, err := sourceRoot()
 	if err != nil {
@@ -812,5 +812,118 @@ func TestHumanCommandOverridesFormat(t *testing.T) {
 	cmd := humanCommand("gap", "man")
 	if cmd.Env[len(cmd.Env)-1] != "GAP_FORMAT=human" {
 		t.Fatalf("env = %v", cmd.Env)
+	}
+}
+
+func TestAXIStoreStepsNameTheGroupAndInspectFirst(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := storePath(e.home, "util", lk.Components["util"].Commit)
+	write(t, filepath.Join(store, "local-edit"), "x\n")
+	inspect := "git -C " + shellQuote(store) + " status --short"
+	sync := "gap sync --only util --yes --format json"
+	ordered := func(name string, env axiEnvelope) {
+		t.Helper()
+		at := func(prefix string) int {
+			return slices.IndexFunc(env.NextSteps, func(s nextStep) bool { return strings.HasPrefix(s.Cmd, prefix) })
+		}
+		i, j := at(inspect), at(sync)
+		if i < 0 || j < 0 || i > j || hasStep(env, "gap sync --format json") || hasStep(env, "gap sync") {
+			t.Fatalf("%s steps = %+v", name, env.NextSteps)
+		}
+	}
+	env, _, _ := agentRun(t, rootCmd(), "status", "--format", "json")
+	ordered("status", env)
+	env, _, _ = agentRun(t, rootCmd(), "doctor", "--format", "json")
+	ordered("doctor", env)
+	raw, _ := json.Marshal(env.Data)
+	if !strings.Contains(string(raw), "inspect local changes in "+store+" first, then run "+sync) {
+		t.Fatalf("doctor detail: %s", raw)
+	}
+
+	if _, err := git(e.project, "init", "-q", "-b", "master"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.repo, "profiles", "crew.toml"), "profile = \"crew\"\n")
+	write(t, projectConfigFile(e.project), "profile = \"crew\"\n")
+	env, _, _ = agentRun(t, rootCmd(), "doctor", "--format", "json")
+	raw, _ = json.Marshal(env)
+	if !strings.Contains(string(raw), "inspect local changes in "+store+" first, then run gap sync --only util --yes from a folder outside any crew project") || slices.ContainsFunc(env.NextSteps, func(s nextStep) bool { return strings.HasPrefix(s.Cmd, "gap sync") }) {
+		t.Fatalf("crew doctor: %s", raw)
+	}
+	if err := os.MkdirAll(filepath.Join(e.home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env, _, _ = agentRun(t, rootCmd(), "axi", "--format", "json")
+	var dash dashboardData
+	dataAs(t, env, &dash)
+	if slices.ContainsFunc(env.NextSteps, func(s nextStep) bool { return strings.Contains(s.Cmd, "gap sync") }) || !slices.ContainsFunc(dash.Unknown, func(u string) bool {
+		return strings.Contains(u, "crew profile") && strings.Contains(u, "gap sync --only policy --yes")
+	}) {
+		t.Fatalf("crew dashboard: steps %+v unknown %v", env.NextSteps, dash.Unknown)
+	}
+}
+
+func TestAXIDisabledHintNamesEveryLayer(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	captureStd(t, func() {
+		if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := git(e.project, "init", "-q", "-b", "master"); err != nil {
+		t.Fatal(err)
+	}
+	config, err := withEnabled(readString(t, userConfigFile(e.home)), "util", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(e.home), config)
+	write(t, projectConfigFile(e.project), "[components.util]\nenabled = false\n")
+	hint := func() string {
+		t.Helper()
+		env, _, code := agentRun(t, rootCmd(), "check", "util", "--format", "json")
+		if code != 1 || env.Error == nil || env.Error.Code != codeValidation {
+			t.Fatalf("check disabled: code %d env %+v error %+v", code, env, env.Error)
+		}
+		return env.Error.Hint
+	}
+	if h := hint(); !strings.Contains(h, userConfigFile(e.home)+" and ") || !strings.HasSuffix(h, filepath.Join(filepath.Base(e.project), ".gap", "gap.toml")) {
+		t.Fatalf("user and project hint = %q", h)
+	}
+	config, err = withEnabled(config, "util", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(e.home), config)
+	write(t, filepath.Join(e.repo, "profiles", "crew.toml"), "profile = \"crew\"\n[components.util]\nenabled = false\n")
+	write(t, projectConfigFile(e.project), "profile = \"crew\"\n[components.util]\nenabled = true\n")
+	if h := hint(); !strings.Contains(h, "crew profile") || strings.Contains(h, "enabled = true under") {
+		t.Fatalf("crew hint = %q", h)
+	}
+}
+
+func TestLinkSkillReportsCreatedParent(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(func() { mutatedMark.Store(false) })
+	target := filepath.Join(dir, "store", "skill")
+	write(t, filepath.Join(target, "SKILL.md"), "x\n")
+	mutatedMark.Store(false)
+	if err := linkSkill(target, filepath.Join(dir, "store", "skill")); err != nil || mutatedMark.Load() {
+		t.Fatalf("same target: err %v mutated %v", err, mutatedMark.Load())
+	}
+	link := filepath.Join(dir, "home", ".claude", "skills", "skill")
+	if err := linkSkill(target, link); err != nil || !mutatedMark.Load() {
+		t.Fatalf("new parent: err %v mutated %v", err, mutatedMark.Load())
 	}
 }

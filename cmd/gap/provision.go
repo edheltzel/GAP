@@ -149,10 +149,17 @@ func doctorAll() error {
 			detail := "locked source checkout " + state + "; run " + withOutputFlags(syncLine([]string{id}))
 			if state == storeChanged {
 				detail += " after inspecting local changes"
+				if agentMode() {
+					detail = "locked source checkout changed; inspect local changes in " + dir + " first, then run " + withOutputFlags(syncLine([]string{id}))
+				}
 				changed = append(changed, id)
 			}
 			if crew {
-				detail = "locked source checkout " + state + "; crew sync installs no package, so repair it with gap sync outside this crew project"
+				detail = "locked source checkout " + state + "; crew sync installs no package"
+				if state == storeChanged {
+					detail += "; inspect local changes in " + dir + " first"
+				}
+				detail += ", then run " + syncLine([]string{id}) + " from a folder outside any crew project"
 			}
 			rows = append(rows, []string{id, detail})
 			data.add(id, "store "+state, detail)
@@ -220,7 +227,8 @@ func doctorAll() error {
 		steps = append(steps, syncStep(missing, "fetch each missing source checkout, then rerun gap doctor"))
 	}
 	if len(changed) > 0 && agentMode() {
-		steps = append(steps, syncStep(changed, "replace changed source checkouts from the lock; inspect local changes first"))
+		steps = append(steps, inspectSteps(home, changed, func(id string) string { return lk.Components[id].Commit })...)
+		steps = append(steps, syncStep(changed, "replace changed source checkouts from the lock once their local changes are saved"))
 	}
 	out.next(steps...)
 	if bad {
