@@ -42,6 +42,14 @@ func TestFormerManifestSkillSelections(t *testing.T) {
 	}
 }
 
+func TestTOMLControlInQuotedKey(t *testing.T) {
+	const key = "demo\x7f"
+	doc, err := parseTOML(tomlKey(key) + " = true\n")
+	if err != nil || doc[key] != true {
+		t.Fatalf("quoted control in key: %#v (%v)", doc, err)
+	}
+}
+
 func TestParseTOMLSubset(t *testing.T) {
 	const hex = "0123456789abcdef0123456789abcdef01234567"
 	doc := "" +
@@ -108,12 +116,20 @@ func TestParseTOMLSubset(t *testing.T) {
 	if spaced["a b"].(map[string]any)["c"] != "x" {
 		t.Fatalf("quoted dotted key: %#v", spaced)
 	}
+	legacy, err := parseTOML("repo = \"local\r\x7f\"\n")
+	if err != nil || legacy["repo"] != "local\r\x7f" {
+		t.Fatalf("legacy registration: %#v (%v)", legacy, err)
+	}
 	bad := []struct{ text, line string }{
 		{"n = 1\n", "line 1"},
 		{"d = 1979-05-27\n", "line 1"},
 		{"s = \"\"\"\n", "line 1"},
 		{"s = \"unterminated\n", "line 1"},
 		{"s = \"bad\\q\"\n", "line 1"},
+		{`"\u0000reserved" = "x"`, "line 1"},
+		{`s = "\x0d"`, "line 1"},
+		{`s = "\uD800"`, "line 1"},
+		{`s = "\U00110000"`, "line 1"},
 		{"[[arr]]\n", "line 1"},
 		{"[a]\nx = \"1\"\n[a]\n", "line 3"},
 		{"[a]\nx = \"1\"\nx = \"2\"\n", "line 3"},

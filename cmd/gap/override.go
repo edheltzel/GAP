@@ -13,25 +13,25 @@ import (
 // Later wins: ~/.config/gap/gap.toml, then <repo>/.gap/gap.toml. A missing file changes nothing.
 // Scalars replace. A skill's load replaces. enabled = false drops the component.
 func applyOverrides(d distro, home, distroRoot, projectRoot, profile string) (distro, error) {
-	d, err := mergeOverrides(d, home, distroRoot, projectRoot, profile)
+	d, err := mergeOverrides(d, home, distroRoot, projectRoot, profile, nil)
 	if err != nil {
 		return distro{}, err
 	}
-	for id, c := range d.Components {
-		if c.Disabled {
-			delete(d.Components, id)
-		}
-	}
+	dropDisabled(d)
 	return d, nil
+}
+
+func dropDisabled(d distro) {
+	maps.DeleteFunc(d.Components, func(_ string, c component) bool { return c.Disabled })
 }
 
 // overrideView merges the overrides into a copy of d, so the caller's components keep their own refs.
 func overrideView(d distro, home, distroRoot, projectRoot string) (distro, error) {
 	d.Components = maps.Clone(d.Components)
-	return mergeOverrides(d, home, distroRoot, projectRoot, "")
+	return mergeOverrides(d, home, distroRoot, projectRoot, "", nil)
 }
 
-func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string) (distro, error) {
+func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
 	paths := []string{
 		filepath.Join(home, ".config", "gap", "gap.toml"),
 		filepath.Join(projectRoot, ".gap", "gap.toml"),
@@ -47,11 +47,15 @@ func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string) (di
 		paths = append(paths, path)
 	}
 	for i, path := range paths {
-		next, err := mergeOverride(d, path, i == 0)
+		var err error
+		if text, ok := files[path]; ok {
+			d, err = mergeOverrideText(d, path, i == 0, text)
+		} else {
+			d, err = mergeOverride(d, path, i == 0)
+		}
 		if err != nil {
 			return distro{}, err
 		}
-		d = next
 	}
 	if profile == "" && d.Profile == "crew" {
 		var err error
@@ -73,7 +77,11 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
-	doc, err := parseTOML(string(b))
+	return mergeOverrideText(d, path, user, string(b))
+}
+
+func mergeOverrideText(d distro, path string, user bool, text string) (distro, error) {
+	doc, err := parseTOML(text)
 	if err != nil {
 		return distro{}, err
 	}
@@ -158,6 +166,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 			c.RefOverride = true
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
+			c.SkillSet = maps.Clone(c.SkillSet)
 			for name, value := range skills {
 				if len(name) > 0 && name[0] == 0 {
 					continue

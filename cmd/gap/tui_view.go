@@ -645,11 +645,17 @@ func (m *tuiModel) projectDetailLines() []string {
 	case p.Missing:
 		return append(lines, "", m.st.bad.Render("This folder no longer exists."), m.st.faint.Render("f forgets it."))
 	case p.Err != nil:
-		lines = append(lines, "", m.st.bad.Render(firstLine(p.Err.Error())))
-		if repairCommand(p.Err) != "" {
-			lines = append(lines, m.st.faint.Render("y copies the command."))
+		hint := firstLine(p.Err.Error())
+		var fix *lockRepairError
+		if errors.As(p.Err, &fix) {
+			if cmd := fix.command(); cmd != "" {
+				if strings.ContainsAny(cmd, "\r\n") {
+					hint = firstLine(fix.reason)
+				}
+				return append(lines, "", m.st.bad.Render(hint), m.st.faint.Render("y copies the command."))
+			}
 		}
-		return lines
+		return append(lines, "", m.st.bad.Render(hint))
 	}
 	lines = append(lines, m.st.faint.Render("profile ")+p.Profile, "")
 	if len(p.Items) == 0 {

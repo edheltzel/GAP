@@ -76,7 +76,11 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 	if enabled, ok := table["enabled"].(bool); ok {
 		cc.Enabled = &enabled
 	}
-	if pin, ok := table["pin"].(bool); ok {
+	if raw, set := table["pin"]; set {
+		pin, ok := raw.(bool)
+		if !ok {
+			return componentConfig{}, false, fmt.Errorf("components.%s pin must be true or false", id)
+		}
 		cc.Pin = &pin
 	}
 	cc.Color, _ = table["color"].(string)
@@ -108,7 +112,26 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 }
 
 func tomlString(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' || c == '"':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c == '\r':
+			b.WriteString(`\r`)
+		case tomlControl(c):
+			fmt.Fprintf(&b, `\u%04x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 func tomlStrings(list []string) string {
@@ -229,13 +252,16 @@ func appendMissing(list []string, items ...string) []string {
 	return list
 }
 
-func updatedConfig(path, initial, id string, update func(componentConfig, bool) componentConfig) (string, error) {
+func updatedConfig(path, projectRoot, id string, update func(componentConfig, bool) componentConfig) (string, error) {
 	text, err := readOptional(path)
 	if err != nil {
 		return "", err
 	}
-	if text == "" {
-		text = initial
+	if text == "" && projectRoot != "" {
+		text, err = initialProjectConfig(projectRoot, "project")
+		if err != nil {
+			return "", err
+		}
 	}
 	cc, declared, err := readComponentConfig(text, id)
 	if err != nil {
@@ -248,8 +274,9 @@ func updatedConfig(path, initial, id string, update func(componentConfig, bool) 
 	return next, nil
 }
 
-func writeAddConfig(home, projectRoot, id string, global bool, base componentConfig, sel addSelection) error {
-	user, err := updatedConfig(userConfigFile(home), "", id, func(cc componentConfig, declared bool) componentConfig {
+func (r *addRun) writeConfig(global bool, base componentConfig, sel addSelection) error {
+	userPath, projectPath := userConfigFile(r.home), projectConfigFile(r.projectRoot)
+	user, err := updatedConfig(userPath, "", r.id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Repo, cc.Ref, cc.Path = base.Repo, base.Ref, base.Path
 		if global {
 			cc.Load = ""
@@ -262,24 +289,30 @@ func writeAddConfig(home, projectRoot, id string, global bool, base componentCon
 	if err != nil {
 		return err
 	}
-	if global {
-		return writeAtomic(userConfigFile(home), user)
+	files := map[string]string{userPath: user}
+	if !global {
+		files[projectPath], err = updatedConfig(projectPath, r.projectRoot, r.id, func(cc componentConfig, declared bool) componentConfig {
+			cc.Load = "project"
+			return mergeSelection(cc, declared, sel)
+		})
+		if err != nil {
+			return err
+		}
 	}
-	initial := "profile = \"project\"\nslug = " + strconv.Quote(filepath.Base(projectRoot)) + "\n"
-	project, err := updatedConfig(projectConfigFile(projectRoot), initial, id, func(cc componentConfig, declared bool) componentConfig {
-		cc.Load = "project"
-		return mergeSelection(cc, declared, sel)
-	})
-	if err != nil {
+	if r.readd {
+		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, map[string]lockEntryM1{r.id: r.pin}); err != nil {
+			return err
+		}
+	}
+	if err := writeAtomic(userPath, user); err != nil {
 		return err
 	}
-	if err := writeAtomic(userConfigFile(home), user); err != nil {
-		return err
+	if !global {
+		if err := writeAtomic(projectPath, files[projectPath]); err != nil {
+			return err
+		}
+		noteProject(r.projectRoot)
 	}
-	if err := writeAtomic(projectConfigFile(projectRoot), project); err != nil {
-		return err
-	}
-	noteProject(projectRoot)
 	return nil
 }
 
@@ -438,7 +471,7 @@ func updateUtilities(id string) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "")
+	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "", nil)
 	if err != nil {
 		return err
 	}

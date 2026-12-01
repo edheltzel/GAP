@@ -199,6 +199,7 @@ func TestInitInvalidConfiguration(t *testing.T) {
 		"[components.recall]\nenabled = false\n",
 		"slug = \"\"\n",
 		"slug = \"  \"\n",
+		`slug = "demo\u0000"`,
 		"slug = false\n",
 		"slug = true\n",
 		"slug = []\n",

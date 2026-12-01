@@ -14,7 +14,7 @@ import (
 
 func TestSetComponentFieldsKeepsOtherLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "gap.toml")
-	write(t, path, "# mine\n[components.echo]\nref = \"main\" # keep\ncolor = \"#111111\"\n\n[components.other]\nenabled = false\n")
+	write(t, path, "# mine\n[components.echo]\nref = \"main\" # keep\ncolor = \"#111111\"\n\"\\u0070in\" = false\n\n[components.other]\nenabled = false\n")
 	if err := setComponentFields(path, "echo", []configField{{"enabled", false}, {"pin", true}, {"color", nil}}); err != nil {
 		t.Fatal(err)
 	}
@@ -22,12 +22,23 @@ func TestSetComponentFieldsKeepsOtherLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	want := "# mine\n[components.echo]\npin = true\nenabled = false\nref = \"main\" # keep\n\n[components.other]\nenabled = false\n\n[components.new]\ncolor = \"#5FD7A7\"\n"
+	want := "# mine\n[components.echo]\nenabled = false\nref = \"main\" # keep\n\"\\u0070in\" = true\n\n[components.other]\nenabled = false\n\n[components.new]\ncolor = \"#5FD7A7\"\n"
 	if string(b) != want {
 		t.Fatalf("got\n%s\nwant\n%s", b, want)
 	}
 	if err := setComponentFields(path, "echo", []configField{{"color", 3}}); err == nil {
 		t.Fatal("non-string value was written")
+	}
+}
+
+func TestEditDottedHoldSetting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gap.toml")
+	write(t, path, "[components]\necho.\"\\u0070in\" = false # hold\necho.color = \"#112233\"\n")
+	if err := setComponentFields(path, "echo", []configField{{"pin", true}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readString(t, path), "true # hold\necho.color = \"#112233\"") {
+		t.Fatal("editing the dotted hold setting discarded unrelated settings or its comment")
 	}
 }
 
@@ -96,7 +107,10 @@ func typeKeys(m *tuiModel, keys ...string) {
 }
 
 func TestTUIEditSavesToProject(t *testing.T) {
-	home, project := t.TempDir(), t.TempDir()
+	home, project := t.TempDir(), filepath.Join(t.TempDir(), "project\t")
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	m := newTUIModel(home, t.TempDir(), project, darkPalette)
 	m.runner = &fakeRunner{}
 	m.loadQuick = func() loadedMsg { return loadedMsg{} }
@@ -114,6 +128,10 @@ func TestTUIEditSavesToProject(t *testing.T) {
 	b, err := os.ReadFile(projectConfigFile(project))
 	if err != nil {
 		t.Fatal(err)
+	}
+	config, err := parseTOML(string(b))
+	if err != nil || config["slug"] != filepath.Base(project) {
+		t.Fatalf("wrong project slug: %q (%v)", b, err)
 	}
 	for _, want := range []string{"profile = \"project\"", "[components.echo]", "enabled = false", "color = \"#FF79C6\""} {
 		if !strings.Contains(string(b), want) {
