@@ -198,9 +198,12 @@ read ok < ready
 	done := doneOf(msgs)
 	ack, err := os.ReadFile(filepath.Join(dir, "received"))
 	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent an interrupt") || string(ack) != "TERM\n" {
-		pids := strings.TrimSpace(readString(t, filepath.Join(dir, "pids")))
-		states, psErr := exec.Command("ps", "-o", "pid,ppid,pgid,stat,comm", "-p", pids).CombinedOutput()
-		t.Fatalf("cleanup: %v; done = %+v; TERM acknowledgment = %q (%v); process states for %s (%v):\n%s", done[0].err, done, ack, err, pids, psErr, states)
+		if pids, e := os.ReadFile(filepath.Join(dir, "pids")); e == nil {
+			ids := strings.TrimSpace(string(pids))
+			states, psErr := exec.Command("ps", "-o", "pid,ppid,pgid,stat,comm", "-p", ids).CombinedOutput()
+			t.Logf("process states for %s (%v):\n%s", ids, psErr, states)
+		}
+		t.Fatalf("cleanup: %v; done = %+v; TERM acknowledgment = %q (%v)", done[0].err, done, ack, err)
 	}
 }
 

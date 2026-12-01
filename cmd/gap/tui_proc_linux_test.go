@@ -150,8 +150,9 @@ func TestTUIRunEscalatesAfterThreadLeaderExits(t *testing.T) {
 	if err := c.settle(); err == nil || !strings.Contains(err.Error(), "group was sent SIGKILL") {
 		t.Fatalf("cleanup with a surviving worker: %v", err)
 	}
-	if killGroup(pid) {
-		t.Fatal("reported SIGKILL for a group containing only a zombie")
+	wantReport := !localProcNamespace(os.DirFS("/proc"))
+	if reported := killGroup(pid); reported != wantReport {
+		t.Fatalf("SIGKILL reported for unreaped group: %t, want %t", reported, wantReport)
 	}
 	if err := c.Wait(); err == nil || c.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 		t.Fatalf("hook wait status = %v, error = %v", c.ProcessState, err)
