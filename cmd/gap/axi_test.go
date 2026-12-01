@@ -756,6 +756,11 @@ func TestAXIRetryPutsFlagsBeforeTerminator(t *testing.T) {
 	if got := retryWith("--yes"); got != "gap sync --profile crew --format json --yes -- x" {
 		t.Fatalf("retry with --yes = %q", got)
 	}
+	axiRun.args = []string{"sync", "--skip", "--full", "--yes"}
+	axiRun.flags = "--format json --full"
+	if got := retryWith(); got != "gap sync --skip --full --yes --format json" {
+		t.Fatalf("retry with option-shaped value = %q", got)
+	}
 	axiRun.format, axiRun.flags = formatTOON, "--axi"
 	if got := listRetry(); got != "gap list --axi --full" {
 		t.Fatalf("toon list retry = %q", got)

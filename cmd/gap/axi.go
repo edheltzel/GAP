@@ -349,8 +349,10 @@ func retryWith(extra ...string) string {
 	_, _, argFlags, _ := resolveFormat(args, "")
 	var retryFlags []string
 	if axiRun.flags != "" && argFlags != axiRun.flags {
-		args = stripOutputFlags(args)
 		retryFlags = strings.Fields(axiRun.flags)
+		if retryFlags[len(retryFlags)-1] == "--full" {
+			retryFlags = retryFlags[:len(retryFlags)-1]
+		}
 	}
 	end := slices.Index(args, "--")
 	if end < 0 {
