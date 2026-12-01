@@ -56,8 +56,8 @@ func TestTUIVersionEditKeepsWorkingRefOnFailure(t *testing.T) {
 		typeKeys(m, "backspace")
 	}
 	typeKeys(m, "nope", "enter", "enter")
-	if len(*handed) != 1 || strings.Join((*handed)[0], " ") != "update -- -x" {
-		t.Fatalf("handed %q, want update -- -x", *handed)
+	if len(*handed) != 1 || !slices.Equal((*handed)[0], []string{"update", "--tui-from-ref=main", "--tui-to-ref=nope", "--", "-x"}) {
+		t.Fatalf("version edit did not pass both refs and the literal package ID: %q", *handed)
 	}
 	if got := readString(t, cfg); !strings.Contains(got, "ref = \"main\"") {
 		t.Fatalf("a ref the pin never moved to was kept:\n%s", got)
@@ -76,9 +76,11 @@ func TestTUIVersionEditKeepsWorkingRefOnFailure(t *testing.T) {
 		typeKeys(m, "backspace")
 	}
 	typeKeys(m, "v2", "enter", "enter")
-	if got := readString(t, cfg); !strings.Contains(got, "ref = \"v2\"") {
-		lk, err := readLock(userConfigDir(m.home))
-		t.Fatalf("a ref the pin moved to was dropped (note %q, lock %+v %v, handed %q):\n%s", m.note, lk, err, *handed, got)
+	if len(*handed) != 1 || !slices.Equal((*handed)[0], []string{"update", "--tui-from-ref=main", "--tui-to-ref=v2", "--", "-x"}) || m.note != "-x now follows v2." {
+		t.Fatalf("version handoff %q, note %q", *handed, m.note)
+	}
+	if got := readString(t, cfg); !strings.Contains(got, "ref = \"main\"") {
+		t.Fatalf("mocked child never ran, but the TUI wrote the new ref: %s", got)
 	}
 }
 
