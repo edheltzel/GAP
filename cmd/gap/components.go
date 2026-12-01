@@ -1171,7 +1171,10 @@ func componentEntries(home, projectRoot string, d distro, pins map[string]lockEn
 }
 
 func componentEntry(c component, store string) manifestEntry {
-	e := manifestEntry{Source: componentSource(c.Repo), Path: store, SkillPath: c.SkillPath, ID: c.ID, Agents: c.Agents, Copy: c.Copy, Subagents: c.Subagents, Discover: c.User && !c.Manifest}
+	e := manifestEntry{Source: componentSource(c.Repo), Path: store, SkillPath: c.SkillPath, ID: c.ID, Agents: c.Agents, Copy: c.Copy, Subagents: c.Subagents}
+	if c.User && !c.Manifest {
+		e.discovery = skillDiscovery{}
+	}
 	for name, spec := range c.SkillSet {
 		if spec.From != "" {
 			if e.From == nil {

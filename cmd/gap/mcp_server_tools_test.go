@@ -2,7 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,5 +90,62 @@ func TestMCPServerSDKDiscoveryAndCalls(t *testing.T) {
 		}
 		cs.Close()
 		ss.Close()
+	}
+}
+
+func TestMCPServerManifestlessRestoreConcurrentStatus(t *testing.T) {
+	a, base := mcpReadFixture(t)
+	p := a.Project
+	repo := filepath.Join(base, "repo")
+	skill := "---\nname: sample\ndescription: fixture skill\n---\nfixture\n"
+	write(t, filepath.Join(repo, "skills", "different-dir", "SKILL.md"), skill)
+	commit, tree := commitAll(t, repo)
+	if err := os.CopyFS(storePath(p.Home, "demo", commit), os.DirFS(repo)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(p.Home), "[components.demo]\nrepo = \"github.com/example/demo\"\nref = \"master\"\nnames = [\"sample\"]\nagents = [\"claude-code\"]\ncopy = true\n")
+	if err := writeLock(userConfigDir(p.Home), lockFile{Components: map[string]lockEntryM1{"demo": {Ref: "master", Commit: commit, Tree: tree}}}); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(p.Home, ".claude", "skills", "sample", "SKILL.md")
+	write(t, dest, "drifted")
+	s, err := newGapMCPService(p, gapMCPServerOptions{AllowMutations: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(kind, args string) bool {
+		in, out, err := gapToolSchemas(kind)
+		if err != nil {
+			t.Error(err)
+			return false
+		}
+		r, err := s.dispatch(t.Context(), "gap_"+kind, []byte(args), in, out)
+		if err != nil || r.IsError {
+			t.Errorf("%s: %+v, %v", kind, r, err)
+			return false
+		}
+		return true
+	}
+	if !call("status", "{}") {
+		return
+	}
+	done := make(chan struct{})
+	var readers sync.WaitGroup
+	for range 2 {
+		readers.Go(func() {
+			for call("status", "{}") {
+				select {
+				case <-done:
+					return
+				default:
+				}
+			}
+		})
+	}
+	call("manage", `{"operation":"restore","package_id":"demo","request_id":"manifestless-restore-01","confirm_mutation":true}`)
+	close(done)
+	readers.Wait()
+	if got := readString(t, dest); got != skill {
+		t.Fatalf("restored skill = %q", got)
 	}
 }
