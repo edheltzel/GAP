@@ -14,7 +14,7 @@ import (
 
 func TestSetComponentFieldsKeepsOtherLines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "gap.toml")
-	write(t, path, "# mine\n[components.echo]\nref = \"main\" # keep\ncolor = \"#111111\"\n\n[components.other]\nenabled = false\n")
+	write(t, path, "# mine\n[components.echo]\nref = \"main\" # keep\ncolor = \"#111111\"\n\"\\u0070in\" = false\n\n[components.other]\nenabled = false\n")
 	if err := setComponentFields(path, "echo", []configField{{"enabled", false}, {"pin", true}, {"color", nil}}); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func TestSetComponentFieldsKeepsOtherLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)
-	want := "# mine\n[components.echo]\npin = true\nenabled = false\nref = \"main\" # keep\n\n[components.other]\nenabled = false\n\n[components.new]\ncolor = \"#5FD7A7\"\n"
+	want := "# mine\n[components.echo]\nenabled = false\nref = \"main\" # keep\npin = true\n\n[components.other]\nenabled = false\n\n[components.new]\ncolor = \"#5FD7A7\"\n"
 	if string(b) != want {
 		t.Fatalf("got\n%s\nwant\n%s", b, want)
 	}

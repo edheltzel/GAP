@@ -76,7 +76,7 @@ func withKey(text, id, key, literal string) (string, error) {
 		if header < 0 || len(section) != 2 || section[0] != "components" || section[1] != id {
 			continue
 		}
-		if k, _, ok := strings.Cut(trim, "="); ok && strings.TrimSpace(k) == key {
+		if k, _, ok := strings.Cut(trim, "="); ok && decodeKey(k) == key {
 			if literal == "" {
 				return strings.Join(slices.Delete(lines, i, i+1), ""), nil
 			}
