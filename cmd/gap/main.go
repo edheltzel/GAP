@@ -432,6 +432,14 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 	for id, c := range selected.Components {
 		d.Components[id] = c
 	}
+	state, err := readState(home)
+	if err != nil {
+		return err
+	}
+	return checkResolvedCommandOwners(repoRoot, d, state)
+}
+
+func checkResolvedCommandOwners(repoRoot string, d distro, state stateFile) error {
 	owners := map[string]string{}
 	claim := func(name, id string) error {
 		if prev, exists := owners[name]; exists && prev != id {
@@ -446,10 +454,6 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 	}
 	for _, name := range globals {
 		owners[name] = "global/commands"
-	}
-	state, err := readState(home)
-	if err != nil {
-		return err
 	}
 	for _, id := range sortedIDs(d.Components) {
 		if c := d.Components[id]; c.User && !c.Manifest && c.Store == "" {

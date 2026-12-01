@@ -4,9 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
+
 	"fmt"
-	"io"
+
 	"maps"
 	"os"
 	"path/filepath"
@@ -31,16 +31,16 @@ type gapDoctorReport struct {
 
 func (p gapProject) digest() (string, error) {
 	h := sha256.New()
-	files := []string{filepath.Join(p.Source, "gap.toml"), filepath.Join(p.Source, "gap.lock"), userConfigFile(p.Home), filepath.Join(userConfigDir(p.Home), "gap.lock"), projectConfigFile(p.Root), statePath(p.Home)}
+	files := [][2]string{{p.Source, filepath.Join(p.Source, "gap.toml")}, {p.Source, filepath.Join(p.Source, "gap.lock")}, {p.Home, userConfigFile(p.Home)}, {p.Home, filepath.Join(userConfigDir(p.Home), "gap.lock")}, {p.Root, projectConfigFile(p.Root)}, {p.Home, statePath(p.Home)}, {p.Home, filepath.Join(p.Home, ".gap", "published.json")}}
 	if p.Selector != "" || p.Profile == "crew" {
 		selector := p.Selector
 		if selector == "" {
 			selector = p.Profile
 		}
-		files = append(files, filepath.Join(p.Source, "profiles", selector+".toml"))
+		files = append(files, [2]string{p.Source, filepath.Join(p.Source, "profiles", selector+".toml")})
 	}
 	for _, path := range files {
-		st, err := os.Lstat(path)
+		b, err := gapLocalBytes(path[0], path[1])
 		if os.IsNotExist(err) {
 			fmt.Fprint(h, "-\n")
 			continue
@@ -48,20 +48,7 @@ func (p gapProject) digest() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if !st.Mode().IsRegular() || st.Size() > 2<<20 {
-			return "", errors.New("unsafe configuration file")
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			return "", err
-		}
-		one := sha256.New()
-		n, e := io.Copy(one, io.LimitReader(f, (2<<20)+1))
-		f.Close()
-		if e != nil || n != st.Size() {
-			return "", errors.New("configuration changed during preflight")
-		}
-		fmt.Fprintf(h, "%x\n", one.Sum(nil))
+		fmt.Fprintf(h, "%x\n", sha256.Sum256(b))
 	}
 	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }

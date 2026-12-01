@@ -36,6 +36,9 @@ func (p gapProject) packageViews(ctx context.Context) (map[string]gapPackageView
 		var uninst string
 		if v.pin.Commit != "" {
 			dir := storePath(p.Home, id, v.pin.Commit)
+			if err := gapKnownParent(p.Home, dir); err != nil {
+				return nil, err
+			}
 			v.state, e = gapStoreCheck(ctx, dir, v.pin.Tree)
 			if e != nil {
 				return nil, e

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -24,6 +25,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 	if err != nil {
 		return err
 	}
+	selected := map[string]component{}
 	touchLedger := false
 	touchState := false
 	if in.Operation == "sync" {
@@ -67,6 +69,9 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		}
 		if !latest && old.Ref != c.Ref {
 			return &axiError{Code: "MUTATION_CONFLICT", Message: "The configured ref does not match the lock."}
+		}
+		if e := gapKnownParent(p.Home, storePath(p.Home, id, "locked")); e != nil {
+			return e
 		}
 		dir := ""
 		if !latest {
@@ -118,6 +123,8 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		if err != nil {
 			return err
 		}
+		c.Store = dir
+		selected[id] = c
 		if in.Operation != "restore" && (c.Install != "" || c.Update != "") {
 			return gapHookDenied(id)
 		}
@@ -160,6 +167,19 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 					return errors.New("no destinations for selected skill")
 				}
 				for idx, d := range dests {
+					if e := gapKnownParent(target, d.Dir); e != nil {
+						return e
+					}
+					for other, rec := range state.Components {
+						if other == id {
+							continue
+						}
+						for _, owned := range rec.Dests[target] {
+							if slices.Contains(owned, d.Dir) {
+								return &axiError{Code: "MUTATION_CONFLICT", Message: "Another package owns the selected skill destination."}
+							}
+						}
+					}
 					replace := in.Operation == "restore"
 					if !replace && old.Commit != "" && old.Commit != pin.Commit {
 						prior := selection
@@ -224,6 +244,18 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		touchState = true
 	}
 	if touchLedger {
+		views, e := p.packageViews(ctx)
+		if e != nil {
+			return e
+		}
+		for id, v := range views {
+			if _, ok := selected[id]; !ok {
+				selected[id] = v.component
+			}
+		}
+		if e = checkResolvedCommandOwners(p.Source, distro{Components: selected}, state); e != nil {
+			return e
+		}
 		b, e := json.MarshalIndent(ledger, "", "  ")
 		if e != nil {
 			return e

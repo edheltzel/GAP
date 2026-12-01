@@ -7,6 +7,20 @@ import (
 	"path/filepath"
 )
 
+func gapKnownParent(base, path string) error {
+	rel, e := gapRelative(base, path)
+	if e != nil {
+		return e
+	}
+	r, e := os.OpenRoot(base)
+	if e != nil {
+		return e
+	}
+	defer r.Close()
+	_, e = gapSubdirs(r, filepath.Dir(rel), false)
+	return e
+}
+
 func gapLocalBytes(base, path string) ([]byte, error) {
 	rel, err := gapRelative(base, path)
 	if err != nil {
