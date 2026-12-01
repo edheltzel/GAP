@@ -11,31 +11,36 @@ import (
 )
 
 func TestMCPServerCachedReadOnlyAlias(t *testing.T) {
-	a, scratch := mcpReadFixture(t)
-	dir := filepath.Join(a.Project.Home, "checkout")
-	file := filepath.Join(dir, "skill", "SKILL.md")
-	write(t, file, "---\nname: original\n---\nbody\n")
-	if err := os.Chmod(file, 0444); err != nil {
-		t.Fatal(err)
-	}
-	commit, tree := commitAll(t, dir)
-	cached, state, err := gapCaptureStore(t.Context(), a.Project.Home, dir, scratch, commit, tree)
-	if err != nil || state != storeOK {
-		t.Fatal(state, err)
-	}
-	stage, err := gapRendered(t.Context(), scratch, filepath.Join(cached, "skill"), manifestEntry{From: map[string]string{"alias": "original"}}, "alias", skillDest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	file = filepath.Join(stage, "SKILL.md")
-	info, err := os.Stat(file)
-	if err != nil || info.Mode().Perm() != 0444 || !strings.Contains(readString(t, file), "name: alias\n") {
-		t.Fatal(info, err)
+	for _, spelling := range []string{"SKILL.md", "skill.md"} {
+		t.Run(spelling, func(t *testing.T) {
+			a, scratch := mcpReadFixture(t)
+			dir := filepath.Join(a.Project.Home, "checkout")
+			file := filepath.Join(dir, "skill", spelling)
+			write(t, file, "---\nname: original\n---\nbody\n")
+			if err := os.Chmod(file, 0444); err != nil {
+				t.Fatal(err)
+			}
+			commit, tree := commitAll(t, dir)
+			cached, state, err := gapCaptureStore(t.Context(), a.Project.Home, dir, scratch, commit, tree)
+			if err != nil || state != storeOK {
+				t.Fatal(state, err)
+			}
+			stage, err := gapRendered(t.Context(), scratch, filepath.Join(cached, "skill"), manifestEntry{From: map[string]string{"alias": "original"}}, "alias", skillDest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, canonicalErr := os.Stat(filepath.Join(dir, "skill", "SKILL.md"))
+			file = filepath.Join(stage, spelling)
+			info, err := os.Stat(file)
+			if err != nil || info.Mode().Perm() != 0444 || strings.Contains(readString(t, file), "name: alias\n") != (canonicalErr == nil) {
+				t.Fatal(info, err, readString(t, file))
+			}
+		})
 	}
 }
 
 func TestMCPServerReusedStoreBeforeLock(t *testing.T) {
-	for _, when := range []string{"before lock", "after lock"} {
+	for _, when := range []string{"before lock", "in flight", "after lock"} {
 		t.Run(when, func(t *testing.T) {
 			a, base := mcpReadFixture(t)
 			p := a.Project
@@ -56,7 +61,7 @@ func TestMCPServerReusedStoreBeforeLock(t *testing.T) {
 					t.Fatal(err)
 				}
 				barrier := gapMutationStep{Name: "fixture barrier", Apply: func(context.Context) (bool, error) {
-					if when == "before lock" {
+					if when != "after lock" {
 						return false, os.Rename(store, filepath.Join(base, "removed"))
 					}
 					write(t, filepath.Join(store, "skills", "util-skill", "SKILL.md"), "changed")
@@ -64,6 +69,15 @@ func TestMCPServerReusedStoreBeforeLock(t *testing.T) {
 				}}
 				if when == "before lock" {
 					plan.Steps = append([]gapMutationStep{barrier}, plan.Steps...)
+				} else if when == "in flight" {
+					lock := &plan.Steps[len(plan.Steps)-1]
+					apply := lock.Apply
+					lock.Apply = func(ctx context.Context) (bool, error) {
+						if _, err := barrier.Apply(ctx); err != nil {
+							t.Fatal(err)
+						}
+						return apply(ctx)
+					}
 				} else {
 					plan.Steps = append(plan.Steps, barrier)
 				}
@@ -144,7 +158,7 @@ func TestMCPServerPinOnlyCommandCase(t *testing.T) {
 }
 
 func TestMCPServerSharedRefChecksRegisteredProject(t *testing.T) {
-	for _, timing := range []string{"before", "during fetch"} {
+	for _, timing := range []string{"before", "during fetch", "source changed"} {
 		t.Run(timing, func(t *testing.T) {
 			a, base := mcpReadFixture(t)
 			p := a.Project
@@ -163,6 +177,7 @@ func TestMCPServerSharedRefChecksRegisteredProject(t *testing.T) {
 			}
 			other := filepath.Join(base, "other")
 			override := "[components.fixture]\nref = \"master\"\n"
+			wantConfig, wantError := original, other
 			if timing == "before" {
 				write(t, projectConfigFile(other), override)
 			} else {
@@ -176,8 +191,14 @@ func TestMCPServerSharedRefChecksRegisteredProject(t *testing.T) {
 				if err := os.Chmod(shim, 0700); err != nil {
 					t.Fatal(err)
 				}
-				t.Setenv("FIXTURE_OVERRIDE", override)
-				t.Setenv("FIXTURE_CONFIG", projectConfigFile(other))
+				if timing == "source changed" {
+					wantConfig, wantError = strings.ReplaceAll(original, remote, filepath.Join(base, "replacement")), "source"
+					t.Setenv("FIXTURE_OVERRIDE", wantConfig)
+					t.Setenv("FIXTURE_CONFIG", cfg)
+				} else {
+					t.Setenv("FIXTURE_OVERRIDE", override)
+					t.Setenv("FIXTURE_CONFIG", projectConfigFile(other))
+				}
 				t.Setenv("FIXTURE_GIT", realGit)
 				t.Setenv("PATH", filepath.Dir(shim)+string(os.PathListSeparator)+os.Getenv("PATH"))
 			}
@@ -185,11 +206,11 @@ func TestMCPServerSharedRefChecksRegisteredProject(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := updateSelectedRef("fixture", "master", "next")
-			if err == nil || !strings.Contains(err.Error(), other) {
+			if err == nil || !strings.Contains(err.Error(), wantError) {
 				t.Fatalf("conflicting project not identified: %v", err)
 			}
 			lk, err := readLock(userConfigDir(p.Home))
-			if err != nil || lk.Components["fixture"] != pin || readString(t, cfg) != original {
+			if err != nil || lk.Components["fixture"] != pin || readString(t, cfg) != wantConfig {
 				t.Fatal(lk, err)
 			}
 		})

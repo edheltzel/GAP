@@ -296,7 +296,7 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func saveSelectedPin(home, id, old, ref string, lk lockFile, beforeLock func() error) error {
+func saveSelectedPin(home, id, repo, old, ref string, lk lockFile, beforeLock func() error) error {
 	if ref == "" {
 		return writeLock(userConfigDir(home), lk)
 	}
@@ -311,6 +311,9 @@ func saveSelectedPin(home, id, old, ref string, lk lockFile, beforeLock func() e
 	cc, ok, e := readComponentConfig(text, id)
 	if e != nil || !ok || cc.Ref != old {
 		return errors.New("the configured ref changed before the pin was ready")
+	}
+	if cc.Repo != repo {
+		return errors.New("the package source changed before the pin was ready")
 	}
 	next, e := withKey(text, id, "ref", tomlString(ref))
 	if e != nil {

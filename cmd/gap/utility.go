@@ -632,7 +632,7 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 			}
 			work.end()
 			lk.Components[cid] = pin
-			if err := saveSelectedPin(home, cid, old, ref, lk, func() error { return checkSharedRef(home, repoRoot, projectRoot, cid, ref) }); err != nil {
+			if err := saveSelectedPin(home, cid, c.Repo, old, ref, lk, func() error { return checkSharedRef(home, repoRoot, projectRoot, cid, ref) }); err != nil {
 				return err
 			}
 			updated++

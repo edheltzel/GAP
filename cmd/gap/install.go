@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -46,6 +47,24 @@ func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts)
 	entries, err := os.ReadDir(src)
 	if err != nil {
 		return err
+	}
+	renameEntry := ""
+	if opt.Rename != "" && len(ancestors) == 0 {
+		renameEntry = "SKILL.md"
+		if !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == renameEntry }) {
+			canonical, err := os.Lstat(filepath.Join(src, renameEntry))
+			if err == nil {
+				for _, entry := range entries {
+					if !strings.EqualFold(entry.Name(), "SKILL.md") {
+						continue
+					}
+					if info, err := entry.Info(); err == nil && os.SameFile(info, canonical) {
+						renameEntry = entry.Name()
+						break
+					}
+				}
+			}
+		}
 	}
 	for _, entry := range entries {
 		if err := opt.budget.entry(); err != nil {
@@ -95,7 +114,7 @@ func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts)
 			}
 			b = []byte(text)
 		}
-		if opt.Rename != "" && len(ancestors) == 0 && name == "SKILL.md" {
+		if name == renameEntry {
 			b = []byte(setFrontmatterName(string(b), opt.Rename))
 		}
 		if eve {

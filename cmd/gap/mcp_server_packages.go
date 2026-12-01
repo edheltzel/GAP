@@ -17,7 +17,7 @@ import (
 func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
 	ctx = gapRenderContext(ctx)
 	p := a.Project
-	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}}
+	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}, restore: in.Operation == "restore"}
 	previous := map[string]string{}
 	state, err := p.state()
 	if err != nil {
@@ -222,7 +222,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						}
 
 					}
-					full, current, e := gapSkillSnapshot(ctx, d.Dir)
+					full, current, e := gapFingerprints(ctx, d.Dir, false, changes.restore)
 					if e != nil {
 						return e
 					}
@@ -332,7 +332,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		} else if globals, e = globalCommandNames(p.Source); e != nil {
 			return e
 		}
-		if e = checkCommandClaims(globals, distro{Components: selected}, state, commandNameKey(p.Home)); e != nil {
+		if e = checkCommandClaims(globals, distro{Components: selected}, state, changes.commandNames(p.Home)); e != nil {
 			return e
 		}
 	}

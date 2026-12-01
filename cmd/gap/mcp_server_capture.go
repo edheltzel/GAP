@@ -185,5 +185,17 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		return "", storeChanged, nil
 	}
 	state, e := gapStoreCheck(ctx, path, actual)
+	if e == nil && state == storeOK {
+		live, err := base.Lstat(rel)
+		if os.IsNotExist(err) {
+			return "", storeMissing, nil
+		}
+		if err != nil {
+			return "", "", err
+		}
+		if !os.SameFile(opened, live) {
+			return "", storeChanged, nil
+		}
+	}
 	return path, state, e
 }

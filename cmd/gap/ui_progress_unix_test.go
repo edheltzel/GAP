@@ -55,7 +55,7 @@ func TestMCPServerTUIRefEditInterrupt(t *testing.T) {
 		bar := &progressBar{quit: make(chan struct{})}
 		activeProgress = bar
 		restoreOnSignal(bar)
-		err := saveSelectedPin(os.Getenv("HOME"), "demo", "master", "next", lk, func() error {
+		err := saveSelectedPin(os.Getenv("HOME"), "demo", "fixture/demo", "master", "next", lk, func() error {
 			if !strings.Contains(readString(t, userConfigFile(os.Getenv("HOME"))), `ref = "next"`) {
 				t.Fatal("config not staged before lock commit")
 			}

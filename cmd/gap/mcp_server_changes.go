@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -58,10 +59,19 @@ func (c *gapChanges) rememberFile(path string, b []byte, exists bool) error {
 }
 
 type gapChanges struct {
-	plan     *gapMutationPlan
-	scratch  string
-	targets  map[string]bool
-	approved map[string]string
+	plan       *gapMutationPlan
+	scratch    string
+	targets    map[string]bool
+	approved   map[string]string
+	restore    bool
+	commandKey func(string) string
+}
+
+func (c *gapChanges) commandNames(home string) func(string) string {
+	if c.commandKey == nil {
+		c.commandKey = commandNameKey(home)
+	}
+	return c.commandKey
 }
 
 func gapRelative(base, path string) (string, error) {
@@ -102,16 +112,13 @@ func gapSubdirs(root *os.Root, dir string, create bool) (bool, error) {
 	return changed, nil
 }
 func gapFingerprint(ctx context.Context, path string, skillOnly bool) (string, error) {
-	full, filtered, e := gapFingerprints(ctx, path, skillOnly)
+	full, filtered, e := gapFingerprints(ctx, path, skillOnly, false)
 	if skillOnly {
 		return filtered, e
 	}
 	return full, e
 }
-func gapSkillSnapshot(ctx context.Context, path string) (string, string, error) {
-	return gapFingerprints(ctx, path, false)
-}
-func gapFingerprints(ctx context.Context, path string, skipExcluded bool) (string, string, error) {
+func gapFingerprints(ctx context.Context, path string, skipExcluded, exactModes bool) (string, string, error) {
 	_, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return "absent", "absent", nil
@@ -156,7 +163,11 @@ func gapFingerprints(ctx context.Context, path string, skipExcluded bool) (strin
 		if n > 100000 {
 			return errors.New("tree entry limit exceeded")
 		}
-		fmt.Fprintf(h, "%q:%d:", rel, info.Mode()&(os.ModeType|0111))
+		mode := info.Mode() & (os.ModeType | 0111)
+		if exactModes && info.Mode().IsRegular() {
+			mode = info.Mode().Perm()
+		}
+		fmt.Fprintf(h, "%q:%d:", rel, mode)
 		switch {
 		case info.IsDir():
 		case info.Mode()&os.ModeSymlink != 0:
@@ -196,10 +207,14 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 	if e != nil {
 		return e
 	}
-	if c.targets[strings.ToLower(dest)] {
+	key := strings.ToLower(dest)
+	if name := filepath.Base(dest); slices.Contains(commandDests(base, name), dest) {
+		key = filepath.Join(strings.ToLower(filepath.Dir(dest)), c.commandNames(base)(name))
+	}
+	if c.targets[key] {
 		return &axiError{Code: "MUTATION_CONFLICT", Message: "Two selected steps own the same destination."}
 	}
-	c.targets[strings.ToLower(dest)] = true
+	c.targets[key] = true
 	r, e := os.OpenRoot(base)
 	if e != nil {
 		return e
@@ -214,14 +229,19 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 	if e != nil {
 		return e
 	}
-	before, filtered, e := gapSkillSnapshot(ctx, dest)
+	exact := c.restore && len(skill) > 0 && skill[0]
+	fingerprint := func(ctx context.Context, path string) (string, error) {
+		full, _, e := gapFingerprints(ctx, path, false, exact)
+		return full, e
+	}
+	before, filtered, e := gapFingerprints(ctx, dest, false, exact)
 	if e != nil {
 		return e
 	}
 	if prior, ok := c.approved[dest]; ok && prior != before {
 		return &axiError{Code: "MUTATION_CONFLICT", Message: "Destination changed after approval."}
 	}
-	want, e := gapFingerprint(ctx, src, false)
+	want, e := fingerprint(ctx, src)
 	if e != nil {
 		return e
 	}
@@ -241,7 +261,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 		if e := gapKnownParent(base, dest); e != nil {
 			return e
 		}
-		v, e := gapFingerprint(ctx, dest, false)
+		v, e := fingerprint(ctx, dest)
 		if e != nil || v != expected {
 			return &axiError{Code: "MUTATION_CONFLICT", Message: "A matching destination changed during the operation."}
 		}
@@ -266,7 +286,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 		if _, e = gapSubdirs(root, filepath.Dir(rel), false); e != nil {
 			return false, e
 		}
-		actual, e := gapFingerprint(ctx, dest, false)
+		actual, e := fingerprint(ctx, dest)
 		if e != nil || actual != before {
 			return false, &axiError{Code: "MUTATION_CONFLICT", Message: "Destination changed after preflight."}
 		}
@@ -293,6 +313,15 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			if e != nil {
 				return changed, e
 			}
+		}
+		if strings.HasSuffix(label, ":lock") {
+			for _, check := range c.plan.Preconditions {
+				if e := check(ctx); e != nil {
+					return changed, e
+				}
+			}
+		}
+		if before != "absent" {
 			if e = gapExclusive(root, stage, backup); e != nil {
 				return changed, e
 			}
@@ -308,12 +337,12 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			savedPath := filepath.Join(base, backup)
 			conflict := &gapRecoveryConflict{path: backup}
 			uncertain := errors.Join(conflict, errMutationUncertain)
-			saved, e := gapFingerprint(cleanup, savedPath, false)
+			saved, e := fingerprint(cleanup, savedPath)
 			if e != nil {
 				return true, uncertain
 			}
 			if saved != before {
-				live, err := gapFingerprint(cleanup, dest, false)
+				live, err := fingerprint(cleanup, dest)
 				if err != nil {
 					return true, uncertain
 				}
@@ -321,10 +350,10 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 					if err := gapRenameWith(root, backup, rel, gapSwap); err != nil {
 						return true, uncertain
 					}
-					if live, e := gapFingerprint(cleanup, dest, false); e != nil || live != saved {
+					if live, e := fingerprint(cleanup, dest); e != nil || live != saved {
 						return true, uncertain
 					}
-					if displaced, e := gapFingerprint(cleanup, savedPath, false); e != nil || displaced != want {
+					if displaced, e := fingerprint(cleanup, savedPath); e != nil || displaced != want {
 						return true, uncertain
 					}
 				}
@@ -336,7 +365,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 		} else if e = gapExclusive(root, stage, rel); e != nil {
 			return changed, e
 		}
-		if actual, e := gapFingerprint(ctx, dest, false); e != nil || actual != want {
+		if actual, e := fingerprint(ctx, dest); e != nil || actual != want {
 			return true, errMutationUncertain
 		}
 

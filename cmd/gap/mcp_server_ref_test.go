@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,7 +22,7 @@ func TestMCPServerTUIRefEditConcurrentConfig(t *testing.T) {
 	next.Ref = "next"
 	lk.Components["demo"] = next
 	edited := strings.ReplaceAll(prior, "master", "manual")
-	err := saveSelectedPin(home, "demo", "master", "next", lk, func() error { write(t, path, edited); return nil })
+	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", lk, func() error { write(t, path, edited); return nil })
 	if err == nil || readString(t, path) != edited {
 		t.Fatal("concurrent ref edit not preserved", err)
 	}
