@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func init() {
@@ -19,7 +20,23 @@ func init() {
 	}
 }
 
+func localProcNamespace(proc fs.FS) bool {
+	status, err := fs.ReadFile(proc, "self/status")
+	if err != nil {
+		return false
+	}
+	for line := range strings.SplitSeq(string(status), "\n") {
+		if ids, ok := strings.CutPrefix(line, "NStgid:"); ok {
+			return strings.TrimSpace(ids) == strconv.Itoa(os.Getpid())
+		}
+	}
+	return false
+}
+
 func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {
+	if !localProcNamespace(proc) {
+		return groupUnobserved
+	}
 	entries, err := fs.ReadDir(proc, ".")
 	if err != nil {
 		return groupUnobserved
@@ -29,11 +46,17 @@ func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {
 	incomplete := false
 	for _, entry := range entries {
 		name := entry.Name()
-		if _, err := strconv.Atoi(name); err != nil {
+		pid, err := strconv.Atoi(name)
+		if err != nil || pid <= 0 {
 			continue
 		}
 		state, err := linuxTaskState(proc, name, group)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			if errors.Is(err, fs.ErrPermission) {
+				if actual, err := syscall.Getpgid(pid); err == nil && actual != pgid {
+					continue
+				}
+			}
 			incomplete = true
 		}
 		if state == "" {

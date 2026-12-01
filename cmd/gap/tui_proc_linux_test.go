@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -41,7 +42,7 @@ func TestTUIRunProcGroupObservation(t *testing.T) {
 		{"live worker", map[string]string{"9/stat": "9 (leader) Z 1 7", "9/task/10/stat": "10 (worker) S 1 7"}, groupLive},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			proc := fstest.MapFS{}
+			proc := localProcFixture()
 			for path, stat := range tc.files {
 				proc[path] = &fstest.MapFile{Data: []byte(stat)}
 			}
@@ -49,6 +50,71 @@ func TestTUIRunProcGroupObservation(t *testing.T) {
 				t.Fatalf("observation = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func localProcFixture() fstest.MapFS {
+	return fstest.MapFS{"self/status": {Data: []byte("NStgid:\t" + strconv.Itoa(os.Getpid()) + "\n")}}
+}
+
+func zombieProcFixture(group int) fstest.MapFS {
+	proc := localProcFixture()
+	pid := strconv.Itoa(os.Getpid() + 1)
+	stat := &fstest.MapFile{Data: []byte(pid + " (hook) Z 1 " + strconv.Itoa(group))}
+	proc[pid+"/stat"], proc[pid+"/task/"+pid+"/stat"] = stat, stat
+	return proc
+}
+
+func TestTUIRunProcGroupNeedsLocalNamespace(t *testing.T) {
+	pid := strconv.Itoa(os.Getpid())
+	for _, status := range []string{"", "NStgid:\t" + strconv.Itoa(os.Getpid()+1), "NStgid:\t" + pid + "\t" + pid} {
+		proc := zombieProcFixture(7)
+		proc["self/status"].Data = []byte(status)
+		if got := linuxObserveGroup(proc, 7); got != groupUnobserved {
+			t.Errorf("self/status %q: observation = %v, want inconclusive", status, got)
+		}
+	}
+}
+
+func TestTUIRunForeignProcDoesNotHideHook(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	observeGroup = func(pgid int) groupObservation {
+		proc := zombieProcFixture(pgid)
+		proc["self/status"].Data = []byte("NStgid:\t1\t" + strconv.Itoa(os.Getpid()) + "\n")
+		hook := strconv.Itoa(os.Getpid() + 2)
+		proc[hook+"/stat"] = &fstest.MapFile{Data: []byte(hook + " (hook) S 1 " + strconv.Itoa(pgid+1))}
+		return linuxObserveGroup(proc, pgid)
+	}
+	checkResistantHookCleanup(t)
+}
+
+type deniedStatFS struct {
+	fstest.MapFS
+	denied string
+}
+
+func (f deniedStatFS) ReadFile(path string) ([]byte, error) {
+	if path == f.denied {
+		return nil, fs.ErrPermission
+	}
+	return f.MapFS.ReadFile(path)
+}
+
+func TestTUIRunProcGroupRestrictedStat(t *testing.T) {
+	pid := strconv.Itoa(os.Getpid())
+	group := syscall.Getpgrp()
+	for _, tc := range []struct {
+		pid  string
+		pgid int
+		want groupObservation
+	}{{pid, group + 1, groupZombies}, {pid, group, groupUnobserved}, {"2147483647", group, groupUnobserved}} {
+		proc := zombieProcFixture(tc.pgid)
+		path := tc.pid + "/stat"
+		proc[path] = &fstest.MapFile{}
+		if got := linuxObserveGroup(deniedStatFS{proc, path}, tc.pgid); got != tc.want {
+			t.Errorf("reading restricted %s, target group %d: got %v, want %v", path, tc.pgid, got, tc.want)
+		}
 	}
 }
 
@@ -84,8 +150,9 @@ func TestTUIRunEscalatesAfterThreadLeaderExits(t *testing.T) {
 	if err := c.settle(); err == nil || !strings.Contains(err.Error(), "group was sent SIGKILL") {
 		t.Fatalf("cleanup with a surviving worker: %v", err)
 	}
-	if killGroup(pid) {
-		t.Fatal("reported SIGKILL for a group containing only a zombie")
+	wantReport := !localProcNamespace(os.DirFS("/proc"))
+	if reported := killGroup(pid); reported != wantReport {
+		t.Fatalf("SIGKILL reported for unreaped group: %t, want %t", reported, wantReport)
 	}
 	if err := c.Wait(); err == nil || c.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 		t.Fatalf("hook wait status = %v, error = %v", c.ProcessState, err)
