@@ -265,7 +265,7 @@ func writeAddConfig(home, projectRoot, id string, global bool, base componentCon
 	if global {
 		return writeAtomic(userConfigFile(home), user)
 	}
-	initial := "profile = \"project\"\nslug = " + tomlString(filepath.Base(projectRoot)) + "\n"
+	initial := initialProjectConfig(projectRoot, "project")
 	project, err := updatedConfig(projectConfigFile(projectRoot), initial, id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Load = "project"
 		return mergeSelection(cc, declared, sel)

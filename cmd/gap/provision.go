@@ -8,9 +8,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 )
+
+func initialProjectConfig(root, profile string) string {
+	return "profile = " + tomlString(profile) + "\nslug = " + tomlString(filepath.Base(root)) + "\n"
+}
 
 func initProject(root, profile string, adopt bool) error {
 	if adopt {
@@ -26,7 +29,7 @@ func initProject(root, profile string, adopt bool) error {
 	if err != nil && !newConfig {
 		return fmt.Errorf("read project configuration %s: %w", config, err)
 	}
-	configText := "profile = " + strconv.Quote(profile) + "\nslug = " + strconv.Quote(filepath.Base(root)) + "\n"
+	configText := initialProjectConfig(root, profile)
 	if !newConfig {
 		b, err := os.ReadFile(config)
 		if err != nil {

@@ -302,7 +302,7 @@ func ensureProjectConfig(root string) error {
 	if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
 		return err
 	}
-	if err := writeAtomic(path, "profile = \"project\"\nslug = "+fmt.Sprintf("%q", filepath.Base(root))+"\n"); err != nil {
+	if err := writeAtomic(path, initialProjectConfig(root, "project")); err != nil {
 		return err
 	}
 	noteProject(root)

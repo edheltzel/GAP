@@ -238,7 +238,7 @@ func TestSyncRejectsExtraArgs(t *testing.T) {
 }
 
 func TestInitUsesParsedDirectory(t *testing.T) {
-	for _, dir := range []string{".", "project", "--adopt", "--other", "-x"} {
+	for _, dir := range []string{".", "project", "project\t", "--adopt", "--other", "-x"} {
 		for _, adopt := range []bool{false, true} {
 			name := dir
 			if adopt {

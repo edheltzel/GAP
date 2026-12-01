@@ -96,7 +96,10 @@ func typeKeys(m *tuiModel, keys ...string) {
 }
 
 func TestTUIEditSavesToProject(t *testing.T) {
-	home, project := t.TempDir(), t.TempDir()
+	home, project := t.TempDir(), filepath.Join(t.TempDir(), "project\t")
+	if err := os.Mkdir(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	m := newTUIModel(home, t.TempDir(), project, darkPalette)
 	m.runner = &fakeRunner{}
 	m.loadQuick = func() loadedMsg { return loadedMsg{} }
@@ -114,6 +117,10 @@ func TestTUIEditSavesToProject(t *testing.T) {
 	b, err := os.ReadFile(projectConfigFile(project))
 	if err != nil {
 		t.Fatal(err)
+	}
+	config, err := parseTOML(string(b))
+	if err != nil || config["slug"] != filepath.Base(project) {
+		t.Fatalf("wrong project slug: %q (%v)", b, err)
 	}
 	for _, want := range []string{"profile = \"project\"", "[components.echo]", "enabled = false", "color = \"#FF79C6\""} {
 		if !strings.Contains(string(b), want) {
