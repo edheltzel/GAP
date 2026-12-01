@@ -138,6 +138,7 @@ func syncAll(opts syncOptions) error {
 			progressStep{Label: "skills: upgrade unedited"},
 			progressStep{Label: "skills: install missing"},
 			progressStep{Label: "skills: check drift"},
+			progressStep{Label: "search index"},
 		)
 	}
 	bar.plan(planSteps)
@@ -252,6 +253,10 @@ func syncAll(opts syncOptions) error {
 	}
 	if err != nil {
 		return err
+	}
+	if len(d.Components) > 0 {
+		bar.step("search index", nil)
+		bar.mark(indexAfterSync(home, projectRoot, d, pins))
 	}
 	if skillsOK {
 		if err := recordDeclarativeInstalls(home, projectRoot, d, ownedCommands, mcpFailures); err != nil {

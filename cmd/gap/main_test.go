@@ -29,6 +29,19 @@ func writeTldrPackage(t *testing.T, repo string) {
 	}
 }
 
+func writeFindPackage(t *testing.T, repo string) {
+	t.Helper()
+	sources, err := filepath.Glob(filepath.Join("..", "..", "internal", "find", "*.go"))
+	if err != nil || len(sources) == 0 {
+		t.Fatalf("internal/find sources: %v", err)
+	}
+	for _, src := range sources {
+		if !strings.HasSuffix(src, "_test.go") {
+			write(t, filepath.Join(repo, "internal", "find", filepath.Base(src)), readString(t, src))
+		}
+	}
+}
+
 func TestMain(m *testing.M) {
 	for _, key := range []string{"JCODE_HOME", "XDG_CONFIG_HOME", "GH_HOST", "INSTALL_INTERNAL_SKILLS", "AI_AGENT", "CURSOR_TRACE_ID", "CURSOR_AGENT", "CURSOR_EXTENSION_HOST_ROLE", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "AUGMENT_AGENT", "OPENCODE", "OPENCODE_CLIENT", "CLAUDECODE", "CLAUDE_CODE", "CLAUDE_CODE_IS_COWORK", "REPL_ID", "COPILOT_MODEL", "COPILOT_ALLOW_ALL", "COPILOT_GITHUB_TOKEN"} {
 		if err := os.Unsetenv(key); err != nil {
@@ -718,6 +731,7 @@ func TestSyncEndToEnd(t *testing.T) {
 		write(t, filepath.Join(clone, "cmd", "gap", rel), readString(t, src))
 	}
 	writeTldrPackage(t, clone)
+	writeFindPackage(t, clone)
 	bin := filepath.Join(tmp, "gap")
 	build := exec.Command("go", "build", "-o", bin, "./cmd/gap")
 	build.Dir = clone

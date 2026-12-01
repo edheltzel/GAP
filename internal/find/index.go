@@ -92,6 +92,7 @@ type SegmentInfo struct {
 	Commit  string   `json:"commit"`
 	Skills  []string `json:"skills"`
 	Vectors string   `json:"vectors"`
+	Chunks  int      `json:"chunks"`
 	Stale   bool     `json:"stale,omitempty"`
 }
 
