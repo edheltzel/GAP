@@ -67,6 +67,27 @@ func TestMCPServerDanglingInternalLink(t *testing.T) {
 	}
 }
 
+func TestMCPServerUnreadableStoreRetainsInventory(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	p := a.Project
+	h := strings.Repeat("a", 40)
+	write(t, userConfigFile(p.Home), "[components.demo]\nrepo = \"github.com/example/demo\"\nref = \"next\"\n")
+	if e := writeLock(userConfigDir(p.Home), lockFile{Components: map[string]lockEntryM1{"demo": {Commit: h, Tree: h, Ref: "next"}}}); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.MkdirAll(filepath.Join(storePath(p.Home, "demo", h), ".git"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	data, e := a.inventory(t.Context(), "status")
+	if e != nil {
+		t.Fatal(e)
+	}
+	rows := data.(gapFields)["packages"].([]gapPackageRow)
+	if len(rows) != 1 || rows[0].Store != storeChanged {
+		t.Fatal(rows)
+	}
+}
+
 func TestMCPServerCompletedDestinationIsAPostcondition(t *testing.T) {
 	a, base := mcpReadFixture(t)
 	p := gapMutationPlan{}

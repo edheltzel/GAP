@@ -304,7 +304,14 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			}
 			saved, e := gapFingerprint(ctx, filepath.Join(base, backup), false)
 			if e != nil || saved != before {
-
+				if live, err := gapFingerprint(ctx, dest, false); err == nil && live == want {
+					if err := gapRenameWith(root, backup, rel, gapSwap); err != nil {
+						return true, errMutationUncertain
+					}
+				}
+				if syncGapDir(root, filepath.Dir(rel)) != nil || syncGapDir(root, filepath.Dir(backup)) != nil {
+					return true, errMutationUncertain
+				}
 				return true, &axiError{Code: "MUTATION_CONFLICT", Message: "Displaced file changed during staging."}
 			}
 		} else if e = gapExclusive(root, stage, rel); e != nil {

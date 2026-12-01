@@ -14,7 +14,7 @@ type gapPackageView struct {
 	hooks     int
 }
 
-func (p gapProject) packageViews(ctx context.Context, filter ...func(string, component) bool) (map[string]gapPackageView, error) {
+func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...func(string, component) bool) (map[string]gapPackageView, error) {
 	d, lk, e := p.config(true)
 	if e != nil {
 		return nil, e
@@ -38,9 +38,19 @@ func (p gapProject) packageViews(ctx context.Context, filter ...func(string, com
 			if err := gapKnownParent(p.Home, dir); err != nil {
 				return nil, err
 			}
-			v.state, e = gapStoreCheck(ctx, dir, v.pin.Tree)
+			if scratch != "" {
+				dir, v.state, e = gapCaptureStore(ctx, p.Home, dir, scratch, v.pin.Commit, v.pin.Tree)
+			} else {
+				v.state, e = gapStoreCheck(ctx, dir, v.pin.Tree)
+			}
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			if e != nil {
-				return nil, e
+				if scratch != "" {
+					return nil, e
+				}
+				v.state = storeChanged
 			}
 			if v.state == storeOK {
 				c, e = applyManifest(c, dir)
@@ -74,7 +84,7 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 	if e != nil {
 		return nil, nil, e
 	}
-	views, e := p.packageViews(ctx)
+	views, e := p.packageViews(ctx, "")
 	if e != nil {
 		return nil, nil, e
 	}

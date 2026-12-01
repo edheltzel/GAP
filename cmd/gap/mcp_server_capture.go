@@ -77,6 +77,9 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		if name == "." || name == ".git" || name == ".git/objects" {
 			return nil
 		}
+		if !strings.HasPrefix(name, ".git/") && gapGitSegment(name) {
+			return errors.New("reserved git metadata path")
+		}
 		if strings.HasPrefix(name, ".git/") && name != ".git/shallow" {
 			sub, ok := strings.CutPrefix(name, ".git/objects/")
 			if !ok || sub == "info" {

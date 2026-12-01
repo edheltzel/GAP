@@ -81,7 +81,7 @@ func (a gapReadApp) doctor(ctx context.Context, ids []string, allowHooks, runHoo
 		return plan, err
 	}
 	plan.Expected = digest
-	views, err := p.packageViews(ctx, func(id string, c component) bool {
+	views, err := p.packageViews(ctx, "", func(id string, c component) bool {
 		if len(ids) == 0 {
 			return !c.Disabled
 		}

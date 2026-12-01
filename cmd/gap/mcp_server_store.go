@@ -97,8 +97,11 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 			if e != nil {
 				return e
 			}
+			if filepath.IsAbs(target) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) || gapGitSegment(target) {
+				return changed
+			}
 			real, e := filepath.EvalSymlinks(path)
-			if os.IsNotExist(e) && filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) && !filepath.IsAbs(target) {
+			if os.IsNotExist(e) && filepath.Clean(target) == target {
 				parent := filepath.Join(filepath.Dir(path), target)
 				for {
 					_, err := os.Lstat(parent)
@@ -113,12 +116,10 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 				return changed
 			}
 			resolved, e := filepath.Rel(dir, real)
-			if e != nil || !filepath.IsLocal(resolved) || resolved == ".git" || strings.HasPrefix(resolved, ".git"+string(filepath.Separator)) {
+			if e != nil || !filepath.IsLocal(resolved) || gapGitSegment(resolved) {
 				return changed
 			}
-			if !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) || filepath.IsAbs(target) {
-				return changed
-			}
+
 			fmt.Fprintf(h, "blob %d\x00%s", len(target), target)
 		default:
 			return changed
@@ -135,4 +136,13 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 		return "", err
 	}
 	return storeOK, nil
+}
+
+func gapGitSegment(path string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
+		if strings.EqualFold(part, ".git") {
+			return true
+		}
+	}
+	return false
 }

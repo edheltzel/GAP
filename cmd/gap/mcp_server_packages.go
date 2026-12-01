@@ -298,7 +298,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		touchState = true
 	}
 	if touchLedger || checkClaims {
-		views, e := p.packageViews(ctx, func(id string, _ component) bool { _, staged := selected[id]; return !staged })
+		views, e := p.packageViews(ctx, scratch, func(id string, _ component) bool { _, staged := selected[id]; return !staged })
 		if e != nil {
 			return e
 		}

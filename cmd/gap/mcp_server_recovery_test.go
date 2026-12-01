@@ -44,6 +44,33 @@ func TestMCPServerRetainsDisplacedFilesAndRejectsLateCreation(t *testing.T) {
 	}
 }
 
+func TestMCPServerExchangePreservesLateEdit(t *testing.T) {
+	a, base := mcpReadFixture(t)
+	target := filepath.Join(a.Project.Root, "config")
+	write(t, target, "registered")
+	p := gapMutationPlan{}
+	changes := gapChanges{plan: &p, scratch: base, targets: map[string]bool{}}
+	if e := changes.file(t.Context(), "config", a.Project.Root, target, "replacement", true); e != nil {
+		t.Fatal(e)
+	}
+	swap := gapSwap
+	t.Cleanup(func() { gapSwap = swap })
+	called := false
+	gapSwap = func(from int, x string, to int, y string) error {
+		if !called {
+			called = true
+			if readString(t, target) != "registered" {
+				t.Fatal("inventory not continuously readable")
+			}
+			write(t, target, "updated registration")
+		}
+		return swap(from, x, to, y)
+	}
+	if _, e := p.Steps[0].Apply(t.Context()); !called || e == nil || readString(t, target) != "updated registration" {
+		t.Fatal(called, e, readString(t, target))
+	}
+}
+
 func TestMCPServerDetectsOutOfPlanConfigWrites(t *testing.T) {
 	a, _ := mcpReadFixture(t)
 	p := a.Project
