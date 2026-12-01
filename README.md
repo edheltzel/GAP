@@ -181,6 +181,7 @@ Captured from the real TUI in an isolated demo home with two local example packa
 | `d` | Remove the marked packages you added, or the selected one, after one confirmation that lists every id. Each runs `gap remove <id>`: the uninstall hook runs and files move to `~/.gap/backups/` |
 | `x` | Disable or enable a distro package after a confirmation. It writes `enabled = false` or `enabled = true` under `[components.<id>]` in `~/.config/gap/gap.toml` |
 | `f` | Forget a project from the registry |
+| `y` | On the Projects view or a project's details, copy the selected project's lock fix command to the clipboard (OSC 52), whole and unwrapped |
 | `r` | Refresh |
 | `q` | Quit |
 
@@ -385,7 +386,7 @@ load = "project"
 files = ["astro.config.*", "apps/site/astro.config.*"]
 ```
 
-Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package.
+Overrides never write either lock. If an overridden `ref` differs from the locked ref, the command stops: use `gap pin <id>@<ref>` for a distro package, or [`gap update <id>`](#add-a-package) for a user package. On the TUI Projects view, that hint for a project other than the one `gap tui` started in begins with `cd <its folder> &&`, so it works pasted anywhere, and `y` copies it. A project folder inside another Git repo gets no command: gap uses that root's settings there, so the hint says to check the ref with `gap status` from the root.
 
 ### Choose what syncs
 
@@ -448,7 +449,7 @@ A source is `owner/repo`, `owner/repo/path/to/skills`, a GitHub, GitLab, or Azur
 
 `gap add` resolves the ref (the default branch unless the source names one), locks the commit in `~/.config/gap/gap.lock`, records the repo in `~/.config/gap/gap.toml`, and installs the selected skills. A repo with a [`gap-utility.toml`](#publish-a-package) offers the skills its manifest lists and also installs its commands, MCP servers, and hooks; without one, add finds skills the way skills.sh does. Add reads nothing outside the locked checkout: a skill folder, `SKILL.md`, search folder, or discovery file (`skills-lock.json`, `skills.sh.json`, `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`) that resolves outside it through a symlink is skipped unread. These files are yours: they never touch the distro's `gap.toml` or `gap.lock`, and the sync merge gate does not cover them. An id the distro already uses is refused, even when disabled. `policy` and `manifest` are reserved ids. A skill name another package already installs in the same place is refused; `--rename` installs it under another name. A per-skill `load = "project"` is available only to distro packages. Disabling a package skips installation while keeping it available to `gap list`, `gap update`, and `gap remove`.
 
-Running `gap add` again for the same id merges: the new skills, agents, and subagents join the recorded ones, and the latest copy mode applies to every unedited installed skill. A package added per project keeps its locked commit when you add it to another project; `gap update` moves the locked version. A different repo, path, ref, or scope under the same id is refused with the `--id` to use instead. Add prints the installation summary and asks before it writes, then confirms the package id, ref, and commit, and flags skipped installation steps when registration succeeded but installation is incomplete.
+Running `gap add` again for the same id merges: the new skills, agents, and subagents join the recorded ones, and the latest copy mode applies to every unedited installed skill. A package added per project keeps its locked commit when you add it to another project; `gap update` moves the locked version. A different repo, path, ref, or scope under the same id is refused with the `--id` to use instead. Inside a project whose `.gap/gap.toml` sets the package's `ref`, the re-add compares and locks that ref, the one `gap update` locks there, and leaves the ref in `~/.config/gap/gap.toml` as it was. Add prints the installation summary and asks before it writes, then confirms the package id, ref, and commit, and flags skipped installation steps when registration succeeded but installation is incomplete.
 
 ```toml
 # ~/.config/gap/gap.toml, as written by gap add -g owner/repo -s web-design -a claude-code -a codex

@@ -372,6 +372,32 @@ func lockRepair(id string, c component) string {
 	return "gap pin " + word
 }
 
+type lockRepairError struct {
+	reason string
+	id     string
+	c      component
+	dir    string
+	top    string
+}
+
+func (e *lockRepairError) command() string {
+	if e.top != "" {
+		return ""
+	}
+	fix := lockRepair(e.id, e.c)
+	if e.dir != "" {
+		fix = "cd " + shellQuote(e.dir) + " && " + fix
+	}
+	return fix
+}
+
+func (e *lockRepairError) Error() string {
+	if e.top != "" {
+		return fmt.Sprintf("%s; this folder is inside the Git repo %s, and gap uses that root's settings, so check the ref with gap status there", e.reason, e.top)
+	}
+	return fmt.Sprintf("%s; run `%s`", e.reason, e.command())
+}
+
 func shellSpecial(r rune) bool {
 	return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("@%+=:,./_-", r))
 }
@@ -637,7 +663,7 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 		delete(lk.Components, id)
 		if pin, ok := userLk.Components[id]; ok {
 			if pin.Ref != c.Ref {
-				return distro{}, lockFile{}, fmt.Errorf("package %s requests ref %s but the user lock has %s; run `%s`", id, c.Ref, pin.Ref, lockRepair(id, c))
+				return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but the user lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
 			}
 			c.RefOverride = false
 			d.Components[id] = c
@@ -646,7 +672,7 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 	}
 	for id, c := range d.Components {
 		if pin, exists := lk.Components[id]; exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
-			return distro{}, lockFile{}, fmt.Errorf("package %s requests ref %s but gap.lock has %s; run `%s`", id, c.Ref, pin.Ref, lockRepair(id, c))
+			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
 		}
 	}
 	if err := loadLocalManifests(home, d, lk, stores); err != nil {
