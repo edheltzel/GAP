@@ -66,7 +66,7 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	defer dst.Close()
 	captured, e := gapCaptureEntries(ctx, src, dst, scratch)
 	if e != nil {
-		return "", "", e
+		return captureFailure(e)
 	}
 	actual, e := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
 	if e != nil || tree != "" && tree != actual {
@@ -79,7 +79,7 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	if e == nil && state == storeOK {
 		current, err := gapCaptureEntries(ctx, src, nil, scratch)
 		if err != nil {
-			return "", "", err
+			return captureFailure(err)
 		}
 		live, err := base.Lstat(rel)
 		if os.IsNotExist(err) {
@@ -95,13 +95,51 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	return path, state, e
 }
 
+var errCaptureChanged = errors.New("checkout changed during capture")
+var errCaptureMissing = errors.New("checkout entry disappeared")
+
+func captureReadError(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(errCaptureMissing, err)
+	}
+	return err
+}
+
+func captureFailure(err error) (string, string, error) {
+	switch {
+	case errors.Is(err, errCaptureMissing):
+		return "", storeMissing, nil
+	case errors.Is(err, errCaptureChanged):
+		return "", storeChanged, nil
+	default:
+		return "", "", err
+	}
+}
+
+type captureEntry struct {
+	name string
+	info os.FileInfo
+}
+
+func sameEntryMetadata(a, b os.FileInfo) bool {
+	return os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+}
+
 func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) ([]byte, error) {
 	digest := sha256.New()
 	var size int64
 	entries := 0
+	var checked []captureEntry
+	entryInfo := func(name string, d fs.DirEntry) (os.FileInfo, error) {
+		info, err := d.Info()
+		if err == nil && dst == nil {
+			checked = append(checked, captureEntry{name, info})
+		}
+		return info, captureReadError(err)
+	}
 	e := fs.WalkDir(src.FS(), ".", func(name string, d fs.DirEntry, e error) error {
 		if e != nil {
-			return e
+			return captureReadError(e)
 		}
 		if e := ctx.Err(); e != nil {
 			return e
@@ -111,29 +149,42 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) (
 			return errors.New("checkout entry limit exceeded")
 		}
 		if name == "." || name == ".git" || name == ".git/objects" {
-			if !d.IsDir() {
+			info, err := entryInfo(name, d)
+			if err != nil {
+				return err
+			}
+			if !info.IsDir() {
 				return errors.New("invalid checkout directory")
 			}
 			fmt.Fprintf(digest, "dir %q\n", name)
 			return nil
 		}
 		if name == ".git/config" {
-			st, e := d.Info()
-			if e != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
+			st, e := entryInfo(name, d)
+			if e != nil {
+				return e
+			}
+			if !st.Mode().IsRegular() || st.Size() > 1<<20 {
 				return errors.New("invalid checkout metadata")
 			}
 			f, e := src.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 			if e != nil {
-				return e
+				return captureReadError(e)
 			}
 			defer f.Close()
 			actual, e := f.Stat()
-			if e != nil || !os.SameFile(actual, st) {
-				return errors.New("checkout metadata changed")
+			if e != nil {
+				return e
+			}
+			if !sameEntryMetadata(actual, st) {
+				return errCaptureChanged
 			}
 			b, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-			if e != nil || int64(len(b)) != st.Size() {
-				return errors.New("checkout metadata changed")
+			if e != nil {
+				return e
+			}
+			if int64(len(b)) != st.Size() {
+				return errCaptureChanged
 			}
 			fmt.Fprintf(digest, "config %d\n", len(b))
 			digest.Write(b)
@@ -169,7 +220,7 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) (
 			}
 		}
 		name = filepath.FromSlash(name)
-		info, e := d.Info()
+		info, e := entryInfo(name, d)
 		if e != nil {
 			return e
 		}
@@ -186,7 +237,7 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) (
 			}
 			link, e := src.Readlink(name)
 			if e != nil {
-				return e
+				return captureReadError(e)
 			}
 			fmt.Fprintf(digest, "link %q %q\n", name, link)
 			if dst == nil {
@@ -200,12 +251,15 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) (
 			}
 			f, e := src.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 			if e != nil {
-				return e
+				return captureReadError(e)
 			}
 			defer f.Close()
 			actual, e := f.Stat()
-			if e != nil || !actual.Mode().IsRegular() || !os.SameFile(actual, info) {
-				return errors.New("checkout changed during capture")
+			if e != nil {
+				return e
+			}
+			if !sameEntryMetadata(actual, info) {
+				return errCaptureChanged
 			}
 			fmt.Fprintf(digest, "file %q %d %d\n", name, actual.Mode().Perm(), info.Size())
 			var writer io.Writer = digest
@@ -228,12 +282,28 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) (
 				return e
 			}
 			if n != info.Size() {
-				return errors.New("checkout changed during capture")
+				return errCaptureChanged
 			}
 			return nil
 		default:
 			return errors.New("unexpected checkout entry")
 		}
 	})
-	return digest.Sum(nil), e
+	if e != nil {
+		return nil, e
+	}
+	for i := len(checked) - 1; i >= 0; i-- {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		entry := checked[i]
+		info, err := src.Lstat(entry.name)
+		if err != nil {
+			return nil, captureReadError(err)
+		}
+		if !sameEntryMetadata(entry.info, info) {
+			return nil, errCaptureChanged
+		}
+	}
+	return digest.Sum(nil), nil
 }
