@@ -189,6 +189,31 @@ func TestReaddConfiguredSkillScope(t *testing.T) {
 	}
 }
 
+func TestGlobalReaddPreservesConfiguredHomeSkillFromSeparateProject(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addGlobalArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"shared\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "shared", "SKILL.md"), "---\nname: shared\ndescription: candidate\n---\nreplacement\n")
+	commitAll(t, e.remote)
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"shared\"]\n[components.dist.skills.shared]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n")
+	write(t, filepath.Join(e.home, "astro.config.mjs"), "")
+	path := filepath.Join(e.home, ".agents", "skills", "shared", "SKILL.md")
+	const original = "---\nname: shared\ndescription: home owner\n---\noriginal home skill\n"
+	write(t, path, original)
+
+	for _, root := range []string{e.home, e.project} {
+		t.Chdir(root)
+		stderr := expectAddExit(t, 1, append(args, "-s", "shared"))
+		if !strings.Contains(stderr, "skill shared is already installed by dist") {
+			t.Errorf("re-add from %s did not name the configured owner: %s", root, stderr)
+		}
+		if got := readString(t, path); got != original {
+			t.Errorf("re-add from %s replaced the home skill with %q", root, got)
+		}
+	}
+}
+
 func TestReaddMaskedProjectOwnerAtHome(t *testing.T) {
 	e := newUtilityEnv(t, readdManifest)
 	e.project = e.home

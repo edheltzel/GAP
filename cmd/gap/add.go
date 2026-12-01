@@ -1226,7 +1226,7 @@ func (r *addRun) guard() error {
 	}
 	baseOwners := skillOwners{}
 	if global {
-		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, r.projectRoot, baseOwners); err != nil {
+		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, r.home, baseOwners); err != nil {
 			return err
 		}
 	}
