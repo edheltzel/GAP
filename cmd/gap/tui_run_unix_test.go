@@ -188,14 +188,19 @@ read ok < ready
 }
 
 func TestTUIRunCleanExitFailsWhenAHookExitsOnSignal(t *testing.T) {
-	tuiHook(t, 300*time.Millisecond, `
-(trap 'exit 0' TERM; /bin/sleep 30 & echo > ready; wait) >/dev/null 2>&1 &
+	dir := tuiHook(t, 2*time.Second, `
+(trap 'echo TERM > received; exit 0' TERM; trap '' INT; exec 3<>gate; echo > ready; read -r ok <&3) >/dev/null 2>&1 &
+echo "$$,$!" > pids
 read ok < ready
 `)
+	fifo(t, filepath.Join(dir, "gate"))
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
-	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent an interrupt") {
-		t.Fatalf("done = %+v err %v", done, done[0].err)
+	ack, err := os.ReadFile(filepath.Join(dir, "received"))
+	if len(done) != 1 || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent an interrupt") || string(ack) != "TERM\n" {
+		pids := strings.TrimSpace(readString(t, filepath.Join(dir, "pids")))
+		states, psErr := exec.Command("ps", "-o", "pid,ppid,pgid,stat,comm", "-p", pids).CombinedOutput()
+		t.Fatalf("cleanup: %v; done = %+v; TERM acknowledgment = %q (%v); process states for %s (%v):\n%s", done[0].err, done, ack, err, pids, psErr, states)
 	}
 }
 
