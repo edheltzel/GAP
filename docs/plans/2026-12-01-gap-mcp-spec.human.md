@@ -17,7 +17,7 @@ Give local and remote agents a small MCP surface without turning GAP into a remo
 | stdio | read-only | spawning OS user plus GAP policy |
 | Streamable HTTP | read-only | loopback or verified tailnet, bearer token, exact Host and Origin checks |
 | mutations | off | operator startup permission, per-call confirmation, preflight, lock, receipt |
-| hooks | off | separate operator permission plus existing exact trust |
+| hooks | never run in M2 | refuse the whole operation before writing, even if both opt-ins are present |
 
 ## Tool surface
 
@@ -29,7 +29,11 @@ Give local and remote agents a small MCP surface without turning GAP into a remo
 
 Every tool has its own closed, bounded output schema. Success and domain errors both return schema-validated structured content; domain errors carry `data: null` and MCP `isError: true` rather than an arbitrary object. Because SDK v1.9.0's typed helper skips output validation for error results, M2 must explicitly validate this branch through a low-level handler or reviewed wrapper.
 
-## Now
+## Approved M2 amendment
+
+M1 passed independent review and the operator approved M2. Master has repository trust, not hook-content approvals. A selected action that needs a hook returns `UNTRUSTED_HOOK` naming the package and `hook approval not available in M2`. It changes nothing. Hook-free actions and reads can proceed. Tested refusal unblocks transport wiring. A local CLI for exact-content approval receipts is future work, not part of this release. This supersedes the earlier review gate and hook opt-in design below.
+
+## Original M1 snapshot
 
 - M1 design is drafted from local `gap-axi` commit `a072f76f`.
 - Current AXI has structured output but no shared concurrent typed core. M2 must build request-scoped adapters before server wiring.

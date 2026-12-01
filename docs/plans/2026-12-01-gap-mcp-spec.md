@@ -1,9 +1,15 @@
 # GAP MCP M1 Design and Safety Specification
 
 Date: 2026-12-01
-Status: M1 design draft revised after independent review, ready for re-review. M2 is blocked.
+Status: M1 independently passed; the operator approved M2. The M2 amendment below supersedes the original hook execution and wiring gates wherever they appear.
 Base reviewed: local `gap-axi` commit `a072f76f`.
 Owner task: existing coordinator-managed `id:gap-mcp`.
+
+## M2 amendment: no hook execution
+
+On merged AXI `01413d25`, repository and owner grants authorize sources, not specific hook content. A locked tree proves integrity, not operator approval. M2 therefore executes **no package hooks or installers**, even with both `--allow-hooks` and `run_hooks: true`. Preflight every selected package before any managed write. If the requested operation would run a hook, return `UNTRUSTED_HOOK`, name the package, say `hook approval not available in M2`, and report `not_started`, `mutated: false`, with no partial run. Doctor's no-hook checks may run. Hook-free actions and all six read tools remain available. No API creates or widens trust.
+
+This supersedes the hook opt-in and exact-approval execution cases in the original M1 decision table, schemas' explanatory text, prerequisites, threat controls and verification list. Test denial even with both opt-ins and existing repository or distro trust, with a clean fixture unchanged. Transport wiring requires this tested refusal, not an approval authority. Future work would require a separately reviewed local CLI approval receipt binding the operation, package, verified tree and hook command. Do not implement that authority in M2. The AXI merge otherwise changed output-flag binding and retry formatting only.
 
 ## Outcome
 
