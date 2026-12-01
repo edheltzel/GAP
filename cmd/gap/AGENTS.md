@@ -22,7 +22,7 @@
 
 ## Local Contracts
 
-TUI Stop interrupts the job's process group and skips queued jobs. A stopped step with a nonzero exit code is cancelled. After an uncancelled command exits, a hook left in its group fails the step without replacing a nonzero command exit status. Cleanup reports the signal the kernel accepted, not an orphan's exit status. If the group disappears before a signal succeeds, report that instead. A writer outside the group can hold the output pipe open without failing the step.
+TUI Stop interrupts the job's process group and skips queued jobs. A stopped step with a nonzero exit code is cancelled. After an uncancelled command exits, a hook left in its group fails the step without replacing a nonzero command exit status. Cleanup reports the signal the kernel accepted, not an orphan's exit status. On Linux, a zombie leader can still have live workers; escalate for those workers, but not for a group of zombies. If the group disappears before a signal succeeds, report that instead. A writer outside the group can hold the output pipe open without failing the step.
 
 User-facing text (help, reports, errors, TUI) names four things: policy, command, skill, and package. A recorded commit is a lock or locked version. "Component", "utility", and "pin" stay in code, config keys (`[components]`, `pin = true`), the `gap-utility.toml` file name, and the `gap pin` command. `TestHelpUsesUserTerms` fails on either word in command help.
 
