@@ -22,6 +22,8 @@
 
 ## Local Contracts
 
+TUI Stop sends TERM and INT to the job's process group. A hook that exits on those signals is reported as interrupted, not killed, even if the grace timer expires while `groupGone` confirms the exit. A writer outside the group can hold the output pipe open, but does not make an otherwise successful step fail.
+
 User-facing text (help, reports, errors, TUI) names four things: policy, command, skill, and package. A recorded commit is a lock or locked version. "Component", "utility", and "pin" stay in code, config keys (`[components]`, `pin = true`), the `gap-utility.toml` file name, and the `gap pin` command. `TestHelpUsesUserTerms` fails on either word in command help.
 
 Installation, source checkout selection, and update requirements: [Install `gap`](../../README.md#install-gap).

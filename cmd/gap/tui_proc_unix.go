@@ -28,8 +28,9 @@ func interruptGroup(pgid int) error {
 	return term
 }
 
-func killGroup(pgid int) {
-	syscall.Kill(-pgid, syscall.SIGKILL)
+func killGroup(pgid int) bool {
+	alive := groupAlive(pgid)
+	return syscall.Kill(-pgid, syscall.SIGKILL) == nil && alive
 }
 
 var groupAlive = func(pgid int) bool { return syscall.Kill(-pgid, 0) == nil }

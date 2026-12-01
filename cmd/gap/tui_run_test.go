@@ -52,7 +52,7 @@ func trustedUtilities(t *testing.T, e *utilityEnv, ids ...string) {
 	})
 }
 
-func collect(t *testing.T, r jobRunner, jobs []tuiJob, onStart func(int)) []tea.Msg {
+func collect(t *testing.T, r jobRunner, jobs []tuiJob, onMsg func(tea.Msg)) []tea.Msg {
 	t.Helper()
 	ch := make(chan tea.Msg, 1024)
 	r.start(jobs, func(msg tea.Msg) { ch <- msg })
@@ -62,8 +62,8 @@ func collect(t *testing.T, r jobRunner, jobs []tuiJob, onStart func(int)) []tea.
 		select {
 		case msg := <-ch:
 			msgs = append(msgs, msg)
-			if s, ok := msg.(jobStartedMsg); ok && onStart != nil {
-				onStart(s.i)
+			if onMsg != nil {
+				onMsg(msg)
 			}
 			if _, ok := msg.(jobsFinishedMsg); ok {
 				return msgs
@@ -121,12 +121,12 @@ func TestTUIRunBatchKeepsGoing(t *testing.T) {
 func TestTUIRunCancelStopsTheRest(t *testing.T) {
 	old := tuiExecutable
 	t.Cleanup(func() { tuiExecutable = old })
-	tuiExecutable = func() (string, error) { return "/bin/sleep", nil }
+	tuiExecutable = func() (string, error) { return "/bin/sh", nil }
 	r := &execRunner{}
 	began := time.Now()
-	msgs := collect(t, r, []tuiJob{{label: "one", args: []string{"30"}}, {label: "two", args: []string{"30"}}}, func(i int) {
-		if i == 0 {
-			go func() { time.Sleep(200 * time.Millisecond); r.cancel() }()
+	msgs := collect(t, r, []tuiJob{{label: "one", args: []string{"-c", "echo ready; exec /bin/sleep 30"}}, {label: "two", args: []string{"-c", "exit 0"}}}, func(msg tea.Msg) {
+		if o, ok := msg.(jobOutputMsg); ok && o.i == 0 && o.line == "ready" {
+			r.cancel()
 		}
 	})
 	done := doneOf(msgs)

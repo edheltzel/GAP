@@ -134,15 +134,17 @@ func (c *childCmd) interrupt() error {
 	pgid := c.Process.Pid
 	c.signalled = true
 	c.kill = time.AfterFunc(tuiStopGrace, func() {
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if c.done {
-			return
-		}
-		c.escalated = true
-		killGroup(pgid)
+		c.escalate(pgid)
 	})
 	return interruptGroup(pgid)
+}
+
+func (c *childCmd) escalate(pgid int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.done && killGroup(pgid) {
+		c.escalated = true
+	}
 }
 
 func (c *childCmd) wasEscalated() bool {
@@ -163,10 +165,7 @@ func (c *childCmd) settle(cancelled bool) (gone, forced, signalled bool) {
 	c.interrupt()
 	gone = groupGone(pgid, tuiStopGrace)
 	if !gone {
-		c.mu.Lock()
-		c.escalated = true
-		c.mu.Unlock()
-		killGroup(pgid)
+		c.escalate(pgid)
 		gone = groupGone(pgid, 2*time.Second)
 	}
 	c.disarm()
