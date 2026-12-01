@@ -37,9 +37,9 @@ func agentRun(t *testing.T, root *cobra.Command, args ...string) (axiEnvelope, s
 
 func inAgentMode(t *testing.T) {
 	t.Helper()
-	axiRun.format = formatJSON
+	axiRun.format, axiRun.full, axiRun.flags = formatJSON, false, ""
 	t.Cleanup(func() {
-		axiRun.format, axiRun.flags, axiRun.args, axiRun.issues, axiRun.data, axiRun.next = "", "", nil, nil, nil, nil
+		axiRun.format, axiRun.full, axiRun.flags, axiRun.args, axiRun.issues, axiRun.data, axiRun.next = "", false, "", nil, nil, nil, nil
 	})
 }
 
@@ -105,6 +105,7 @@ func TestFormatResolve(t *testing.T) {
 }
 
 func TestAXIEnvironmentRetryKeepsFormat(t *testing.T) {
+	t.Cleanup(func() { axiRun.full, axiRun.flags = false, "" })
 	for _, value := range []string{"json", "toon"} {
 		t.Run(value, func(t *testing.T) {
 			format, full, flags, err := resolveFormat(nil, value)
@@ -140,6 +141,38 @@ func TestAXIEnvironmentRetryKeepsFormat(t *testing.T) {
 				}
 			} else if !strings.HasPrefix(out.String(), "command: gap status\n") {
 				t.Fatalf("retry is not structured TOON for gap status:\n%s", out.String())
+			}
+
+			selectionFixture(t)
+			out.Reset()
+			runAgent(rootCmd(), []string{"sync"}, format, full, flags, &out)
+			want = "gap sync --format " + value + " --only policy --yes"
+			if format == formatJSON {
+				var env axiEnvelope
+				if err := json.Unmarshal(out.Bytes(), &env); err != nil {
+					t.Fatalf("sync output is not JSON: %v\n%s", err, out.String())
+				}
+				if env.Error == nil || env.Error.RetryCmd != want {
+					t.Fatalf("sync retry = %+v, want %q", env.Error, want)
+				}
+			} else if !strings.Contains(out.String(), "retry_cmd: "+want+"\n") {
+				t.Fatalf("sync output lacks retry %q:\n%s", want, out.String())
+			}
+
+			args = strings.Fields(strings.TrimPrefix(want, "gap "))
+			retryFormat, retryFull, retryFlags, err = resolveFormat(args, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out.Reset()
+			runAgent(rootCmd(), args, retryFormat, retryFull, retryFlags, &out)
+			if retryFormat == formatJSON {
+				var env axiEnvelope
+				if err := json.Unmarshal(out.Bytes(), &env); err != nil || env.Command != "gap sync" {
+					t.Fatalf("sync retry is not structured JSON: %v\n%s", err, out.String())
+				}
+			} else if !strings.HasPrefix(out.String(), "command: gap sync\n") {
+				t.Fatalf("sync retry is not structured TOON:\n%s", out.String())
 			}
 		})
 	}

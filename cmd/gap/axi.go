@@ -346,6 +346,12 @@ func retryCmd(args ...string) string {
 
 func retryWith(extra ...string) string {
 	args := slices.Clone(axiRun.args)
+	_, _, argFlags, _ := resolveFormat(args, "")
+	var retryFlags []string
+	if axiRun.flags != "" && argFlags != axiRun.flags {
+		args = stripOutputFlags(args)
+		retryFlags = strings.Fields(axiRun.flags)
+	}
 	end := slices.Index(args, "--")
 	if end < 0 {
 		end = len(args)
@@ -355,7 +361,7 @@ func retryWith(extra ...string) string {
 			return strings.HasPrefix(e, "-") && (a == e || strings.HasPrefix(a, e+"=") || e == "--yes" && (a == "-y" || strings.HasPrefix(a, "-y=")))
 		})
 	})
-	return commandLine(slices.Concat(head, extra, args[end:]))
+	return commandLine(slices.Concat(head, retryFlags, extra, args[end:]))
 }
 
 func foreignPrompt(allowPrompt bool, ready func() bool, dest string, splice bool) bool {
