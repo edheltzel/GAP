@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -167,11 +168,78 @@ func TestMCPServerFirstCatalogAddPreservesAllSkills(t *testing.T) {
 		t.Fatal(r)
 	}
 	cc, ok, err := readComponentConfig(readString(t, project), "demo")
-	if err != nil || !ok || cc.Names != nil || cc.Skills["other"]["load"] != "off" {
+	if err != nil || !ok || cc.Names != nil || cc.Skills["other"].Load != "off" {
 		t.Fatalf("saved selection = %+v, error = %v", cc, err)
 	}
 	if _, err := os.Stat(filepath.Join(a.Project.Root, ".claude", "skills", "util-skill", "SKILL.md")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMCPServerReaddChecksRenderedProjectSelection(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	p := a.Project
+	write(t, userConfigFile(p.Home), "[components.demo]\nrepo = \"github.com/example/demo\"\nref = \"HEAD\"\nload = \"project\"\n")
+	write(t, projectConfigFile(p.Root), "[components.demo]\nload = \"project\"\n")
+	write(t, filepath.Join(p.Source, "gap.toml"), "schema = \"2\"\n[components.owner]\nrepo = \"fixture/owner\"\nref = \"master\"\nnames = [\"shared\"]\n[components.owner.skills.shared]\nload = \"project\"\nwhen.files = [\"match.txt\"]\n")
+	write(t, filepath.Join(p.Root, "match.txt"), "")
+	a.fetch = func(_ context.Context, dir string, c component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
+		writeUtilityRepo(t, dir, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\", \"shared\"]\n")
+		write(t, filepath.Join(dir, "skills", "shared", "SKILL.md"), "---\nname: shared\ndescription: fixture\n---\n")
+		commit, tree := commitAll(t, dir)
+		return lockEntryM1{Ref: c.Ref, Commit: commit, Tree: tree}, nil
+	}
+	in := gapManageInput{Operation: "add", PackageID: "demo", Skills: []string{"util-skill"}, Agents: []string{"codex"}}
+	plan, err := a.manage(t.Context(), in, false)
+	if plan.Cleanup != nil {
+		defer plan.Cleanup()
+	}
+	if err == nil || !strings.Contains(err.Error(), "skill shared is already installed by owner") {
+		t.Fatalf("expected configured owner conflict for an implicit skill, got %v", err)
+	}
+}
+
+func TestMCPServerReaddRefusalsLeaveRegistrationUnchanged(t *testing.T) {
+	const user = "[components.demo]\nrepo = \"github.com/example/demo\"\nref = \"HEAD\"\n"
+	const project = "[components.demo]\nload = \"project\"\n"
+	for _, tc := range []struct {
+		name, user, project, want string
+		homeRoot                  bool
+	}{
+		{"disabled", user + "load = \"project\"\n", project + "enabled = false\n", "is disabled", false},
+		{"malformed", user + "load = \"project\"\n", project + "enabled = \"false\"\n", "enabled must be true or false", false},
+		{"candidate manifest", user + "load = \"project\"\n", project + "names = [\"retired\"]\n", "does not declare", false},
+		{"masked global", user, project + "[components.demo.skills.retired]\nload = \"off\"\n", "different scope or source", false},
+		{"home project", user + "load = \"project\"\n", project, "distinct from home", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, base := mcpReadFixture(t)
+			if tc.homeRoot {
+				p, err := newGapProject(a.Project.Home, a.Project.Source, a.Project.Home, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				a.Project = p
+			}
+			write(t, userConfigFile(a.Project.Home), tc.user)
+			write(t, projectConfigFile(a.Project.Root), tc.project)
+			a.fetch = func(_ context.Context, dir string, c component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
+				writeUtilityRepo(t, dir, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\"]\n")
+				commit, tree := commitAll(t, dir)
+				return lockEntryM1{Ref: c.Ref, Commit: commit, Tree: tree}, nil
+			}
+			before := mcpFixtureTree(t, base)
+			plan, err := a.manage(t.Context(), gapManageInput{Operation: "add", PackageID: "demo", Skills: []string{"util-skill"}, Agents: []string{"codex"}}, false)
+			if plan.Cleanup != nil {
+				defer plan.Cleanup()
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+			if !maps.Equal(before, mcpFixtureTree(t, base)) {
+				t.Fatal("rejected plan changed the fixture")
+			}
+		})
 	}
 }
 
@@ -182,7 +250,9 @@ func TestMCPServerProjectAddKeepsRegistrationAndAlias(t *testing.T) {
 	write(t, projectConfigFile(p.Root), "[components.demo]\nload = \"project\"\nnames = [\"alias\"]\n[components.demo.skills.alias]\nfrom = \"util-skill\"\n")
 	plan := gapMutationPlan{}
 	c := gapChanges{plan: &plan, scratch: base, targets: map[string]bool{}}
-	if e := c.projectAdd(t.Context(), p, component{ID: "demo", Repo: "github.com/example/demo", Ref: "HEAD"}, gapManageInput{Skills: []string{"alias"}, Agents: []string{"claude-code"}}, []string{"util-skill"}); e != nil {
+	dir := t.TempDir()
+	writeUtilityRepo(t, dir, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\"]\n")
+	if _, e := c.projectAdd(t.Context(), p, component{ID: "demo", Repo: "github.com/example/demo", Ref: "HEAD"}, gapManageInput{Skills: []string{"alias"}, Agents: []string{"claude-code"}}, dir, lockEntryM1{Ref: "HEAD"}, stateFile{}); e != nil {
 		t.Fatal(e)
 	}
 	for _, s := range plan.Steps {

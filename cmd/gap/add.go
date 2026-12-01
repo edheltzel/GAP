@@ -539,6 +539,7 @@ type addRun struct {
 	chosen                           []addSkill
 	agents, subagents, skipped       []string
 	explicit                         map[string]bool
+	owners, unmaskedOwners           skillOwners
 	copyMode                         bool
 	state                            stateFile
 	env                              agentEnv
@@ -768,7 +769,7 @@ func (r *addRun) checkExisting() error {
 			return err
 		}
 		if cc, declared, err := readComponentConfig(text, r.id); err != nil {
-			return err
+			return fmt.Errorf("%s: %w", userConfigFile(r.home), err)
 		} else if declared && cc.Repo == "" {
 			return fmt.Errorf("%s already declares components.%s; pass --id to use another id", userConfigFile(r.home), tomlKey(r.id))
 		}
@@ -1020,10 +1021,13 @@ func (r *addRun) recorded() (componentConfig, error) {
 		return componentConfig{}, err
 	}
 	cc, declared, err := readComponentConfig(text, r.id)
+	if err != nil {
+		return componentConfig{}, fmt.Errorf("%s: %w", path, err)
+	}
 	if declared && len(cc.Agents) == 0 {
 		cc.Agents, cc.Copy = []string{"claude-code", "codex"}, true
 	}
-	return cc, err
+	return cc, nil
 }
 
 func (r *addRun) detectAgents() error {
@@ -1150,27 +1154,97 @@ func (r *addRun) root() string {
 	return r.projectRoot
 }
 
+type skillOwners map[string]string
+
+func (owners skillOwners) claim(id string, names []string) {
+	for _, name := range names {
+		if owners[name] == "" {
+			owners[name] = id
+		}
+	}
+}
+
+func (owners skillOwners) check(name string, merged bool) error {
+	if owner := owners[name]; owner != "" {
+		if merged {
+			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills before re-adding", name, owner)
+		}
+		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
+	}
+	return nil
+}
+
+func sameInstallRoot(a, b string) bool {
+	return a == b || sameFile(a, b)
+}
+
+func recordedSkillOwners(state stateFile, except, home, root string) skillOwners {
+	owners := skillOwners{}
+	global := sameInstallRoot(home, root)
+	for _, id := range slices.Sorted(maps.Keys(state.Components)) {
+		if id == except {
+			continue
+		}
+		entry := state.Components[id]
+		if global {
+			owners.claim(id, entry.Skills)
+		}
+		for project, skills := range entry.ProjectSkills {
+			if sameInstallRoot(project, root) {
+				owners.claim(id, skills)
+			}
+		}
+	}
+	return owners
+}
+
+func (owners skillOwners) claimSelected(c component, home, project, root string) {
+	for _, entry := range selectedEntries(c, c.Store, project) {
+		if sameInstallRoot(entryHome(home, entry), root) {
+			owners.claim(c.ID, entry.Skills)
+		}
+	}
+}
+
 func (r *addRun) guard() error {
 	global := r.scope == "global"
-	if err := loadLocalManifests(r.home, r.d, r.lk, nil); err != nil {
+	root := r.root()
+	others := r.d
+	others.Components = maps.Clone(r.d.Components)
+	delete(others.Components, r.id)
+	r.owners = recordedSkillOwners(r.state, r.id, r.home, root)
+	stores := newStoreCache()
+	claimSelected := func(view distro, project string, owners skillOwners) error {
+		dropDisabled(view)
+		if err := loadLocalManifests(r.home, view, r.lk, stores); err != nil {
+			return err
+		}
+		for _, id := range sortedIDs(view.Components) {
+			owners.claimSelected(view.Components[id], r.home, project, root)
+		}
+		return nil
+	}
+	if global {
+		r.unmaskedOwners = maps.Clone(r.owners)
+		if err := claimSelected(distro{Components: maps.Clone(others.Components)}, "", r.unmaskedOwners); err != nil {
+			return err
+		}
+	}
+	view, err := mergeProjectOverrides(others, r.repoRoot, r.projectRoot, "", nil)
+	if err != nil {
+		return err
+	}
+	if err := claimSelected(view, r.projectRoot, r.owners); err != nil {
 		return err
 	}
 	for _, c := range r.chosen {
-		owner := ""
-		for _, oid := range slices.Sorted(maps.Keys(r.state.Components)) {
-			entry := r.state.Components[oid]
-			if oid != r.id && owner == "" && (global && slices.Contains(entry.Skills, c.install) || !global && slices.Contains(entry.ProjectSkills[r.root()], c.install)) {
-				owner = oid
+		if !r.readd && global {
+			if err := r.unmaskedOwners.check(c.install, false); err != nil {
+				return err
 			}
 		}
-		for _, oid := range sortedIDs(r.d.Components) {
-			other := r.d.Components[oid]
-			if owner == "" && global && oid != r.id && !other.Disabled && !other.ProjectOnly && slices.Contains(other.Skills, c.install) {
-				owner = oid
-			}
-		}
-		if owner != "" {
-			return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", c.install, owner, owner)
+		if err := r.owners.check(c.install, false); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -1303,7 +1377,11 @@ func (r *addRun) install() error {
 	if err != nil {
 		return err
 	}
-	c, err := applyManifest(effective.Components[r.id], r.store)
+	c, ok := effective.Components[r.id]
+	if !ok {
+		return missingPackage(r.home, r.repoRoot, r.projectRoot, r.id, "package %s is not registered")
+	}
+	c, err = applyManifest(c, r.store)
 	if err != nil {
 		return err
 	}

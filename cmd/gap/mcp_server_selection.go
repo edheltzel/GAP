@@ -57,9 +57,9 @@ func (a gapReadApp) selectManage(ctx context.Context, in gapManageInput) (gapMan
 		target.IDs = []string{in.PackageID}
 	case "add":
 		if c, ok := d.Components[in.PackageID]; ok && c.Disabled {
-			return target, &axiError{Code: codeDisabled, Message: "The selected package is disabled."}
+			return target, disabledPackage(in.PackageID)
 		}
-		if p.Root == p.Home {
+		if sameInstallRoot(p.Root, p.Home) {
 			return target, &axiError{Code: "PROJECT_BOUNDARY", Message: "Catalog add needs a project distinct from home."}
 		}
 		if !gapPackageID.MatchString(in.PackageID) || len(in.Skills) < 1 || len(in.Skills) > 100 || len(in.Agents) < 1 || len(in.Agents) > 32 {

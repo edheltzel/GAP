@@ -55,7 +55,7 @@ type componentConfig struct {
 	Names, Agents, Subagents []string
 	Copy                     bool
 	From                     map[string]string
-	Skills                   map[string]map[string]any
+	Skills                   map[string]skillSpec
 }
 
 func readComponentConfig(text, id string) (componentConfig, bool, error) {
@@ -68,45 +68,46 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 	if !ok {
 		return componentConfig{}, false, nil
 	}
-	cc := componentConfig{From: map[string]string{}, Skills: map[string]map[string]any{}}
-	cc.Repo, _ = table["repo"].(string)
-	cc.Ref, _ = table["ref"].(string)
-	cc.Path, _ = table["path"].(string)
-	cc.Load, _ = table["load"].(string)
-	if enabled, ok := table["enabled"].(bool); ok {
-		cc.Enabled = &enabled
-	}
-	if raw, set := table["pin"]; set {
-		pin, ok := raw.(bool)
-		if !ok {
-			return componentConfig{}, false, fmt.Errorf("components.%s pin must be true or false", id)
-		}
-		cc.Pin = &pin
-	}
-	cc.Color, _ = table["color"].(string)
-	cc.Names, _ = table["names"].([]string)
-	cc.Agents, _ = table["agents"].([]string)
-	cc.Copy, _ = table["copy"].(bool)
-	cc.Subagents, _ = table["subagents"].([]string)
-	skills, _ := table["skills"].(map[string]any)
-	for name, raw := range skills {
-		spec, ok := raw.(map[string]any)
-		if strings.HasPrefix(name, "\x00") || !ok {
-			continue
-		}
-		rest := map[string]any{}
-		for key, value := range spec {
-			switch {
-			case strings.HasPrefix(key, "\x00"):
-			case key == "from":
-				if from, ok := value.(string); ok {
-					cc.From[name] = from
-				}
-			default:
-				rest[key] = value
+	cc := componentConfig{From: map[string]string{}}
+	for key, dst := range map[string]*string{"repo": &cc.Repo, "ref": &cc.Ref, "path": &cc.Path, "load": &cc.Load} {
+		if raw, set := table[key]; set {
+			value, ok := raw.(string)
+			if !ok {
+				return componentConfig{}, false, fmt.Errorf("components.%s %s must be a string", id, key)
 			}
+			*dst = value
 		}
-		cc.Skills[name] = rest
+	}
+	if _, set := table["load"]; set && cc.Load != "project" && cc.Load != "global" {
+		return componentConfig{}, false, fmt.Errorf("components.%s load must be \"global\" or \"project\"", id)
+	}
+	for key, dst := range map[string]**bool{"enabled": &cc.Enabled, "pin": &cc.Pin} {
+		if raw, set := table[key]; set {
+			value, ok := raw.(bool)
+			if !ok {
+				return componentConfig{}, false, fmt.Errorf("components.%s %s must be true or false", id, key)
+			}
+			*dst = &value
+		}
+	}
+	if cc.Color, err = componentColor(id, table); err != nil {
+		return componentConfig{}, false, err
+	}
+	if cc.Names, err = componentNames(table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	var targets component
+	if err := applyTargets(&targets, table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	cc.Agents, cc.Copy, cc.Subagents = targets.Agents, targets.Copy, targets.Subagents
+	if cc.Skills, err = skillSettings(table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	for name, spec := range cc.Skills {
+		if spec.From != "" {
+			cc.From[name] = spec.From
+		}
 	}
 	return cc, true, nil
 }
@@ -182,13 +183,11 @@ func componentTOML(id string, cc componentConfig) string {
 			b.WriteString("from = " + tomlString(from) + "\n")
 		}
 		spec := cc.Skills[name]
-		if load, ok := spec["load"].(string); ok {
-			b.WriteString("load = " + tomlString(load) + "\n")
+		if spec.Load != "" {
+			b.WriteString("load = " + tomlString(spec.Load) + "\n")
 		}
-		if when, ok := spec["when"].(map[string]any); ok {
-			if files, ok := when["files"].([]string); ok {
-				b.WriteString("when.files = " + tomlStrings(files) + "\n")
-			}
+		if spec.WhenFiles != nil {
+			b.WriteString("when.files = " + tomlStrings(spec.WhenFiles) + "\n")
 		}
 	}
 	return b.String()
@@ -229,7 +228,7 @@ func mergeSelection(cc componentConfig, declared bool, sel addSelection) compone
 		delete(cc.From, name)
 	}
 	maps.Copy(cc.From, sel.from)
-	covers := sel.manifest != nil && len(cc.From) == 0 && !slices.ContainsFunc(sel.manifest, func(m string) bool { return !slices.Contains(names, m) })
+	covers := sel.manifest != nil && len(names) == len(sel.manifest) && len(cc.From) == 0 && !slices.ContainsFunc(sel.manifest, func(m string) bool { return !slices.Contains(names, m) })
 	cc.Names = names
 	if covers {
 		cc.Names = nil
@@ -305,7 +304,8 @@ func (r *addRun) writeConfig(global bool, base componentConfig, sel addSelection
 		}
 	}
 	if r.readd {
-		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, map[string]lockEntryM1{r.id: r.pin}); err != nil {
+		candidate := &addCandidate{id: r.id, pin: r.pin, owners: r.owners, unmaskedOwners: r.unmaskedOwners}
+		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, candidate); err != nil {
 			return err
 		}
 	}

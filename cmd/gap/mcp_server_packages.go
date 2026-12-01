@@ -61,29 +61,22 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				return &axiError{Code: "MUTATION_CONFLICT", Message: "Project ref cannot replace a shared distro lock."}
 			}
 		}
-		preserveAll := exists && c.InProject && !c.Named
+
 		if in.Operation == "add" {
 			if exists && (!c.User || !c.ProjectOnly || c.Repo != sel.Catalog.Repo) {
 				return &axiError{Code: "PROJECT_BOUNDARY", Message: "Package is already registered with a different scope or source."}
 			}
 			if !exists {
 				c = component{ID: id, Repo: sel.Catalog.Repo, Ref: "HEAD", User: true, ProjectOnly: true}
-				pending, _, e := p.configWithRegistration(true, &c)
+				pending, _, e := p.configLayers(true, &c, nil)
 				if e != nil {
 					return e
 				}
 				c = pending.Components[id]
 				if c.Disabled {
-					return &axiError{Code: codeDisabled, Message: "The selected package is disabled."}
+					return disabledPackage(id)
 				}
-				c.ProjectOnly = true
-				preserveAll = c.InProject && !c.Named
 			}
-			c.InProject, c.Named = true, true
-			c.Skills = appendMissing(c.Skills, in.Skills...)
-			c.Agents = appendMissing(c.Agents, in.Agents...)
-			c.Copy = in.Copy
-
 		}
 		latest := in.Operation == "update" || in.Operation == "add" && pin.Commit == ""
 		if !latest && pin.Commit == "" {
@@ -142,25 +135,13 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				return &axiError{Code: codeChanged, Message: "Existing store differs from the lock."}
 			}
 		}
-		var declared []string
-		if in.Operation == "add" && hasUtilityManifest(dir) {
-			m, e := readUtilityManifest(dir)
-			if e != nil {
-				return e
-			}
-			declared = m.Skills
-			if preserveAll {
-				c.Skills = appendMissing(c.Skills, declared...)
-			}
+		if in.Operation == "add" {
+			c, err = changes.projectAdd(ctx, p, c, in, dir, pin, state)
+		} else {
+			c, err = applyManifest(c, dir)
 		}
-		c, err = applyManifest(c, dir)
 		if err != nil {
 			return err
-		}
-		if in.Operation == "add" {
-			if e := changes.projectAdd(ctx, p, c, in, declared); e != nil {
-				return e
-			}
 		}
 		c.Store = dir
 		selected[id] = c
@@ -362,8 +343,16 @@ func gapRendered(ctx context.Context, scratch, src string, e manifestEntry, name
 	budget, _ := ctx.Value(gapRenderKey{}).(*gapRenderBudget)
 	return stage, renderSkill(src, stage, renderOpts{Eve: d.Eve, Rename: rename, Quiet: true, budget: budget})
 }
-func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput, manifest []string) error {
+func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput, dir string, pin lockEntryM1, state stateFile) (component, error) {
 	id := item.ID
+	var manifest []string
+	if hasUtilityManifest(dir) {
+		m, err := readUtilityManifest(dir)
+		if err != nil {
+			return component{}, err
+		}
+		manifest = m.Skills
+	}
 	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy, manifest: manifest}
 	user, e := gapConfigEdit(p.Home, userConfigFile(p.Home), "", id, func(cc componentConfig, declared bool) componentConfig {
 		if cc.Repo == "" {
@@ -373,7 +362,7 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 		return cc
 	})
 	if e != nil {
-		return e
+		return component{}, e
 	}
 	project, e := gapConfigEdit(p.Root, projectConfigFile(p.Root), p.Profile, id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Load = "project"
@@ -386,12 +375,36 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 		return mergeSelection(cc, declared, sel)
 	})
 	if e != nil {
-		return e
+		return component{}, e
+	}
+	files := map[string]string{userConfigFile(p.Home): user, projectConfigFile(p.Root): project}
+	view, _, e := p.configLayers(true, nil, files)
+	if e != nil {
+		return component{}, e
+	}
+	candidate := view.Components[id]
+	if candidate.Disabled {
+		return component{}, disabledPackage(id)
+	}
+	if !candidate.User || !candidate.ProjectOnly || !candidate.InProject || candidate.Repo != item.Repo || candidate.Ref != pin.Ref {
+		return component{}, &axiError{Code: "PROJECT_BOUNDARY", Message: "The proposed registration does not match the selected project package."}
+	}
+	owners := recordedSkillOwners(state, id, p.Home, p.Root)
+	views, e := p.packageViews(ctx, c.scratch, func(other string, cfg component) bool { return other != id && !cfg.Disabled })
+	if e != nil {
+		return component{}, e
+	}
+	for _, other := range slices.Sorted(maps.Keys(views)) {
+		owners.claimSelected(views[other].component, p.Home, p.Root, p.Root)
+	}
+	candidate, e = validateAddSelection(candidate, dir, p.Root, owners)
+	if e != nil {
+		return component{}, e
 	}
 	if e = c.file(ctx, id+":user config", p.Home, userConfigFile(p.Home), user, true); e != nil {
-		return e
+		return component{}, e
 	}
-	return c.file(ctx, id+":project config", p.Root, projectConfigFile(p.Root), project, true)
+	return candidate, c.file(ctx, id+":project config", p.Root, projectConfigFile(p.Root), project, true)
 }
 func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[string]string, path, text, label string) error {
 	old, e := gapLocalBytes(p.Home, path)

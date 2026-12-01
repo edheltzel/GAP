@@ -26,10 +26,10 @@ func gapLocalLock(base, dir string) (lockFile, error) {
 	return parseLockBytes(b)
 }
 func (p gapProject) config(project bool) (distro, lockFile, error) {
-	return p.configWithRegistration(project, nil)
+	return p.configLayers(project, nil, nil)
 }
 
-func (p gapProject) configWithRegistration(project bool, registration *component) (distro, lockFile, error) {
+func (p gapProject) configLayers(project bool, registration *component, files map[string]string) (distro, lockFile, error) {
 	d, e := p.distro()
 	if e != nil {
 		return d, lockFile{}, e
@@ -39,6 +39,10 @@ func (p gapProject) configWithRegistration(project bool, registration *component
 		return d, lk, e
 	}
 	layer := func(base, path string, user, required bool) error {
+		if text, ok := files[path]; ok {
+			d, e = mergeOverrideText(d, path, user, text)
+			return e
+		}
 		b, e := gapLocalBytes(base, path)
 		if os.IsNotExist(e) && !required {
 			return nil
