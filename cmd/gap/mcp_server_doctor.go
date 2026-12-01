@@ -136,7 +136,7 @@ func (a gapReadApp) doctor(ctx context.Context, ids []string, allowHooks, runHoo
 		rep.Checks = append(rep.Checks, gapDoctorCheck{id, "ok", "Store matches its lock."})
 
 	}
-	for _, h := range harnessReport(p.Home, p.Source) {
+	for _, h := range gapHarnessReport(ctx, p.Home, p.Source) {
 		status := "skipped"
 		if h.installed {
 			status = "ok"

@@ -15,6 +15,33 @@ import (
 	"slices"
 )
 
+const gapMaxSteps = 512
+
+func gapReceiptName(id string) string { return "v2~" + hex.EncodeToString([]byte(id)) + ".json" }
+
+func legacyGapReceipt(dir *os.Root, name string) (gapMutationReceipt, error) {
+	if _, err := dir.Lstat(name); err != nil {
+		return gapMutationReceipt{}, err
+	}
+	f, e := dir.Open(".")
+	if e != nil {
+		return gapMutationReceipt{}, e
+	}
+	defer f.Close()
+	for {
+		batch, e := f.Readdirnames(128)
+		if slices.Contains(batch, name) {
+			return loadGapReceipt(dir, name)
+		}
+		if e == io.EOF {
+			return gapMutationReceipt{}, os.ErrNotExist
+		}
+		if e != nil {
+			return gapMutationReceipt{}, e
+		}
+	}
+}
+
 var errMutationUncertain = errors.New("step outcome cannot be established")
 var gapRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{16,64}$`)
 
@@ -104,7 +131,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		return r.fail(codeValidation, false)
 	}
 	r.Key = fmt.Sprintf("%x", sha256.Sum256(raw))
-	filename := req.ID + ".json"
+	filename := gapReceiptName(req.ID)
 	dir, err := gapJournal(req.Home, false)
 	if err != nil && !os.IsNotExist(err) {
 		return r.fail(codeIO, false)
@@ -112,6 +139,9 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 	if dir != nil {
 		defer dir.Close()
 		old, err := loadGapReceipt(dir, filename)
+		if os.IsNotExist(err) {
+			old, err = legacyGapReceipt(dir, req.ID+".json")
+		}
 		if err == nil {
 			if old.Key != r.Key {
 				return r.fail("IDEMPOTENCY_CONFLICT", false)
@@ -146,8 +176,8 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		}
 		return r.fail(mutateErrorCode(err), false)
 	}
-	if len(plan.Steps) > 100 {
-		r.Message = "Selection requires more than 100 durable steps; use smaller explicit selections or the local CLI."
+	if len(plan.Steps) > gapMaxSteps {
+		r.Message = fmt.Sprintf("Selection exceeds %d durable steps; use smaller explicit selections or the local CLI.", gapMaxSteps)
 		return r.fail(codeValidation, false)
 	}
 	if plan.Digest == nil {

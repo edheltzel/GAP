@@ -98,6 +98,17 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 				return e
 			}
 			real, e := filepath.EvalSymlinks(path)
+			if os.IsNotExist(e) && filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) && !filepath.IsAbs(target) {
+				parent := filepath.Join(filepath.Dir(path), target)
+				for {
+					_, err := os.Lstat(parent)
+					if !os.IsNotExist(err) {
+						break
+					}
+					parent = filepath.Dir(parent)
+				}
+				real, e = filepath.EvalSymlinks(parent)
+			}
 			if e != nil {
 				return changed
 			}

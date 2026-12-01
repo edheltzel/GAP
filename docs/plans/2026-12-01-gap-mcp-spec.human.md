@@ -39,7 +39,7 @@ M1 passed independent review and the operator approved M2. Master has repository
 - Current AXI has structured output but no shared concurrent typed core. M2 must build request-scoped adapters before server wiring.
 - Existing `cmd/gap/mcp.go` and its `mcpServer` identifier remain package registration. Future server code uses separate files and names such as `gapMCPService`, with both surfaces compiled together.
 - The official Go MCP SDK was checked on 2026-12-01: stable `v1.9.0`, with Apache-2.0/MIT transition terms and CC-BY-4.0 documentation terms.
-- SDK defaults are not trusted: server options explicitly use empty extra capabilities and support only protocol `2026-07-28`. `server/discover` may advertise tools, but not logging or other MCP features; legacy Initialize requests are rejected.
+- SDK defaults are not trusted: server options explicitly advertise static `tools: {}` with no subscriptions or extra capabilities and support only protocol `2026-07-28`. `server/discover` may advertise tools, but not logging or other MCP features; legacy Initialize requests are rejected.
 - No implementation, dependency, task-list, sync, commit, push, or merge is authorized.
 
 ## Safety boundaries
@@ -51,7 +51,7 @@ M1 passed independent review and the operator approved M2. Master has repository
 - Every Streamable HTTP POST enforces the hard 1 MiB body limit before parsing or comparing `MCP-Protocol-Version`, `Mcp-Method`, and required `Mcp-Name` headers with the JSON-RPC body, then completes schema and policy checks before tool dispatch.
 - The project root and profile are fixed at startup. Clients cannot choose a path, source URL, profile, global scope, environment, or working directory.
 - Remote clients cannot approve hooks or widen trust.
-- Every mutation has an idempotency receipt with committed, partial, or unknown state. Partial and unknown results stop for human review.
+- Every mutation has an idempotency receipt with committed, partial, or unknown state. Partial and unknown results stop for human review. A receipt holds at most 512 steps, and request IDs are case-sensitive on every filesystem. Inventory reports the store state for each package.
 
 ## Next
 

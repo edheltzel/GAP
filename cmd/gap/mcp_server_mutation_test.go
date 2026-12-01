@@ -52,7 +52,7 @@ func TestMCPServerMutationLifecycle(t *testing.T) {
 						t.Fatalf("unsafe recovery %+v", got)
 					}
 				}
-				p := filepath.Join(home, ".gap", "mcp", "operations", req.ID+".json")
+				p := filepath.Join(home, ".gap", "mcp", "operations", gapReceiptName(req.ID))
 				st, err := os.Stat(p)
 				if fault == "preflight" {
 					if !os.IsNotExist(err) || calls != 0 {
@@ -148,7 +148,7 @@ func TestMCPServerMutationSurvivesExit(t *testing.T) {
 	if got.State != "unknown" || !got.Manual || got.RetrySafe {
 		t.Fatal(got)
 	}
-	b, err := os.ReadFile(filepath.Join(home, ".gap", "mcp", "operations", req.ID+".json"))
+	b, err := os.ReadFile(filepath.Join(home, ".gap", "mcp", "operations", gapReceiptName(req.ID)))
 	if err != nil || !json.Valid(b) || strings.Contains(string(b), "secret-not-for-disk") {
 		t.Fatal(err, string(b))
 	}

@@ -85,6 +85,7 @@ type gapPackageRow struct {
 	Hooks    int    `json:"hooks"`
 	Held     bool   `json:"held"`
 	Disabled bool   `json:"disabled"`
+	Store    string `json:"store"`
 }
 type gapReadList struct {
 	Packages []gapPackageRow `json:"packages"`
@@ -188,20 +189,13 @@ func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 	installed := 0
 	for _, r := range items {
 		repo := "local"
-		if _, _, ok := githubIdentity(views[r.ID].component.Repo); ok && !strings.ContainsAny(r.Repo, "@?#:\\") {
-			repo = r.Repo
+		if raw := views[r.ID].component.Repo; gapGithubPackage.MatchString(raw) {
+			repo = strings.TrimPrefix(raw, "github.com/")
 		} else if u, e := url.Parse(views[r.ID].component.Repo); e == nil && slices.Contains([]string{"http", "https", "ssh", "git"}, u.Scheme) && u.Hostname() != "" {
-			repo = u.Hostname() + u.EscapedPath()
+			repo = u.Hostname()
 		}
 		hooks := views[r.ID].hooks
-		if name == "status" && !r.Off && r.Store != storeOK {
-			code := codeIncomplete
-			if r.Store == storeChanged {
-				code = codeChanged
-			}
-			return nil, &axiError{Code: code, Message: "A selected store requires local review."}
-		}
-		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off})
+		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off, views[r.ID].state})
 		if r.Store == storeOK {
 			installed++
 		}
@@ -215,7 +209,7 @@ func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 		return list, nil
 	}
 	harness := []gapFields{}
-	for _, h := range harnessReport(p.Home, p.Source) {
+	for _, h := range gapHarnessReport(ctx, p.Home, p.Source) {
 		if name != "dashboard" || h.installed {
 			harness = append(harness, gapFields{"name": h.name, "state": h.policy})
 		}

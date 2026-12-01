@@ -15,7 +15,7 @@ import (
 )
 
 func newGapMCPServer(s *gapMCPService) (*mcp.Server, error) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "gap", Version: displayVersion()}, &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}, SupportedProtocolVersions: []string{gapMCPProtocol}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	server := mcp.NewServer(&mcp.Implementation{Name: "gap", Version: displayVersion()}, &mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}, SupportedProtocolVersions: []string{gapMCPProtocol}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if method == "initialize" || req.GetParams() == nil || req.GetParams().GetMeta()[mcp.MetaKeyProtocolVersion] != gapMCPProtocol {

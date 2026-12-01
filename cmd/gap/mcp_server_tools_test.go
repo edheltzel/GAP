@@ -36,7 +36,7 @@ func TestMCPServerSDKDiscoveryAndCalls(t *testing.T) {
 		raw, _ := json.Marshal(dis.Capabilities)
 		var caps map[string]any
 		json.Unmarshal(raw, &caps)
-		if len(caps) != 1 || caps["tools"] == nil || !slices.Equal(dis.SupportedVersions, []string{gapMCPProtocol}) {
+		if len(caps) != 1 || dis.Capabilities.Tools == nil || dis.Capabilities.Tools.ListChanged || !slices.Equal(dis.SupportedVersions, []string{gapMCPProtocol}) {
 			t.Fatal(string(raw), dis.SupportedVersions)
 		}
 		listed, e := cs.ListTools(t.Context(), nil)

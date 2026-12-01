@@ -93,7 +93,10 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 		if !c.Disabled && v.pin.Commit != "" && v.pin.Ref != c.Ref {
 			return nil, nil, &axiError{Code: "MUTATION_CONFLICT", Message: "Configured ref does not match its lock."}
 		}
-		r.Off, r.Held, r.Store = c.Disabled, c.Pin, v.state
+		r.Ref, r.Off, r.Held, r.Store = c.Ref, c.Disabled, c.Pin, v.state
+		if v.pin.Commit != "" {
+			r.Commit = v.pin.Commit[:7]
+		}
 		if c.Disabled || c.Store == "" {
 			continue
 		}

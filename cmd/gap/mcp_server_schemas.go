@@ -40,11 +40,11 @@ func with(s schemaMap, key string, v any) schemaMap { r := maps.Clone(s); r[key]
 func gapDataDefs() schemaMap {
 	id := with(named(64), "pattern", "^[A-Za-z0-9._-]+$")
 	short := text(500)
-	steps := array(100, text(200))
+	steps := array(gapMaxSteps, text(200))
 	code := with(text(64), "pattern", "^[A-Z][A-Z0-9_]*$")
 	issue := optional(object("code", code, "message", text(2000), "retry_safe", boolean(), "manual_review_required", boolean()), "hint", text(2000))
 	h := optional(object("name", named(64), "state", named(64)), "path", reference("path"))
-	pkg := object("id", named(64), "source", text(4096), "scope", text(64), "repo", text(512), "ref", text(256), "commit", text(128), "hooks", integer(1000), "held", boolean(), "disabled", boolean())
+	pkg := object("id", named(64), "source", text(4096), "scope", text(64), "repo", text(512), "ref", text(256), "commit", text(128), "hooks", integer(1000), "held", boolean(), "disabled", boolean(), "store", enumeration(storeUnpinned, storeMissing, storeChanged, storeOK))
 	pkgs := array(1000, reference("package"))
 	harnesses := array(100, reference("harness"))
 	counts := object("configured", integer(10000), "installed", integer(10000), "drifted", integer(10000), "disabled", integer(10000))

@@ -17,7 +17,8 @@ import (
 func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
 	ctx = gapRenderContext(ctx)
 	p := a.Project
-	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}}
+	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}}
+	previous := map[string]string{}
 	state, err := p.state()
 	if err != nil {
 		return err
@@ -86,8 +87,9 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		}
 		dir := ""
 		if !latest {
-			dir = storePath(p.Home, id, pin.Commit)
-			st, e := gapStoreCheck(ctx, dir, pin.Tree)
+			var st string
+			var e error
+			dir, st, e = gapCaptureStore(ctx, p.Home, storePath(p.Home, id, pin.Commit), scratch, pin.Commit, pin.Tree)
 			if e != nil {
 				return e
 			}
@@ -155,10 +157,10 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		selected[id] = c
 		checkClaims = checkClaims || len(c.Commands) > 0
 		_, neededHook := installHook(c, state.Components[id])
-		if in.Operation != "restore" && neededHook != "" && state.Components[id].Installed != pin.Commit {
+		if in.checkInstall(c) && neededHook != "" && state.Components[id].Installed != pin.Commit {
 			return gapHookDenied(id)
 		}
-		if in.Operation != "restore" && len(c.MCP) > 0 {
+		if in.checkInstall(c) && len(c.MCP) > 0 {
 			return &axiError{Code: "PROJECT_BOUNDARY", Message: "This package requires machine-wide MCP registration. Use the local CLI."}
 		}
 		if in.Operation == "add" && len(c.Commands) > 0 {
@@ -209,6 +211,19 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						}
 
 					}
+					full, current, e := gapSkillSnapshot(ctx, d.Dir)
+					if e != nil {
+						return e
+					}
+					changes.approved[d.Dir] = full
+					stage, e := gapRendered(ctx, scratch, src, selection, name, d)
+					if e != nil {
+						return e
+					}
+					want, e := gapFingerprint(ctx, stage, false)
+					if e != nil {
+						return e
+					}
 					if len(categoryConflict(d.Dir)) > 0 {
 						return &axiError{Code: codeInteraction, Message: "A skill destination is a category directory."}
 					}
@@ -218,20 +233,20 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 					if selection.Project == "" && entry.SkillCopies[name] != "" {
 						baseline = entry.SkillCopies[name]
 					}
-					if !replace && baseline != pin.Commit && isHexLen(baseline, 40) {
-						priorPin.Commit = baseline
-						prevDir := storePath(p.Home, id, priorPin.Commit)
-						tree, e := gapGit(ctx, prevDir, "rev-parse", priorPin.Commit+"^{tree}")
-						if e != nil {
-							return e
-						}
-						priorPin.Tree = tree
+					if baseline != old.Commit && isHexLen(baseline, 40) {
+						priorPin.Commit, priorPin.Tree = baseline, ""
 					}
-					if !replace && priorPin.Commit != "" && priorPin.Commit != pin.Commit {
+					if !replace && full != "absent" && current != want && priorPin.Commit != "" && priorPin.Commit != pin.Commit {
 						prior := selection
-						prior.Path = storePath(p.Home, id, priorPin.Commit)
-						if st, e := gapStoreCheck(ctx, prior.Path, priorPin.Tree); e != nil || st != storeOK {
-							return &axiError{Code: codeChanged, Message: "Previous store is unavailable for drift verification."}
+						key := storePath(p.Home, id, priorPin.Commit)
+						prior.Path = previous[key]
+						if prior.Path == "" {
+							captured, st, e := gapCaptureStore(ctx, p.Home, key, scratch, priorPin.Commit, priorPin.Tree)
+							if e != nil || st != storeOK {
+								return &axiError{Code: codeChanged, Message: "Previous store is unavailable for drift verification."}
+							}
+							prior.Path = captured
+							previous[key] = captured
 						}
 						prev := realSkillDir(prior, name)
 						if prev != "" {
@@ -243,17 +258,10 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 							if e != nil {
 								return e
 							}
-							right, e := gapFingerprint(ctx, d.Dir, true)
-							if e != nil {
-								return e
-							}
-							replace = left == right
+							replace = left == current
 						}
 					}
-					stage, e := gapRendered(ctx, scratch, src, selection, name, d)
-					if e != nil {
-						return e
-					}
+
 					if err := changes.add(ctx, fmt.Sprintf("%s:%s:%d", id, name, idx), target, d.Dir, stage, replace, true); err != nil {
 						return err
 					}
@@ -349,7 +357,7 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	id := item.ID
 	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy, manifest: manifest}
 	user, e := gapConfigEdit(p.Home, userConfigFile(p.Home), "", id, func(cc componentConfig, declared bool) componentConfig {
-		if !declared {
+		if cc.Repo == "" {
 			cc.Repo, cc.Ref = item.Repo, item.Ref
 		}
 		cc.Load = "project"
@@ -361,6 +369,12 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	initial := "profile = " + strconv.Quote(p.Profile) + "\nslug = " + strconv.Quote(filepath.Base(p.Root)) + "\n"
 	project, e := gapConfigEdit(p.Root, projectConfigFile(p.Root), initial, id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Load = "project"
+		sel.from = map[string]string{}
+		for _, name := range sel.names {
+			if from := cc.From[name]; from != "" {
+				sel.from[name] = from
+			}
+		}
 		return mergeSelection(cc, declared, sel)
 	})
 	if e != nil {

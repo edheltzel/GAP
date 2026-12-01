@@ -59,6 +59,11 @@ func (p gapProject) publishable(ctx context.Context, publication map[string][]by
 				return e
 			}
 			fields := expected[filepath.ToSlash(rel)]
+			if fields == nil && !ignoredPathBlocks(rel) {
+				if _, err := gapGit(ctx, p.Source, "check-ignore", "--quiet", "--", rel); err == nil {
+					return nil
+				}
+			}
 			if len(fields) != 3 || !slices.Contains([]string{"100644", "100755"}, fields[0]) {
 				return errPolicyChanged
 			}

@@ -58,7 +58,7 @@ Assumption: M2 starts from the eventual AXI merge containing these capabilities.
 | --- | --- |
 | Protocol | MCP protocol `2026-07-28` only for the first release; reject every legacy or unknown version |
 | SDK | Pin module `github.com/modelcontextprotocol/go-sdk` at stable `v1.9.0`; import `github.com/modelcontextprotocol/go-sdk/mcp` |
-| Server construction | Set `ServerOptions.Capabilities` to an explicit empty `ServerCapabilities` and `SupportedProtocolVersions` to exactly `[]string{"2026-07-28"}`; never rely on SDK defaults |
+| Server construction | Set `ServerOptions.Capabilities` explicitly to tools only, with `ToolCapabilities{}` to disable SDK-inferred list-change subscriptions and `SupportedProtocolVersions` to exactly `[]string{"2026-07-28"}`; never rely on SDK defaults |
 | Server features | Tools only; tool registration may advertise the tools capability, but `server/discover` must not advertise logging, prompts, resources, sampling, elicitation, or roots |
 | Local transport | stdio, read-only by default, protocol output only on stdout, diagnostics only on stderr |
 | HTTP transport | Stateless Streamable HTTP at `/mcp`; POST only; GET and DELETE return 405 |
@@ -178,7 +178,7 @@ Common bounded definitions used while materializing those standalone schemas are
     "request_id": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$"},
     "path": {"type": "string", "minLength": 1, "maxLength": 4096},
     "short_text": {"type": "string", "maxLength": 500},
-    "steps": {"type": "array", "maxItems": 100, "items": {"type": "string", "maxLength": 200}},
+    "steps": {"type": "array", "maxItems": 512, "items": {"type": "string", "maxLength": 200}},
     "error": {
       "type": "object",
       "additionalProperties": false,
@@ -228,7 +228,7 @@ The exact closed `data` definitions are:
     "package": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "source", "scope", "repo", "ref", "commit", "hooks", "held", "disabled"],
+      "required": ["id", "source", "scope", "repo", "ref", "commit", "hooks", "held", "disabled", "store"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "maxLength": 64},
         "source": {"type": "string", "maxLength": 4096},
@@ -238,7 +238,8 @@ The exact closed `data` definitions are:
         "commit": {"type": "string", "maxLength": 128},
         "hooks": {"type": "integer", "minimum": 0, "maximum": 1000},
         "held": {"type": "boolean"},
-        "disabled": {"type": "boolean"}
+        "disabled": {"type": "boolean"},
+                  "store": {"enum": ["unpinned", "missing", "changed", "ok"]}
       }
     },
     "dashboard": {
@@ -599,7 +600,7 @@ Mutation permission has four independent gates:
 3. the call sends `confirm_mutation: true` with a unique `request_id`;
 4. preflight proves the fixed project, current config/lock digests, hook policy, source policy, and complete step plan are still valid.
 
-Before the first write, GAP creates `~/.gap/mcp/operations/<request_id>.json` atomically with mode `0600`. It records a hash of canonical arguments, before-state digests, planned steps, and `not_started`. It contains no token, auth header, environment value, or secret config content.
+Before the first write, GAP creates `~/.gap/mcp/operations/v2~<hex of exact request_id bytes>.json` atomically with mode `0600`. It records a hash of canonical arguments, before-state digests, planned steps, and `not_started`. It contains no token, auth header, environment value, or secret config content.
 
 - Reusing a `request_id` with identical canonical arguments returns the existing receipt and never repeats completed steps.
 - Reusing it with different arguments returns `IDEMPOTENCY_CONFLICT`.

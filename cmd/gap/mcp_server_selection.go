@@ -17,6 +17,11 @@ type gapManageInput struct {
 	Copy      bool     `json:"copy,omitempty"`
 	RunHooks  bool     `json:"run_hooks,omitempty"`
 }
+
+func (in gapManageInput) checkInstall(c component) bool {
+	return in.Operation != "restore" && (in.Operation != "update" || c.User || in.RunHooks)
+}
+
 type gapManageSelection struct {
 	IDs     []string
 	Catalog catalogEntry

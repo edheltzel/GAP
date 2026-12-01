@@ -14,10 +14,13 @@ import (
 	"strings"
 )
 
-var gapMoveExclusive func(int, string, int, string) error
+var gapMoveExclusive, gapSwap func(int, string, int, string) error
 
 func gapExclusive(root *os.Root, from, to string) error {
-	if gapMoveExclusive == nil {
+	return gapRenameWith(root, from, to, gapMoveExclusive)
+}
+func gapRenameWith(root *os.Root, from, to string, move func(int, string, int, string) error) error {
+	if move == nil {
 		return errGapLockUnavailable
 	}
 	a, e := root.Open(filepath.Dir(from))
@@ -30,7 +33,7 @@ func gapExclusive(root *os.Root, from, to string) error {
 		return e
 	}
 	defer b.Close()
-	return gapMoveExclusive(int(a.Fd()), filepath.Base(from), int(b.Fd()), filepath.Base(to))
+	return move(int(a.Fd()), filepath.Base(from), int(b.Fd()), filepath.Base(to))
 }
 
 func (c *gapChanges) rememberFile(path string, b []byte, exists bool) error {
@@ -98,14 +101,25 @@ func gapSubdirs(root *os.Root, dir string, create bool) (bool, error) {
 	return changed, nil
 }
 func gapFingerprint(ctx context.Context, path string, skillOnly bool) (string, error) {
+	full, filtered, e := gapFingerprints(ctx, path, skillOnly)
+	if skillOnly {
+		return filtered, e
+	}
+	return full, e
+}
+func gapSkillSnapshot(ctx context.Context, path string) (string, string, error) {
+	return gapFingerprints(ctx, path, false)
+}
+func gapFingerprints(ctx context.Context, path string, skipExcluded bool) (string, string, error) {
 	_, err := os.Lstat(path)
 	if os.IsNotExist(err) {
-		return "absent", nil
+		return "absent", "absent", nil
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	h := sha256.New()
+	all, filtered := sha256.New(), sha256.New()
+	var excluded string
 	var size int64
 	var n int
 	err = filepath.WalkDir(path, func(f string, ent fs.DirEntry, err error) error {
@@ -119,11 +133,19 @@ func gapFingerprint(ctx context.Context, path string, skillOnly bool) (string, e
 		if err != nil {
 			return err
 		}
-		if skillOnly && rel != "." && skillCopyExcluded(ent.Name(), ent.IsDir()) {
+		ignore := rel != "." && skillCopyExcluded(ent.Name(), ent.IsDir())
+		if ignore && skipExcluded {
 			if ent.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if ignore && ent.IsDir() && !strings.HasPrefix(rel, excluded+string(filepath.Separator)) {
+			excluded = rel
+		}
+		var h io.Writer = all
+		if !ignore && (excluded == "" || !strings.HasPrefix(rel, excluded+string(filepath.Separator))) {
+			h = io.MultiWriter(all, filtered)
 		}
 		info, err := ent.Info()
 		if err != nil {
@@ -164,10 +186,9 @@ func gapFingerprint(ctx context.Context, path string, skillOnly bool) (string, e
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(all.Sum(nil)), hex.EncodeToString(filtered.Sum(nil)), nil
 }
 func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, replace bool, skill ...bool) error {
 	rel, e := gapRelative(base, dest)
@@ -192,7 +213,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 	if e != nil {
 		return e
 	}
-	before, e := gapFingerprint(ctx, dest, false)
+	before, filtered, e := gapSkillSnapshot(ctx, dest)
 	if e != nil {
 		return e
 	}
@@ -205,23 +226,27 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 	}
 	equal := want == before
 	if !equal && len(skill) > 0 && skill[0] {
-		actual, err := gapFingerprint(ctx, dest, true)
-		if err != nil {
-			return err
-		}
-		equal = actual == want
+		equal = filtered == want
 	}
+	completed := equal
+	expected := want
 	if equal {
-		c.plan.Preconditions = append(c.plan.Preconditions, func(ctx context.Context) error {
-			if e := gapKnownParent(base, dest); e != nil {
-				return e
-			}
-			v, e := gapFingerprint(ctx, dest, false)
-			if e != nil || v != before {
-				return &axiError{Code: "MUTATION_CONFLICT", Message: "A matching destination changed during the operation."}
-			}
+		expected = before
+	}
+	c.plan.Preconditions = append(c.plan.Preconditions, func(ctx context.Context) error {
+		if !completed {
 			return nil
-		})
+		}
+		if e := gapKnownParent(base, dest); e != nil {
+			return e
+		}
+		v, e := gapFingerprint(ctx, dest, false)
+		if e != nil || v != expected {
+			return &axiError{Code: "MUTATION_CONFLICT", Message: "A matching destination changed during the operation."}
+		}
+		return nil
+	})
+	if equal {
 		return nil
 	}
 	if !replace && before != "absent" {
@@ -267,8 +292,11 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			if e != nil {
 				return changed, e
 			}
-			if e = gapExclusive(root, rel, backup); e != nil {
+			if e = gapExclusive(root, stage, backup); e != nil {
 				return changed, e
+			}
+			if e = gapRenameWith(root, backup, rel, gapSwap); e != nil {
+				return true, e
 			}
 			changed = true
 			if e = syncGapDir(root, filepath.Dir(backup)); e != nil {
@@ -276,18 +304,10 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			}
 			saved, e := gapFingerprint(ctx, filepath.Join(base, backup), false)
 			if e != nil || saved != before {
-				if err := gapExclusive(root, backup, rel); err == nil {
-					_ = syncGapDir(root, filepath.Dir(rel))
-				}
+
 				return true, &axiError{Code: "MUTATION_CONFLICT", Message: "Displaced file changed during staging."}
 			}
-		}
-		if e = gapExclusive(root, stage, rel); e != nil {
-			if before != "absent" {
-				if restore := gapExclusive(root, backup, rel); restore == nil {
-					_ = syncGapDir(root, filepath.Dir(rel))
-				}
-			}
+		} else if e = gapExclusive(root, stage, rel); e != nil {
 			return changed, e
 		}
 		if actual, e := gapFingerprint(ctx, dest, false); e != nil || actual != want {
@@ -297,6 +317,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 		if e := syncGapDir(root, filepath.Dir(rel)); e != nil {
 			return true, errMutationUncertain
 		}
+		completed = true
 		return true, nil
 	}})
 	return nil

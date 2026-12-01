@@ -30,7 +30,7 @@ func (a gapReadApp) manage(ctx context.Context, in gapManageInput, allowHooks bo
 		pin := sel.Lock.Components[id]
 		entry := state.Components[id]
 		_, command := installHook(c, entry)
-		if in.Operation != "restore" && command != "" && (pin.Commit == "" || entry.Installed != pin.Commit) {
+		if in.checkInstall(c) && command != "" && (pin.Commit == "" || entry.Installed != pin.Commit) {
 			return plan, gapHookDenied(id)
 		}
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -116,7 +117,15 @@ var harnessInstalled = func(name string) bool {
 }
 
 func harnessReport(home, repoRoot string) []harnessState {
-	raw, err := readRegular(filepath.Join(repoRoot, "global", "AGENTS.md"))
+	return harnessReportWith(home, repoRoot, readRegular)
+}
+
+func gapHarnessReport(ctx context.Context, home, repoRoot string) []harnessState {
+	return harnessReportWith(home, repoRoot, func(path string) ([]byte, error) { return readRegularBounded(ctx, path, 2<<20) })
+}
+
+func harnessReportWith(home, repoRoot string, read func(string) ([]byte, error)) []harnessState {
+	raw, err := read(filepath.Join(repoRoot, "global", "AGENTS.md"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -131,7 +140,7 @@ func harnessReport(home, repoRoot string) []harnessState {
 		case derr != nil:
 			s.policy, s.detail = policyUnread, derr.Error()
 		default:
-			s.policy, s.detail = policyState(dest, payload)
+			s.policy, s.detail = policyStateWith(dest, payload, read)
 		}
 		states = append(states, s)
 	}
@@ -139,13 +148,17 @@ func harnessReport(home, repoRoot string) []harnessState {
 }
 
 func policyState(dest, payload string) (string, string) {
+	return policyStateWith(dest, payload, readRegular)
+}
+
+func policyStateWith(dest, payload string, read func(string) ([]byte, error)) (string, string) {
 	if dest == "" {
 		return policyNA, ""
 	}
 	if info, err := os.Lstat(dest); err == nil && info.Mode()&fs.ModeSymlink != 0 {
 		return policyForeign, ""
 	}
-	b, err := readRegular(dest)
+	b, err := read(dest)
 	if errors.Is(err, fs.ErrNotExist) {
 		return policyMissing, ""
 	}
@@ -164,6 +177,13 @@ func policyState(dest, payload string) (string, string) {
 }
 
 func readRegular(path string) ([]byte, error) {
+	return readRegularBounded(context.Background(), path, -1)
+}
+
+func readRegularBounded(ctx context.Context, path string, limit int64) ([]byte, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, e
+	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -176,7 +196,30 @@ func readRegular(path string) ([]byte, error) {
 	if !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s is not a regular file", path)
 	}
-	return io.ReadAll(f)
+	if limit < 0 {
+		return io.ReadAll(f)
+	}
+	if info.Size() > limit {
+		return nil, errors.New("oversized policy")
+	}
+	var out []byte
+	var buf [32 << 10]byte
+	for {
+		if e := ctx.Err(); e != nil {
+			return nil, e
+		}
+		n, e := f.Read(buf[:])
+		if int64(len(out)+n) > limit {
+			return nil, errors.New("oversized policy")
+		}
+		out = append(out, buf[:n]...)
+		if e == io.EOF {
+			return out, nil
+		}
+		if e != nil {
+			return nil, e
+		}
+	}
 }
 
 func commandDests(home, name string) []string {
