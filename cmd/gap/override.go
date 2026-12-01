@@ -13,20 +13,16 @@ import (
 // Later wins: ~/.config/gap/gap.toml, then <repo>/.gap/gap.toml. A missing file changes nothing.
 // Scalars replace. A skill's load replaces. enabled = false drops the component.
 func applyOverrides(d distro, home, distroRoot, projectRoot, profile string) (distro, error) {
-	return configuredDistro(d, home, distroRoot, projectRoot, profile, nil)
-}
-
-func configuredDistro(d distro, home, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
-	d, err := mergeOverrides(d, home, distroRoot, projectRoot, profile, files)
+	d, err := mergeOverrides(d, home, distroRoot, projectRoot, profile, nil)
 	if err != nil {
 		return distro{}, err
 	}
-	for id, c := range d.Components {
-		if c.Disabled {
-			delete(d.Components, id)
-		}
-	}
+	dropDisabled(d)
 	return d, nil
+}
+
+func dropDisabled(d distro) {
+	maps.DeleteFunc(d.Components, func(_ string, c component) bool { return c.Disabled })
 }
 
 // overrideView merges the overrides into a copy of d, so the caller's components keep their own refs.

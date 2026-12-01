@@ -659,10 +659,28 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	d, err = configuredDistro(d, home, repoRoot, projectRoot, profile, files)
+	d, err = mergeOverrides(d, home, repoRoot, projectRoot, profile, files)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
+	for id, pin := range pins {
+		store := storePath(home, id, pin.Commit)
+		c, err := applyManifest(d.Components[id], store)
+		if err != nil {
+			return distro{}, lockFile{}, err
+		}
+		if !c.Disabled {
+			for _, entry := range selectedEntries(c, store, projectRoot) {
+				for _, name := range entry.Skills {
+					if entrySkillDir(entry, name) == "" {
+						return distro{}, lockFile{}, fmt.Errorf("package %s: no source for selected skill %s under %s", id, name, filepath.Join(store, c.SkillPath))
+					}
+				}
+			}
+		}
+		d.Components[id] = c
+	}
+	dropDisabled(d)
 	userLk, err := readLock(userConfigDir(home))
 	if err != nil {
 		return distro{}, lockFile{}, fmt.Errorf("%s: %w", filepath.Join(userConfigDir(home), "gap.lock"), err)

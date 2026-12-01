@@ -76,7 +76,11 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 	if enabled, ok := table["enabled"].(bool); ok {
 		cc.Enabled = &enabled
 	}
-	if pin, ok := table["pin"].(bool); ok {
+	if raw, set := table["pin"]; set {
+		pin, ok := raw.(bool)
+		if !ok {
+			return componentConfig{}, false, fmt.Errorf("components.%s pin must be true or false", id)
+		}
 		cc.Pin = &pin
 	}
 	cc.Color, _ = table["color"].(string)

@@ -1114,18 +1114,51 @@ func TestReaddInProjectFollowsRefOverride(t *testing.T) {
 	}
 }
 
-func TestReaddInvalidOverrideKeepsSharedLock(t *testing.T) {
-	for _, tc := range []struct{ name, override, reason string }{
-		{"invalid-pin", "pin = \"invalid\"", "pin must be true or false"},
-		{"unknown-skill", "[components.util.skills.missing]\nload = \"always\"", "skill missing"},
-	} {
-		t.Run(tc.name, func(t *testing.T) { rejectedOverrideKeepsLock(t, tc.override, tc.reason) })
+func TestReaddValidatesNewSelection(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"new\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "new", "SKILL.md"), "---\nname: new\ndescription: test\n---\n")
+	commitAll(t, e.remote)
+	quietStdout(t)
+	if code := run(addGlobalArgs("add", e.remote, "--id", "util", "-s", "util-skill")); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	write(t, projectConfigFile(e.project), "[components.util.skills.new]\nload = \"off\"\n")
+	if code := run(addGlobalArgs("add", e.remote, "--id", "util", "-s", "new")); code != 0 {
+		t.Fatalf("re-add exited %d", code)
 	}
 }
 
-func rejectedOverrideKeepsLock(t *testing.T, override, reason string) {
+func TestReaddInvalidOverrideKeepsSharedLock(t *testing.T) {
+	for _, tc := range []struct {
+		name, override, reason string
+		subpath                bool
+	}{
+		{"invalid-pin", "pin = \"invalid\"", "pin must be true or false", false},
+		{"unknown-skill", "[components.util.skills.missing]\nload = \"always\"", "skill missing", false},
+		{"disabled", "enabled = false\n[components.util.skills.missing]\nload = \"always\"", "skill missing", false},
+		{"missing-source", "[components.util.skills.absent]\nload = \"always\"", "absent", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { rejectedOverrideKeepsLock(t, tc.override, tc.reason, tc.subpath) })
+	}
+}
+
+func rejectedOverrideKeepsLock(t *testing.T, override, reason string, subpath bool) {
 	t.Helper()
 	e, source, _ := newOverrideEnv(t)
+	nextSource := source + "#next"
+	if subpath {
+		nextSource = "https://github.com/" + source + "/tree/next/skills"
+		source = "https://github.com/" + source + "/tree/master/skills"
+		if _, err := git(e.remote, "checkout", "-q", "next"); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"next-skill\", \"absent\"]\n")
+		write(t, filepath.Join(e.remote, "moved", "absent", "SKILL.md"), "---\nname: absent\ndescription: test\n---\n")
+		commitAll(t, e.remote)
+		if _, err := git(e.remote, "checkout", "-q", "master"); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if code := run(addGlobalArgs("add", source, "--id", "util")); code != 0 {
 		t.Fatalf("add exited %d", code)
 	}
@@ -1134,7 +1167,7 @@ func rejectedOverrideKeepsLock(t *testing.T, override, reason string) {
 	originalConfig, originalLock := readString(t, config), readString(t, lock)
 	write(t, projectConfigFile(e.project), "[components.util]\nref = \"next\"\n"+override+"\n")
 	var code int
-	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", source+"#next", "--id", "util", "-a", "windsurf")) })
+	_, stderr := captureStd(t, func() { code = run(addGlobalArgs("add", nextSource, "--id", "util", "-a", "windsurf")) })
 	if code != 1 || !strings.Contains(stderr, reason) {
 		t.Fatalf("re-add exited %d: %s", code, stderr)
 	}
