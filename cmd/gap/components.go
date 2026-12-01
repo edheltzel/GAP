@@ -749,17 +749,13 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 }
 
 type addCandidate struct {
-	id                     string
-	pin                    lockEntryM1
-	owners, unmaskedOwners skillOwners
+	id     string
+	pin    lockEntryM1
+	owners skillOwners
 }
 
 func (p addCandidate) validate(c component, home, projectRoot string) (component, error) {
-	owners := p.owners
-	if projectRoot == "" {
-		owners = p.unmaskedOwners
-	}
-	return validateAddSelection(c, storePath(home, p.id, p.pin.Commit), projectRoot, owners)
+	return validateAddSelection(c, storePath(home, p.id, p.pin.Commit), projectRoot, p.owners)
 }
 
 func validateAddSelection(c component, store, projectRoot string, owners skillOwners) (component, error) {

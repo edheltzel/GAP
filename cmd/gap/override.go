@@ -91,7 +91,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 func mergeOverrideText(d distro, path string, user bool, text string) (distro, error) {
 	doc, err := parseTOML(text)
 	if err != nil {
-		return distro{}, err
+		return distro{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if profile, ok := doc["profile"].(string); ok {
 		d.Profile = profile

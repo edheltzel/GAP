@@ -304,7 +304,7 @@ func (r *addRun) writeConfig(global bool, base componentConfig, sel addSelection
 		}
 	}
 	if r.readd {
-		candidate := &addCandidate{id: r.id, pin: r.pin, owners: r.owners, unmaskedOwners: r.unmaskedOwners}
+		candidate := &addCandidate{id: r.id, pin: r.pin, owners: r.owners}
 		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, candidate); err != nil {
 			return err
 		}

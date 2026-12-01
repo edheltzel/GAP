@@ -112,10 +112,48 @@ func TestReaddImplicitSkillConflict(t *testing.T) {
 	write(t, projectConfigFile(e.project), "[components.util.skills.shared]\nload = \"off\"\n")
 	check := unchangedRegistration(t, e)
 	stderr := expectAddExit(t, 1, append(args, "-s", "util-skill"))
-	if !strings.Contains(stderr, "skill shared is already installed by other") || !strings.Contains(stderr, "names") || strings.Contains(stderr, "--rename") {
-		t.Errorf("missing owner: %s", stderr)
+	if !strings.Contains(stderr, "skill shared is already installed by other") || !strings.Contains(stderr, "names") || !strings.Contains(stderr, "per-skill overrides") || strings.Contains(stderr, "--rename") {
+		t.Errorf("missing owner or recovery advice: %s", stderr)
 	}
 	check()
+	if err := setComponentFields(userConfigFile(e.home), "util", []configField{{"names", []string{"util-skill"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if stderr := expectAddExit(t, 1, append(args, "-s", "util-skill")); !strings.Contains(stderr, "shared is not in package util") {
+		t.Fatalf("expected excluded override to block names-only recovery: %s", stderr)
+	}
+	write(t, projectConfigFile(e.project), "")
+	expectAddExit(t, 0, append(args, "-s", "util-skill"))
+}
+
+func TestReaddOppositeHomeOwners(t *testing.T) {
+	for _, candidateBase := range []string{"always", "off"} {
+		t.Run(candidateBase, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := addGlobalArgs("add", e.remote, "--id", "util")
+			expectAddExit(t, 0, args)
+			write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"shared\"]\n")
+			write(t, filepath.Join(e.remote, "skills", "shared", "SKILL.md"), "---\nname: shared\ndescription: candidate\n---\n")
+			commitAll(t, e.remote)
+			otherBase := "off"
+			if candidateBase == "off" {
+				otherBase = "always"
+			}
+			load := func(id, value string) string {
+				return fmt.Sprintf("[components.%s.skills.shared]\nload = %q\n", id, value)
+			}
+			user := userConfigFile(e.home)
+			write(t, user, readString(t, user)+load("util", candidateBase))
+			write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.dist]\nrepo = \"fixture/dist\"\nref = \"master\"\nnames = [\"shared\"]\n"+load("dist", otherBase))
+			write(t, projectConfigFile(e.project), load("util", otherBase)+load("dist", candidateBase))
+			check := unchangedRegistration(t, e)
+			stderr := expectAddExit(t, 1, append(args, "-s", "util-skill"))
+			if !strings.Contains(stderr, "skill shared is already installed by dist") || e.exists(".agents/skills/shared/SKILL.md") {
+				t.Errorf("expected conflicting home skill to be refused before installing: %s", stderr)
+			}
+			check()
+		})
+	}
 }
 
 func TestReaddConfiguredSkillScope(t *testing.T) {
@@ -227,6 +265,19 @@ func TestReaddMalformedUserConfigPath(t *testing.T) {
 	stderr := expectAddExit(t, 1, args)
 	if !strings.Contains(stderr, path) || !strings.Contains(stderr, "enabled") || readString(t, path) != text {
 		t.Errorf("malformed user setting not preserved and identified: %s", stderr)
+	}
+}
+
+func TestReaddDuplicateUserKeyNamesPath(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addGlobalArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	path := userConfigFile(e.home)
+	text := readString(t, path) + "ref = \"other\"\n"
+	write(t, path, text)
+	stderr := expectAddExit(t, 1, args)
+	if !strings.Contains(stderr, path) || !strings.Contains(stderr, "duplicate") || !strings.Contains(stderr, "ref") || readString(t, path) != text {
+		t.Errorf("duplicate user key not preserved and identified: %s", stderr)
 	}
 }
 
