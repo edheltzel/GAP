@@ -256,6 +256,10 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		}
 		changed, applyErr := step.Apply(ctx)
 		r.Mutated = r.Mutated || changed
+		var conflict *gapRecoveryConflict
+		if errors.As(applyErr, &conflict) {
+			r.Message = conflict.Error()
+		}
 		if errors.Is(applyErr, errMutationUncertain) {
 			return finish(r.fail("", true))
 		}
@@ -277,10 +281,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 			}
 		}
 		if applyErr != nil {
-			var conflict *gapRecoveryConflict
-			if errors.As(applyErr, &conflict) {
-				r.Message = conflict.Error()
-			}
+
 			return finish(r.fail(mutateErrorCode(applyErr), false))
 		}
 		if len(r.Remaining) == 0 {

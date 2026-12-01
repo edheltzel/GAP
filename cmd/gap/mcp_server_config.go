@@ -26,6 +26,10 @@ func gapLocalLock(base, dir string) (lockFile, error) {
 	return parseLockBytes(b)
 }
 func (p gapProject) config(project bool) (distro, lockFile, error) {
+	return p.configWithRegistration(project, nil)
+}
+
+func (p gapProject) configWithRegistration(project bool, registration *component) (distro, lockFile, error) {
 	d, e := p.distro()
 	if e != nil {
 		return d, lockFile{}, e
@@ -45,8 +49,16 @@ func (p gapProject) config(project bool) (distro, lockFile, error) {
 		d, e = mergeOverrideBytes(d, path, user, b)
 		return e
 	}
+	if registration != nil {
+		d.Components[registration.ID] = *registration
+	}
 	if e = layer(p.Home, userConfigFile(p.Home), true, false); e != nil {
 		return d, lk, e
+	}
+	if registration != nil {
+		c := d.Components[registration.ID]
+		c.ProjectOnly = true
+		d.Components[c.ID] = c
 	}
 	userLock, e := gapLocalLock(p.Home, userConfigDir(p.Home))
 	if e != nil {

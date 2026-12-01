@@ -97,26 +97,7 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 			if e != nil {
 				return e
 			}
-			if filepath.IsAbs(target) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), target)) || gapGitSegment(target) {
-				return changed
-			}
-			real, e := filepath.EvalSymlinks(path)
-			if os.IsNotExist(e) && filepath.Clean(target) == target {
-				parent := filepath.Join(filepath.Dir(path), target)
-				for {
-					_, err := os.Lstat(parent)
-					if !os.IsNotExist(err) {
-						break
-					}
-					parent = filepath.Dir(parent)
-				}
-				real, e = filepath.EvalSymlinks(parent)
-			}
-			if e != nil {
-				return changed
-			}
-			resolved, e := filepath.Rel(dir, real)
-			if e != nil || !filepath.IsLocal(resolved) || gapGitSegment(resolved) {
+			if !gapContainedLink(ctx, dir, rel, target) {
 				return changed
 			}
 
@@ -136,6 +117,63 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 		return "", err
 	}
 	return storeOK, nil
+}
+
+func gapContainedLink(ctx context.Context, dir, rel, target string) bool {
+	root, e := os.OpenRoot(dir)
+	if e != nil {
+		return false
+	}
+	defer root.Close()
+	parent := filepath.Dir(rel)
+	parts := strings.Split(filepath.ToSlash(target), "/")
+	if filepath.IsAbs(target) || filepath.VolumeName(target) != "" {
+		return false
+	}
+	links := 0
+	for len(parts) > 0 {
+		if ctx.Err() != nil {
+			return false
+		}
+		part := parts[0]
+		parts = parts[1:]
+		switch part {
+		case "", ".":
+			continue
+		case "..":
+			if parent == "." {
+				return false
+			}
+			parent = filepath.Dir(parent)
+			continue
+		}
+		if strings.EqualFold(part, ".git") {
+			return false
+		}
+		name := filepath.Join(parent, part)
+		st, e := root.Lstat(name)
+		if os.IsNotExist(e) {
+			parent = name
+			continue
+		}
+		if e != nil {
+			return false
+		}
+		if st.Mode()&os.ModeSymlink == 0 {
+			parent = name
+			continue
+		}
+		links++
+		if links > 40 {
+			return false
+		}
+		target, e = root.Readlink(name)
+		if e != nil || filepath.IsAbs(target) || filepath.VolumeName(target) != "" {
+			return false
+		}
+		parts = append(strings.Split(filepath.ToSlash(target), "/"), parts...)
+	}
+	return true
 }
 
 func gapGitSegment(path string) bool {

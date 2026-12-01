@@ -58,7 +58,7 @@ func TestMCPServerIgnoredPublicationMetadata(t *testing.T) {
 func TestMCPServerDanglingInternalLink(t *testing.T) {
 	a, _ := mcpReadFixture(t)
 	dir := a.Project.Root
-	if e := os.Symlink("optional", filepath.Join(dir, "alias")); e != nil {
+	if e := os.Symlink("./optional", filepath.Join(dir, "alias")); e != nil {
 		t.Fatal(e)
 	}
 	_, tree := commitAll(t, dir)

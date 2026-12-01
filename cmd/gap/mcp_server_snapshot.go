@@ -35,10 +35,9 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 		var uninst string
 		if v.pin.Commit != "" {
 			dir := storePath(p.Home, id, v.pin.Commit)
-			if err := gapKnownParent(p.Home, dir); err != nil {
-				return nil, err
-			}
-			if scratch != "" {
+			if e = gapKnownParent(p.Home, dir); e != nil {
+				v.state = storeChanged
+			} else if scratch != "" {
 				dir, v.state, e = gapCaptureStore(ctx, p.Home, dir, scratch, v.pin.Commit, v.pin.Tree)
 			} else {
 				v.state, e = gapStoreCheck(ctx, dir, v.pin.Tree)
@@ -66,6 +65,12 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 					}
 					uninst = h.Uninstall
 				}
+			}
+			if scratch != "" && dir != "" && e == nil && v.state == storeOK {
+				if e := os.RemoveAll(dir); e != nil {
+					return nil, e
+				}
+				v.component.Store = storePath(p.Home, id, v.pin.Commit)
 			}
 		}
 		for _, hook := range []string{c.Install, c.Doctor, c.Update, uninst} {

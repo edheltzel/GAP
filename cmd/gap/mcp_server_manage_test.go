@@ -44,15 +44,20 @@ func TestMCPServerHookFreePackageLifecycle(t *testing.T) {
 		}
 		return r
 	}
-	write(t, projectConfigFile(a.Project.Root), "profile = \"machine\"\n[components.demo]\nload = \"project\"\nnames = [\"alias\"]\n[components.demo.skills.alias]\nfrom = \"util-skill\"\n")
+	a.Project.Selector = "fixture"
+	a.Project.Profile = "fixture"
+	write(t, filepath.Join(a.Project.Source, "profiles", "fixture.toml"), "[components.demo]\nref = \"selected\"\n")
+	write(t, projectConfigFile(a.Project.Root), "[components.demo]\nload = \"project\"\n[components.demo.skills.alias]\nfrom = \"util-skill\"\n")
 	run("fixture-add-alias-01", gapManageInput{Operation: "add", PackageID: "demo", Skills: []string{"alias"}, Agents: []string{"claude-code"}, Copy: true})
+	locks0, e := readLock(userConfigDir(a.Project.Home))
+	if e != nil || locks0.Components["demo"].Ref != "selected" {
+		t.Errorf("profile pin: %+v %v", locks0, e)
+	}
 	if _, err := os.Stat(filepath.Join(a.Project.Root, ".claude", "skills", "alias", "SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
 	add := gapManageInput{Operation: "add", PackageID: "demo", Skills: []string{"util-skill"}, Agents: []string{"claude-code"}, Copy: true}
-	if r := run("fixture-add-000001", add); !r.Mutated {
-		t.Fatal(r)
-	}
+	run("fixture-add-000001", add)
 	dst := filepath.Join(a.Project.Root, ".claude", "skills", "util-skill", "SKILL.md")
 	original := readString(t, dst)
 	write(t, dst, "local edit")

@@ -77,6 +77,36 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		if name == "." || name == ".git" || name == ".git/objects" {
 			return nil
 		}
+		if name == ".git/config" {
+			st, e := d.Info()
+			if e != nil || !st.Mode().IsRegular() || st.Size() > 1<<20 {
+				return errors.New("invalid checkout metadata")
+			}
+			f, e := src.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+			if e != nil {
+				return e
+			}
+			defer f.Close()
+			actual, e := f.Stat()
+			if e != nil || !os.SameFile(actual, st) {
+				return errors.New("checkout metadata changed")
+			}
+			b, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
+			if e != nil || int64(len(b)) != st.Size() {
+				return errors.New("checkout metadata changed")
+			}
+			cfg, e := os.CreateTemp(scratch, "config-")
+			if e != nil {
+				return e
+			}
+			defer os.Remove(cfg.Name())
+			_, e = cfg.Write(b)
+			if e = errors.Join(e, cfg.Close()); e != nil {
+				return e
+			}
+			_, e = gapGit(ctx, path, "config", "--no-includes", "--file", cfg.Name(), "--name-only", "--list")
+			return e
+		}
 		if !strings.HasPrefix(name, ".git/") && gapGitSegment(name) {
 			return errors.New("reserved git metadata path")
 		}

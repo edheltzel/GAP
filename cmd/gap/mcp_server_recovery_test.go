@@ -56,6 +56,8 @@ func TestMCPServerExchangePreservesLateEdit(t *testing.T) {
 	}
 	swap := gapSwap
 	t.Cleanup(func() { gapSwap = swap })
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	called := false
 	gapSwap = func(from int, x string, to int, y string) error {
 		if !called {
@@ -64,18 +66,24 @@ func TestMCPServerExchangePreservesLateEdit(t *testing.T) {
 				t.Fatal("inventory not continuously readable")
 			}
 			write(t, target, "updated registration")
+			cancel()
 		}
 		return swap(from, x, to, y)
 	}
 	p.Expected = "initial"
-	p.Digest = func() (string, error) { return "initial", nil }
-	receipt := executeGapMutation(t.Context(), gapMutationRequest{Home: a.Project.Home, Allowed: true, Confirm: true, ID: "exchange-acceptance-01", Operation: "sync"}, func(context.Context) (gapMutationPlan, error) { return p, nil })
+	p.Digest = func() (string, error) {
+		if called {
+			return "", errors.New("cannot establish after-state")
+		}
+		return "initial", nil
+	}
+	receipt := executeGapMutation(ctx, gapMutationRequest{Home: a.Project.Home, Allowed: true, Confirm: true, ID: "exchange-acceptance-01", Operation: "sync"}, func(context.Context) (gapMutationPlan, error) { return p, nil })
 	paths, e := filepath.Glob(filepath.Join(a.Project.Root, ".gap", "recovery", "mcp", "*", "config"))
 	if e != nil || len(paths) != 1 {
 		t.Fatal(paths, e)
 	}
 	rel, _ := filepath.Rel(a.Project.Root, paths[0])
-	if !called || receipt.State != "partial" || !strings.Contains(receipt.Message, rel) || readString(t, target) != "updated registration" {
+	if !called || receipt.State != "unknown" || !strings.Contains(receipt.Message, rel) || readString(t, target) != "updated registration" {
 		t.Fatal(called, receipt, readString(t, target))
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 var gapMoveExclusive, gapSwap func(int, string, int, string) error
@@ -302,17 +303,35 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 			if e = syncGapDir(root, filepath.Dir(backup)); e != nil {
 				return true, errMutationUncertain
 			}
-			saved, e := gapFingerprint(ctx, filepath.Join(base, backup), false)
-			if e != nil || saved != before {
-				if live, err := gapFingerprint(ctx, dest, false); err == nil && live == want {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			savedPath := filepath.Join(base, backup)
+			conflict := &gapRecoveryConflict{path: backup}
+			uncertain := errors.Join(conflict, errMutationUncertain)
+			saved, e := gapFingerprint(cleanup, savedPath, false)
+			if e != nil {
+				return true, uncertain
+			}
+			if saved != before {
+				live, err := gapFingerprint(cleanup, dest, false)
+				if err != nil {
+					return true, uncertain
+				}
+				if live == want {
 					if err := gapRenameWith(root, backup, rel, gapSwap); err != nil {
-						return true, errMutationUncertain
+						return true, uncertain
+					}
+					if live, e := gapFingerprint(cleanup, dest, false); e != nil || live != saved {
+						return true, uncertain
+					}
+					if displaced, e := gapFingerprint(cleanup, savedPath, false); e != nil || displaced != want {
+						return true, uncertain
 					}
 				}
 				if syncGapDir(root, filepath.Dir(rel)) != nil || syncGapDir(root, filepath.Dir(backup)) != nil {
-					return true, errMutationUncertain
+					return true, uncertain
 				}
-				return true, &gapRecoveryConflict{path: backup}
+				return true, conflict
 			}
 		} else if e = gapExclusive(root, stage, rel); e != nil {
 			return changed, e

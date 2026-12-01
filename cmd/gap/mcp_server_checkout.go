@@ -39,13 +39,14 @@ func (p gapProject) publishable(ctx context.Context, publication map[string][]by
 		}
 		expected[path] = f
 	}
-	ignoredRaw, e := gapGit(ctx, p.Source, append([]string{"ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--"}, paths...)...)
+	visible, e := gapGit(ctx, p.Source, append([]string{"ls-files", "--cached", "--others", "--exclude-standard", "-z", "--"}, paths...)...)
 	if e != nil {
 		return false
 	}
-	ignored := map[string]bool{}
-	for _, path := range strings.Split(ignoredRaw, "\x00") {
-		ignored[path] = true
+	for _, path := range strings.Split(visible, "\x00") {
+		if path != "" && expected[path] == nil {
+			return false
+		}
 	}
 	var total int64
 	for _, prefix := range paths {
@@ -67,7 +68,7 @@ func (p gapProject) publishable(ctx context.Context, publication map[string][]by
 				return e
 			}
 			fields := expected[filepath.ToSlash(rel)]
-			if fields == nil && ignored[filepath.ToSlash(rel)] && !ignoredPathBlocks(rel) {
+			if fields == nil && !ignoredPathBlocks(rel) {
 				return nil
 			}
 			if len(fields) != 3 || !slices.Contains([]string{"100644", "100755"}, fields[0]) {

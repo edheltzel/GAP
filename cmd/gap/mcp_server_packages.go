@@ -68,19 +68,9 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			}
 			if !exists {
 				c = component{ID: id, Repo: sel.Catalog.Repo, Ref: "HEAD", User: true, ProjectOnly: true}
-				pending := distro{Components: map[string]component{id: c}}
-				for _, layer := range [][2]string{{p.Home, userConfigFile(p.Home)}, {p.Root, projectConfigFile(p.Root)}} {
-					b, e := gapLocalBytes(layer[0], layer[1])
-					if os.IsNotExist(e) {
-						continue
-					}
-					if e != nil {
-						return e
-					}
-					pending, e = mergeOverrideBytes(pending, layer[1], layer[1] == userConfigFile(p.Home), b)
-					if e != nil {
-						return e
-					}
+				pending, _, e := p.configWithRegistration(true, &c)
+				if e != nil {
+					return e
 				}
 				c = pending.Components[id]
 				if c.Disabled {
@@ -165,8 +155,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				}
 				declared = m.Skills
 				if preserveAll {
-					c.Named = false
-					c.Skills = declared
+					c.Skills = appendMissing(c.Skills, declared...)
 				}
 			}
 			if e := changes.projectAdd(ctx, p, c, in, declared); e != nil {
@@ -324,7 +313,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		}
 		for id, v := range views {
 			if _, ok := selected[id]; !ok {
-				if v.component.Store == "" && !v.component.Disabled {
+				if v.state != storeOK && !v.component.Disabled {
 					return &axiError{Code: codeIncomplete, Message: "Cannot verify a registered command owner."}
 				}
 				selected[id] = v.component

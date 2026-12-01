@@ -16,6 +16,13 @@ func TestMCPServerStoreCapture(t *testing.T) {
 	if e != nil || st != storeOK {
 		t.Fatal(st, e)
 	}
+	config := filepath.Join(dir, ".git", "config")
+	original := readString(t, config)
+	write(t, config, "not a valid config [\n")
+	if _, st, e := gapCaptureStore(t.Context(), a.Project.Home, dir, base, commit, tree); e == nil && st == storeOK {
+		t.Error("invalid repository config was accepted")
+	}
+	write(t, config, original)
 	write(t, path, "updated")
 	if readString(t, filepath.Join(out, "file")) != "original" {
 		t.Fatal("capture shares live bytes")
