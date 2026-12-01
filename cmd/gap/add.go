@@ -1176,6 +1176,8 @@ func (owners skillOwners) check(name string, merged bool) error {
 
 func (r *addRun) guard() error {
 	global := r.scope == "global"
+	root := r.root()
+	matchesRoot := func(path string) bool { return path == root || sameFile(path, root) }
 	others := r.d
 	others.Components = maps.Clone(r.d.Components)
 	delete(others.Components, r.id)
@@ -1187,8 +1189,11 @@ func (r *addRun) guard() error {
 		entry := r.state.Components[id]
 		if global {
 			r.owners.claim(id, entry.Skills)
-		} else {
-			r.owners.claim(id, entry.ProjectSkills[r.root()])
+		}
+		for project, skills := range entry.ProjectSkills {
+			if matchesRoot(project) {
+				r.owners.claim(id, skills)
+			}
 		}
 	}
 	stores := newStoreCache()
@@ -1200,7 +1205,7 @@ func (r *addRun) guard() error {
 		for _, id := range sortedIDs(view.Components) {
 			c := view.Components[id]
 			for _, entry := range selectedEntries(c, c.Store, root) {
-				if dest := entryHome(r.home, entry); dest == r.root() || sameFile(dest, r.root()) {
+				if matchesRoot(entryHome(r.home, entry)) {
 					owners.claim(id, entry.Skills)
 				}
 			}

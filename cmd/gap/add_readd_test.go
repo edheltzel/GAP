@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -158,6 +160,41 @@ func TestGlobalAddFromHomePreservesProjectSkill(t *testing.T) {
 	const original = "project-owned skill\n"
 	write(t, path, original)
 
+	expectHomeSkillProtected(t, e, path, original)
+}
+
+func TestGlobalAddFromHomePreservesRecordedProjectSkill(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	t.Chdir(e.home)
+	dist := t.TempDir()
+	const original = "---\nname: util-skill\ndescription: distro\n---\noriginal\n"
+	write(t, filepath.Join(dist, "skills", "util-skill", "SKILL.md"), original)
+	commit, tree := commitAll(t, dist)
+	write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nnames = [\"util-skill\"]\nagents = [\"codex\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
+	write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
+	write(t, filepath.Join(e.home, "astro.config.mjs"), "")
+	expectAddExit(t, 0, []string{"restore", "dist"})
+	path := filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md")
+	if got := readString(t, path); got != original {
+		t.Fatalf("restore installed %q", got)
+	}
+	root, err := invokingProjectRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(state.Components["dist"].ProjectSkills[root], "util-skill") {
+		t.Fatal("restore did not record the project skill")
+	}
+	write(t, projectConfigFile(e.home), "[components.dist.skills.util-skill]\nload = \"off\"\n")
+	expectHomeSkillProtected(t, e, path, original)
+}
+
+func expectHomeSkillProtected(t *testing.T, e *utilityEnv, path, original string) {
+	t.Helper()
 	stderr := expectAddExit(t, 1, addGlobalArgs("add", e.remote, "--id", "util"))
 	if !strings.Contains(stderr, "skill util-skill is already installed by dist") {
 		t.Errorf("missing project owner: %s", stderr)
