@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,6 +68,63 @@ func TestMCPServerTUIRefEditPreservesConcurrentPins(t *testing.T) {
 				t.Fatalf("selected pin not committed: %+v, %v", after, err)
 			}
 		})
+	}
+}
+
+func TestMCPServerTUIRefEditKeepsMatchingConcurrentPair(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	home := a.Project.Home
+	cfg, dir := userConfigFile(home), userConfigDir(home)
+	write(t, cfg, "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n")
+	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
+	lk := lockFile{Components: map[string]lockEntryM1{"demo": pin}}
+	if err := writeLock(dir, lk); err != nil {
+		t.Fatal(err)
+	}
+	next := pin
+	next.Ref = "next"
+	manual := next
+	manual.Commit = strings.Repeat("c", 40)
+	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+		lk.Components["demo"] = manual
+		write(t, filepath.Join(dir, "gap.lock"), writeLockTOML(lk.Components))
+		return nil
+	})
+	current, ok, ce := readComponentConfig(readString(t, cfg), "demo")
+	after, le := readLock(dir)
+	if err == nil || ce != nil || le != nil || !ok || current.Ref != manual.Ref || after.Components["demo"] != manual {
+		t.Fatalf("concurrent config/lock pair split: ref=%q lock=%+v errors=%v,%v,%v", current.Ref, after, err, ce, le)
+	}
+}
+
+func TestMCPServerTUIRefEditChecksOverridesAfterStaging(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	home := a.Project.Home
+	cfg, dir := userConfigFile(home), userConfigDir(home)
+	prior := "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n"
+	write(t, cfg, prior)
+	pin := lockEntryM1{Ref: "master", Commit: strings.Repeat("a", 40), Tree: strings.Repeat("b", 40)}
+	if err := writeLock(dir, lockFile{Components: map[string]lockEntryM1{"demo": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	registered := t.TempDir()
+	if err := recordProject(home, registered); err != nil {
+		t.Fatal(err)
+	}
+	override := projectConfigFile(registered)
+	next := pin
+	next.Ref = "next"
+	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("gap.lock.%d.tmp", os.Getpid()))); err == nil {
+			write(t, override, "[components.demo]\nref = \"manual\"\n")
+		}
+		return checkSharedRef(home, a.Project.Source, a.Project.Root, "demo", "next")
+	})
+	if err == nil || !strings.Contains(err.Error(), "selects ref manual") || readString(t, cfg) != prior {
+		t.Fatalf("staged lock did not honor override and restore config: %v", err)
+	}
+	if after, err := readLock(dir); err != nil || after.Components["demo"] != pin {
+		t.Fatalf("changed prior pin: %+v, %v", after, err)
 	}
 }
 

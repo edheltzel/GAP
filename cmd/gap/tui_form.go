@@ -297,38 +297,50 @@ func updateSelectedRef(id, old, ref string) error {
 	return updateUtilitiesAtRef(id, old, ref)
 }
 
-func writeSelectedPin(home, id string, prev, pin lockEntryM1, beforeCommit func() error) error {
+func writeSelectedPin(home, id string, prev, pin lockEntryM1, validate, beforeRename func() error) error {
 	dir := userConfigDir(home)
-	current, err := readLock(dir)
-	if err != nil {
-		return err
-	}
-	if current.Components[id] != prev {
-		return fmt.Errorf("%s: the locked version changed during the update", id)
-	}
-	next := maps.Clone(current.Components)
-	next[id] = pin
-	path := filepath.Join(dir, "gap.lock")
-	return writeStaged(path, writeLockTOML(next), func(tmp string) error {
-		live, err := readLock(dir)
+	changed := errors.New("the package lock changed before saving the locked ref")
+	for range 2 {
+		current, err := readLock(dir)
 		if err != nil {
 			return err
 		}
-		if !maps.Equal(live.Components, current.Components) {
-			return errors.New("the package lock changed before saving the locked ref")
+		if current.Components[id] != prev {
+			return fmt.Errorf("%s: the locked version changed during the update", id)
 		}
-		if beforeCommit != nil {
-			if err := beforeCommit(); err != nil {
+		next := maps.Clone(current.Components)
+		next[id] = pin
+		path := filepath.Join(dir, "gap.lock")
+		err = writeStaged(path, writeLockTOML(next), func(tmp string) error {
+			if validate != nil {
+				if err := validate(); err != nil {
+					return err
+				}
+			}
+			live, err := readLock(dir)
+			if err != nil {
 				return err
 			}
+			if !maps.Equal(live.Components, current.Components) {
+				return changed
+			}
+			if beforeRename != nil {
+				if err := beforeRename(); err != nil {
+					return err
+				}
+			}
+			return os.Rename(tmp, path)
+		})
+		if !errors.Is(err, changed) {
+			return err
 		}
-		return os.Rename(tmp, path)
-	})
+	}
+	return changed
 }
 
 func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, beforeLock func() error) error {
 	if ref == "" {
-		return writeSelectedPin(home, id, prev, pin, nil)
+		return writeSelectedPin(home, id, prev, pin, nil, nil)
 	}
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, terminationSignals...)
@@ -349,7 +361,7 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 	if e != nil {
 		return e
 	}
-	writeConfig := func(expected, replacement string) error {
+	writeConfig := func(expected, replacement string, rollback bool) error {
 		return writeStaged(path, replacement, func(tmp string) error {
 			live, err := readOptional(path)
 			if err != nil {
@@ -358,37 +370,44 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 			if live != expected {
 				return errors.New("the package config changed during the ref save")
 			}
+			if rollback {
+				lk, err := readLock(userConfigDir(home))
+				if err != nil {
+					return err
+				}
+				if current := lk.Components[id]; current != prev && current.Ref == ref {
+					return fmt.Errorf("%s: kept the configured ref matching the newer locked version", id)
+				}
+			}
 			return os.Rename(tmp, path)
 		})
 	}
-	if e = writeConfig(text, next); e != nil {
+	if e = writeConfig(text, next, false); e != nil {
 		return e
 	}
-	if e = beforeLock(); e == nil {
-		e = writeSelectedPin(home, id, prev, pin, func() error {
-			live, err := readOptional(path)
-			if err != nil {
-				return err
-			}
-			if live != next {
-				return errors.New("the package config changed before saving the locked ref")
-			}
-			select {
-			case <-sigs:
-				activeProgress.stop()
-				return errors.New("interrupted before saving the locked ref")
-			default:
-				return nil
-			}
-		})
-	}
+	e = writeSelectedPin(home, id, prev, pin, beforeLock, func() error {
+		live, err := readOptional(path)
+		if err != nil {
+			return err
+		}
+		if live != next {
+			return errors.New("the package config changed before saving the locked ref")
+		}
+		select {
+		case <-sigs:
+			activeProgress.stop()
+			return errors.New("interrupted before saving the locked ref")
+		default:
+			return nil
+		}
+	})
 	if e != nil {
 		live, err := readOptional(path)
 		if err != nil {
 			return errors.Join(e, err)
 		}
 		if live == next {
-			return errors.Join(e, writeConfig(next, text))
+			return errors.Join(e, writeConfig(next, text, true))
 		}
 		current, exists, err := readComponentConfig(live, id)
 		if err != nil {
@@ -401,7 +420,7 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		if err != nil {
 			return errors.Join(e, err)
 		}
-		return errors.Join(e, writeConfig(live, restored))
+		return errors.Join(e, writeConfig(live, restored, true))
 	}
 	select {
 	case <-sigs:
