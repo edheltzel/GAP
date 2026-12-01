@@ -1,0 +1,111 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const readdManifest = "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n"
+
+func expectAddExit(t *testing.T, want int, args []string) string {
+	t.Helper()
+	var code int
+	out, stderr := captureStd(t, func() { code = run(args) })
+	if code != want {
+		t.Errorf("%v exited %d, want %d:\n%s\n%s", args, code, want, out, stderr)
+	}
+	return stderr
+}
+
+func unchangedRegistration(t *testing.T, e *utilityEnv) func() {
+	t.Helper()
+	before := map[string]string{}
+	for _, path := range []string{projectConfigFile(e.project), userConfigFile(e.home), filepath.Join(userConfigDir(e.home), "gap.lock")} {
+		before[path] = readString(t, path)
+	}
+	return func() {
+		t.Helper()
+		for path, text := range before {
+			if readString(t, path) != text {
+				t.Errorf("rejected re-add changed %s", path)
+			}
+		}
+	}
+}
+
+func TestReaddDisabledProject(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addProjectArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	path := projectConfigFile(e.project)
+	write(t, path, readString(t, path)+"enabled = false\n")
+	check := unchangedRegistration(t, e)
+	stderr := expectAddExit(t, 1, append(args, "-a", "windsurf"))
+	if !strings.Contains(stderr, "package util is disabled") {
+		t.Errorf("missing disabled package reason: %s", stderr)
+	}
+	check()
+	if e.exists(".agents/skills/util-skill/SKILL.md") || fileExists(filepath.Join(e.project, ".windsurf", "skills", "util-skill", "SKILL.md")) {
+		t.Error("disabled re-add installed a skill")
+	}
+}
+
+func TestReaddMalformedProject(t *testing.T) {
+	for key, override := range map[string]string{
+		"color":      "color = false\n",
+		"when.files": "[components.util.skills.util-skill]\nwhen.files = \"not-an-array\"\n",
+	} {
+		t.Run(key, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := addProjectArgs("add", e.remote, "--id", "util")
+			expectAddExit(t, 0, args)
+			path := projectConfigFile(e.project)
+			write(t, path, readString(t, path)+override)
+			check := unchangedRegistration(t, e)
+			stderr := expectAddExit(t, 1, args)
+			if !strings.Contains(stderr, path) || !strings.Contains(stderr, key) {
+				t.Errorf("error should name %s and %s: %s", path, key, stderr)
+			}
+			check()
+		})
+	}
+}
+
+func TestReaddCandidateManifest(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addGlobalArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, args)
+	write(t, filepath.Join(e.remote, "skills", "new", "SKILL.md"), "---\nname: new\ndescription: test\n---\n")
+	write(t, filepath.Join(e.remote, utilityManifestName), "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"new\"]\n")
+	next, _ := commitAll(t, e.remote)
+	if err := setComponentFields(userConfigFile(e.home), "util", []configField{{"names", []string{"new"}}}); err != nil {
+		t.Fatal(err)
+	}
+	expectAddExit(t, 0, append(args, "-s", "new"))
+	assertUtilRefs(t, e, "master", next)
+	if !e.exists(".agents/skills/new/SKILL.md") {
+		t.Error("re-add did not install the candidate skill")
+	}
+}
+
+func TestReaddMaskedGlobalSource(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"moved\"]\n")
+	source := filepath.Join(e.remote, "skills")
+	write(t, filepath.Join(source, "moved", "SKILL.md"), "---\nname: moved\ndescription: test\n---\n")
+	commitAll(t, e.remote)
+	args := addGlobalArgs("add", source, "--id", "util")
+	expectAddExit(t, 0, args)
+	if err := os.Rename(filepath.Join(source, "moved"), filepath.Join(e.remote, "moved")); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, e.remote)
+	write(t, projectConfigFile(e.project), "[components.util.skills.moved]\nload = \"off\"\n")
+	check := unchangedRegistration(t, e)
+	stderr := expectAddExit(t, 1, append(args, "-s", "util-skill"))
+	if !strings.Contains(stderr, "no source for selected skill moved") {
+		t.Errorf("missing source not identified: %s", stderr)
+	}
+	check()
+}

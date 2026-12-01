@@ -55,7 +55,7 @@ type componentConfig struct {
 	Names, Agents, Subagents []string
 	Copy                     bool
 	From                     map[string]string
-	Skills                   map[string]map[string]any
+	Skills                   map[string]skillSpec
 }
 
 func readComponentConfig(text, id string) (componentConfig, bool, error) {
@@ -68,7 +68,7 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 	if !ok {
 		return componentConfig{}, false, nil
 	}
-	cc := componentConfig{From: map[string]string{}, Skills: map[string]map[string]any{}}
+	cc := componentConfig{From: map[string]string{}}
 	cc.Repo, _ = table["repo"].(string)
 	cc.Ref, _ = table["ref"].(string)
 	cc.Path, _ = table["path"].(string)
@@ -83,30 +83,20 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 		}
 		cc.Pin = &pin
 	}
-	cc.Color, _ = table["color"].(string)
+	if cc.Color, err = componentColor(id, table); err != nil {
+		return componentConfig{}, false, err
+	}
 	cc.Names, _ = table["names"].([]string)
 	cc.Agents, _ = table["agents"].([]string)
 	cc.Copy, _ = table["copy"].(bool)
 	cc.Subagents, _ = table["subagents"].([]string)
-	skills, _ := table["skills"].(map[string]any)
-	for name, raw := range skills {
-		spec, ok := raw.(map[string]any)
-		if strings.HasPrefix(name, "\x00") || !ok {
-			continue
+	if cc.Skills, err = skillSettings(table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	for name, spec := range cc.Skills {
+		if spec.From != "" {
+			cc.From[name] = spec.From
 		}
-		rest := map[string]any{}
-		for key, value := range spec {
-			switch {
-			case strings.HasPrefix(key, "\x00"):
-			case key == "from":
-				if from, ok := value.(string); ok {
-					cc.From[name] = from
-				}
-			default:
-				rest[key] = value
-			}
-		}
-		cc.Skills[name] = rest
 	}
 	return cc, true, nil
 }
@@ -182,13 +172,11 @@ func componentTOML(id string, cc componentConfig) string {
 			b.WriteString("from = " + tomlString(from) + "\n")
 		}
 		spec := cc.Skills[name]
-		if load, ok := spec["load"].(string); ok {
-			b.WriteString("load = " + tomlString(load) + "\n")
+		if spec.Load != "" {
+			b.WriteString("load = " + tomlString(spec.Load) + "\n")
 		}
-		if when, ok := spec["when"].(map[string]any); ok {
-			if files, ok := when["files"].([]string); ok {
-				b.WriteString("when.files = " + tomlStrings(files) + "\n")
-			}
+		if spec.WhenFiles != nil {
+			b.WriteString("when.files = " + tomlStrings(spec.WhenFiles) + "\n")
 		}
 	}
 	return b.String()
@@ -229,7 +217,7 @@ func mergeSelection(cc componentConfig, declared bool, sel addSelection) compone
 		delete(cc.From, name)
 	}
 	maps.Copy(cc.From, sel.from)
-	covers := sel.manifest != nil && len(cc.From) == 0 && !slices.ContainsFunc(sel.manifest, func(m string) bool { return !slices.Contains(names, m) })
+	covers := sel.manifest != nil && len(names) == len(sel.manifest) && len(cc.From) == 0 && !slices.ContainsFunc(sel.manifest, func(m string) bool { return !slices.Contains(names, m) })
 	cc.Names = names
 	if covers {
 		cc.Names = nil

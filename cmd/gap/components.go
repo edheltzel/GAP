@@ -256,14 +256,29 @@ func componentSkills(table map[string]any) ([]string, map[string]skillSpec, erro
 		seen[name] = true
 		names = append(names, name)
 	}
+	set, err := skillSettings(table)
+	if err != nil {
+		return nil, nil, err
+	}
+	if named {
+		for name := range set {
+			if !seen[name] {
+				return nil, nil, fmt.Errorf("skill %s is not in names", name)
+			}
+		}
+	}
+	return names, set, nil
+}
+
+func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 	set := map[string]skillSpec{}
 	raw, exists := table["skills"]
 	if !exists {
-		return names, set, nil
+		return set, nil
 	}
 	skills, ok := raw.(map[string]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("skills must be a table")
+		return nil, fmt.Errorf("skills must be a table")
 	}
 	for name, value := range skills {
 		if strings.HasPrefix(name, "\x00") {
@@ -271,7 +286,7 @@ func componentSkills(table map[string]any) ([]string, map[string]skillSpec, erro
 		}
 		spec, ok := value.(map[string]any)
 		if !ok {
-			return nil, nil, fmt.Errorf("skill %s must be a table", name)
+			return nil, fmt.Errorf("skill %s must be a table", name)
 		}
 		s := skillSpec{}
 		if load, ok := spec["load"].(string); ok {
@@ -279,29 +294,26 @@ func componentSkills(table map[string]any) ([]string, map[string]skillSpec, erro
 			case "always", "listed", "project", "command", "off":
 				s.Load = load
 			default:
-				return nil, nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
+				return nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
 			}
 		}
 		if when, ok := spec["when"].(map[string]any); ok {
 			if files, ok := when["files"].([]string); ok {
 				s.WhenFiles = files
 			} else if _, present := when["files"]; present {
-				return nil, nil, fmt.Errorf("skill %s when.files must be a string array", name)
+				return nil, fmt.Errorf("skill %s when.files must be a string array", name)
 			}
 		}
 		if raw, set := spec["from"]; set {
 			from, ok := raw.(string)
 			if !ok || from == "" {
-				return nil, nil, fmt.Errorf("skill %s from must be a nonempty string", name)
+				return nil, fmt.Errorf("skill %s from must be a nonempty string", name)
 			}
 			s.From = from
 		}
-		if named && !seen[name] {
-			return nil, nil, fmt.Errorf("skill %s is not in names", name)
-		}
 		set[name] = s
 	}
-	return names, set, nil
+	return set, nil
 }
 
 func readLock(repoRoot string) (lockFile, error) {
@@ -659,24 +671,29 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	d, err = mergeOverrides(d, home, repoRoot, projectRoot, profile, files)
+	d, err = mergeOverrideFile(d, userConfigFile(home), true, files)
+	if err != nil {
+		return distro{}, lockFile{}, err
+	}
+	for id, pin := range pins {
+		if c := d.Components[id]; !c.ProjectOnly && !c.Disabled {
+			if _, err := validateCandidate(c, storePath(home, id, pin.Commit), ""); err != nil {
+				return distro{}, lockFile{}, err
+			}
+		}
+	}
+	d, err = mergeProjectOverrides(d, repoRoot, projectRoot, profile, files)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
 	for id, pin := range pins {
 		store := storePath(home, id, pin.Commit)
-		c, err := applyManifest(d.Components[id], store)
+		c, err := validateCandidate(d.Components[id], store, projectRoot)
 		if err != nil {
 			return distro{}, lockFile{}, err
 		}
-		if !c.Disabled {
-			for _, entry := range selectedEntries(c, store, projectRoot) {
-				for _, name := range entry.Skills {
-					if entrySkillDir(entry, name) == "" {
-						return distro{}, lockFile{}, fmt.Errorf("package %s: no source for selected skill %s under %s", id, name, filepath.Join(store, c.SkillPath))
-					}
-				}
-			}
+		if c.Disabled {
+			return distro{}, lockFile{}, disabledPackage(id)
 		}
 		d.Components[id] = c
 	}
@@ -709,6 +726,21 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		return distro{}, lockFile{}, err
 	}
 	return d, lk, nil
+}
+
+func validateCandidate(c component, store, projectRoot string) (component, error) {
+	c, err := applyManifest(c, store)
+	if err != nil || c.Disabled {
+		return c, err
+	}
+	for _, entry := range selectedEntries(c, store, projectRoot) {
+		for _, name := range entry.Skills {
+			if entrySkillDir(entry, name) == "" {
+				return component{}, fmt.Errorf("package %s: no source for selected skill %s under %s", c.ID, name, filepath.Join(store, c.SkillPath))
+			}
+		}
+	}
+	return c, nil
 }
 
 func loadLocalManifests(home string, d distro, lk lockFile, stores *storeCache) error {

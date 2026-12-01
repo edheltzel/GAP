@@ -1152,7 +1152,9 @@ func (r *addRun) root() string {
 
 func (r *addRun) guard() error {
 	global := r.scope == "global"
-	if err := loadLocalManifests(r.home, r.d, r.lk, nil); err != nil {
+	others := distro{Components: maps.Clone(r.d.Components)}
+	delete(others.Components, r.id)
+	if err := loadLocalManifests(r.home, others, r.lk, nil); err != nil {
 		return err
 	}
 	for _, c := range r.chosen {
@@ -1163,9 +1165,9 @@ func (r *addRun) guard() error {
 				owner = oid
 			}
 		}
-		for _, oid := range sortedIDs(r.d.Components) {
-			other := r.d.Components[oid]
-			if owner == "" && global && oid != r.id && !other.Disabled && !other.ProjectOnly && slices.Contains(other.Skills, c.install) {
+		for _, oid := range sortedIDs(others.Components) {
+			other := others.Components[oid]
+			if owner == "" && global && !other.Disabled && !other.ProjectOnly && slices.Contains(other.Skills, c.install) {
 				owner = oid
 			}
 		}
@@ -1303,7 +1305,11 @@ func (r *addRun) install() error {
 	if err != nil {
 		return err
 	}
-	c, err := applyManifest(effective.Components[r.id], r.store)
+	c, ok := effective.Components[r.id]
+	if !ok {
+		return missingPackage(r.home, r.repoRoot, r.projectRoot, r.id, "package %s is not registered")
+	}
+	c, err = applyManifest(c, r.store)
 	if err != nil {
 		return err
 	}

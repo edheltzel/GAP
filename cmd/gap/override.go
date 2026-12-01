@@ -32,10 +32,15 @@ func overrideView(d distro, home, distroRoot, projectRoot string) (distro, error
 }
 
 func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
-	paths := []string{
-		filepath.Join(home, ".config", "gap", "gap.toml"),
-		filepath.Join(projectRoot, ".gap", "gap.toml"),
+	d, err := mergeOverrideFile(d, userConfigFile(home), true, files)
+	if err != nil {
+		return distro{}, err
 	}
+	return mergeProjectOverrides(d, distroRoot, projectRoot, profile, files)
+}
+
+func mergeProjectOverrides(d distro, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
+	paths := []string{projectConfigFile(projectRoot)}
 	if profile != "" {
 		if filepath.Base(profile) != profile || profile == "." || profile == ".." {
 			return distro{}, fmt.Errorf("invalid profile %q", profile)
@@ -46,13 +51,9 @@ func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string, fil
 		}
 		paths = append(paths, path)
 	}
-	for i, path := range paths {
+	for _, path := range paths {
 		var err error
-		if text, ok := files[path]; ok {
-			d, err = mergeOverrideText(d, path, i == 0, text)
-		} else {
-			d, err = mergeOverride(d, path, i == 0)
-		}
+		d, err = mergeOverrideFile(d, path, false, files)
 		if err != nil {
 			return distro{}, err
 		}
@@ -65,6 +66,13 @@ func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string, fil
 		}
 	}
 	return d, nil
+}
+
+func mergeOverrideFile(d distro, path string, user bool, files map[string]string) (distro, error) {
+	if text, ok := files[path]; ok {
+		return mergeOverrideText(d, path, user, text)
+	}
+	return mergeOverride(d, path, user)
 }
 
 // mergeOverride reads one override file. A missing file returns the distro unchanged.
