@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -23,6 +24,32 @@ func init() {
 	signal.Ignore(syscall.SIGTERM, syscall.SIGINT)
 	time.AfterFunc(30*time.Second, func() { os.Exit(2) })
 	syscall.Syscall(syscall.SYS_EXIT, 0, 0, 0)
+}
+
+func TestTUIRunProcGroupObservation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  groupObservation
+	}{
+		{"empty", nil, groupUnobserved},
+		{"unrelated", map[string]string{"8/stat": "8 (other) S 1 8"}, groupUnobserved},
+		{"live", map[string]string{"9/stat": "9 (live) S 1 7"}, groupLive},
+		{"missing tasks", map[string]string{"9/stat": "9 (leader) Z 1 7"}, groupUnobserved},
+		{"unreadable worker state", map[string]string{"9/stat": "9 (leader) Z 1 7", "9/task/10/stat": ""}, groupUnobserved},
+		{"zombie only", map[string]string{"9/stat": "9 (leader) Z 1 7", "9/task/9/stat": "9 (leader) Z 1 7"}, groupZombies},
+		{"live worker", map[string]string{"9/stat": "9 (leader) Z 1 7", "9/task/10/stat": "10 (worker) S 1 7"}, groupLive},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			proc := fstest.MapFS{}
+			for path, stat := range tc.files {
+				proc[path] = &fstest.MapFile{Data: []byte(stat)}
+			}
+			if got := linuxObserveGroup(proc, 7); got != tc.want {
+				t.Fatalf("observation = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestTUIRunEscalatesAfterThreadLeaderExits(t *testing.T) {

@@ -44,6 +44,35 @@ wait
 }
 
 func TestTUIRunCleanExitStopsDescendants(t *testing.T) {
+	checkResistantHookCleanup(t)
+}
+
+func TestTUIRunKillsUnobservedHookGroup(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	observeGroup = func(int) groupObservation { return groupUnobserved }
+	checkResistantHookCleanup(t)
+}
+
+func TestTUIStopZombieObservationDoesNotVetoSignal(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	observeGroup = func(int) groupObservation { return groupZombies }
+	cmd := exec.Command("/bin/sleep", "2")
+	ownGroup(cmd)
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if killGroup(cmd.Process.Pid) {
+		t.Error("reported escalation for an observed zombie-only group")
+	}
+	if err := cmd.Wait(); err == nil || cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+		t.Fatalf("expected SIGKILL despite stale observation, got %v", err)
+	}
+}
+
+func checkResistantHookCleanup(t *testing.T) {
+	t.Helper()
 	dir := tuiHook(t, 300*time.Millisecond, `
 (trap '' INT TERM; exec 3>life; echo > ready; exec /bin/sleep 30) >/dev/null 2>&1 &
 read ok < ready
@@ -52,7 +81,7 @@ read ok < ready
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
 	if len(done) != 1 || done[0].cancelled || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent SIGKILL") {
-		t.Fatalf("done = %+v, err = %v", done, done[0].err)
+		t.Errorf("expected hook cleanup to report SIGKILL, got %+v (error: %v)", done, done[0].err)
 	}
 	if err := life(false); err != io.EOF {
 		t.Fatalf("descendant still holds its pipe after the step was reported done: %v", err)

@@ -163,10 +163,13 @@ func (c *childCmd) settle() error {
 	killSent, signalled := c.disarm()
 	var why string
 	switch {
-	case !gone:
-		why = "could not be killed"
 	case killSent:
 		why = "its process group was sent SIGKILL"
+		if !gone {
+			why += " but its exit could not be confirmed"
+		}
+	case !gone:
+		why = "could not be killed"
 	case signalled:
 		why = "its process group was sent an interrupt"
 	default:

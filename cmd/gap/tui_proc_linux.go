@@ -3,59 +3,78 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
-func init() { groupAlive = linuxGroupAlive }
+func init() {
+	observeGroup = func(pgid int) groupObservation { return linuxObserveGroup(os.DirFS("/proc"), pgid) }
+}
 
-func linuxGroupAlive(pgid int) bool {
-	entries, err := os.ReadDir("/proc")
+func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {
+	entries, err := fs.ReadDir(proc, ".")
 	if err != nil {
-		return syscall.Kill(-pgid, 0) == nil
+		return groupUnobserved
 	}
 	group := strconv.Itoa(pgid)
+	result := groupUnobserved
+	incomplete := false
 	for _, entry := range entries {
 		name := entry.Name()
 		if _, err := strconv.Atoi(name); err != nil {
 			continue
 		}
-		dir := "/proc/" + name
-		state := linuxTaskState(dir, group)
+		state, err := linuxTaskState(proc, name, group)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			incomplete = true
+		}
 		if state == "" {
 			continue
 		}
 		if state != "Z" {
-			return true
+			return groupLive
 		}
-		tasks, _ := os.ReadDir(dir + "/task")
+		result = groupZombies
+		tasks, err := fs.ReadDir(proc, name+"/task")
+		if err != nil || len(tasks) == 0 {
+			incomplete = true
+			continue
+		}
 		for _, task := range tasks {
 			if task.Name() == name {
 				continue
 			}
-			if state := linuxTaskState(dir+"/task/"+task.Name(), group); state != "" && state != "Z" {
-				return true
+			state, err := linuxTaskState(proc, name+"/task/"+task.Name(), group)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				incomplete = true
+			}
+			if state != "" && state != "Z" {
+				return groupLive
 			}
 		}
 	}
-	return false
+	if incomplete {
+		return groupUnobserved
+	}
+	return result
 }
 
-func linuxTaskState(dir, group string) string {
-	stat, err := os.ReadFile(dir + "/stat")
+func linuxTaskState(proc fs.FS, dir, group string) (string, error) {
+	stat, err := fs.ReadFile(proc, dir+"/stat")
 	if err != nil {
-		return ""
+		return "", err
 	}
 	text := string(stat)
 	end := strings.LastIndexByte(text, ')')
-	if end < 0 {
-		return ""
-	}
 	fields := strings.Fields(text[end+1:])
-	if len(fields) < 3 || fields[2] != group {
-		return ""
+	if end < 0 || len(fields) < 3 {
+		return "", fs.ErrInvalid
 	}
-	return fields[0]
+	if fields[2] != group {
+		return "", nil
+	}
+	return fields[0], nil
 }
