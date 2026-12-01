@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -139,7 +140,7 @@ func TestProjectInventoryKeepsItemWithoutStore(t *testing.T) {
 func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
-	other := filepath.Join(t.TempDir(), "my $proj")
+	other := filepath.Join(t.TempDir(), `my $proj'ect\\end\`)
 	repo := canonicalRoot(t.TempDir())
 	if _, err := git(repo, "init", "-q"); err != nil {
 		t.Fatal(err)
@@ -158,10 +159,10 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	press(m, "3")
 	want := map[string]string{
 		here:  "run `gap update util`",
-		there: "run `cd " + shellQuote(there) + " && gap update util`",
+		there: " && gap update util`",
 		sub:   "inside the Git repo " + repo + ",",
 	}
-	copies := map[string]string{here: "gap update util", there: "cd " + shellQuote(there) + " && gap update util", sub: ""}
+	copies := map[string]string{here: "gap update util", sub: ""}
 	for i, p := range m.projects {
 		m.sel[tabProjects] = i
 		s := screen(m)
@@ -172,6 +173,33 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 		got := ""
 		if cmd != nil {
 			got = fmt.Sprint(cmd())
+		}
+		if p.Root == there {
+			if got == "" || !strings.Contains(s, "run `"+got+"`") {
+				t.Fatalf("displayed and copied commands differ: %q\n%s", got, s)
+			}
+			bin := t.TempDir()
+			stub := filepath.Join(bin, "gap")
+			write(t, stub, "#!/bin/sh\n[ \"$#:$1:$2\" = 2:update:util ] && pwd -P\n")
+			if err := os.Chmod(stub, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for _, shell := range []string{"sh", "bash", "zsh", "fish"} {
+				path, err := exec.LookPath(shell)
+				if err != nil && shell != "sh" {
+					continue
+				}
+				args := []string{"-c", got}
+				if shell == "fish" {
+					args = append([]string{"--no-config"}, args...)
+				}
+				cmd := exec.Command(path, args...)
+				cmd.Env = append(os.Environ(), "PATH="+bin)
+				if out, err := cmd.CombinedOutput(); err != nil || string(out) != there+"\n" {
+					t.Errorf("%s -c %q: %v: %q, want folder %q", shell, got, err, out, there)
+				}
+			}
+			copies[there] = got
 		}
 		if got != copies[p.Root] {
 			t.Fatalf("y on %s copied %q, want %q", p.Root, got, copies[p.Root])
@@ -199,6 +227,30 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	}
 	if len(m.projects) != 3 {
 		t.Fatalf("projects = %+v", m.projects)
+	}
+}
+
+func TestProjectGitRootPreservesTrailingSpace(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	root := filepath.Join(canonicalRoot(t.TempDir()), "project ")
+	write(t, projectConfigFile(root), "[components.util]\nref = \"beta\"\n")
+	if err := writeProjects(e.home, []projectRecord{{Root: root}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(root, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	msg := loadTUIProjects(e.home, e.repo, e.project, nil)
+	if msg.projErr != nil || len(msg.projects) != 1 {
+		t.Fatalf("load projects: %+v", msg)
+	}
+	if got := repairCommand(msg.projects[0].Err); got != "cd "+shellQuote(root)+" && gap update util" {
+		t.Errorf("missing repair command for %q: %v", root, msg.projects[0].Err)
+	}
+	t.Chdir(filepath.Join(root, ".gap"))
+	if got, err := invokingProjectRoot(); err != nil || got != root {
+		t.Errorf("CLI project root = %q, %v; want %q", got, err, root)
 	}
 }
 

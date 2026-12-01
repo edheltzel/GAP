@@ -380,13 +380,15 @@ type lockRepairError struct {
 	top    string
 }
 
+var repairPathEscapes = strings.NewReplacer("'", `'\''`, `\`, `'\\'`)
+
 func (e *lockRepairError) command() string {
 	if e.top != "" {
 		return ""
 	}
 	fix := lockRepair(e.id, e.c)
 	if e.dir != "" {
-		fix = "cd " + shellQuote(e.dir) + " && " + fix
+		fix = "cd '" + repairPathEscapes.Replace(e.dir) + "' && " + fix
 	}
 	return fix
 }
@@ -770,7 +772,7 @@ func invokingProjectRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if root, err := git(cwd, "rev-parse", "--show-toplevel"); err == nil {
+	if root, err := gitRoot(cwd); err == nil {
 		return root, nil
 	}
 	return cwd, nil
