@@ -230,6 +230,10 @@ func describeAll(root *cobra.Command) describeIndex {
 }
 
 func describeOne(cmd *cobra.Command) commandSpec {
+	return describeOneFormatted(cmd, axiRun.flags)
+}
+
+func describeOneFormatted(cmd *cobra.Command, flags string) commandSpec {
 	spec := commandSpec{
 		Command:  cmd.CommandPath(),
 		Purpose:  cmd.Short,
@@ -247,8 +251,8 @@ func describeOne(cmd *cobra.Command) commandSpec {
 		}
 		if before, after, ok := strings.Cut(line, " > "); ok {
 			line = before + " --format human > " + after
-		} else if axiRun.flags != "" {
-			line += " " + axiRun.flags
+		} else if flags != "" {
+			line += " " + flags
 		}
 		spec.Examples = append(spec.Examples, line)
 	}

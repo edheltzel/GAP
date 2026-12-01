@@ -1,0 +1,144 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+)
+
+func mcpReadFixture(t *testing.T) (*gapReadApp, string) {
+	t.Helper()
+	base := canonicalRoot(t.TempDir())
+	home, source, project := filepath.Join(base, "home"), filepath.Join(base, "source"), filepath.Join(base, "project")
+	for _, p := range []string{home, source, project} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Chdir(project)
+	write(t, filepath.Join(source, "global", "AGENTS.md"), "fixture")
+	write(t, filepath.Join(source, "catalog.toml"), "[utilities.demo]\nrepo = \"github.com/example/demo\"\ndescription = \"Fixture catalog package\"\ntags = [\"test\"]\n")
+	prior := sourceRootFor
+	sourceRootFor = source
+	t.Cleanup(func() { sourceRootFor = prior })
+	p, err := newGapProject(home, source, project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &gapReadApp{Project: p}, base
+}
+
+func mcpFixtureTree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := e.Info()
+		if err != nil {
+			return err
+		}
+		files[path] = info.Mode().String()
+		if info.Mode().IsRegular() {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			files[path] += fmt.Sprintf("%x", sha256.Sum256(b))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestMCPServerReadParity(t *testing.T) {
+	a, root := mcpReadFixture(t)
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		field string
+	}{{"source", []string{"source"}, "path"}, {"list", []string{"list"}, "packages"}, {"search", []string{"search", "fixture"}, "matches"}, {"dashboard", []string{"axi"}, "source"}, {"describe", []string{"describe", "status"}, "purpose"}, {"status", []string{"status"}, "packages"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			env, _, code := agentRun(t, rootCmd(), append(tc.args, "--format=json")...)
+			if code != 0 {
+				t.Fatalf("CLI: %+v", env)
+			}
+			var cli map[string]any
+			b, _ := json.Marshal(env.Data)
+			if err := json.Unmarshal(b, &cli); err != nil {
+				t.Fatal(err)
+			}
+			before := mcpFixtureTree(t, root)
+			result, err := a.read(t.Context(), tc.name, "status", "fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out map[string]any
+			b, _ = json.Marshal(result)
+			if err = json.Unmarshal(b, &out); err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "describe" {
+				out = out["command"].(map[string]any)
+			}
+			if tc.name == "search" {
+				for _, match := range out["matches"].([]any) {
+					m := match.(map[string]any)
+					var tags []string
+					for _, tag := range m["tags"].([]any) {
+						tags = append(tags, tag.(string))
+					}
+					m["tags"] = strings.Join(tags, ", ")
+				}
+			}
+			if !reflect.DeepEqual(cli[tc.field], out[tc.field]) || out[tc.field] == nil {
+				t.Errorf("%s CLI=%v MCP=%v", tc.field, cli[tc.field], out[tc.field])
+			}
+			if !reflect.DeepEqual(before, mcpFixtureTree(t, root)) {
+				t.Fatal("read wrote to fixture")
+			}
+		})
+	}
+}
+
+func TestMCPServerReadsConcurrentAndFixed(t *testing.T) {
+	a, _ := mcpReadFixture(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Go(func() {
+			for _, name := range []string{"source", "list", "describe", "dashboard", "status", "search"} {
+				if _, err := a.read(t.Context(), name, "status", "test"); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := a.read(ctx, "source", "", ""); err == nil {
+		t.Fatal("ignored cancellation")
+	}
+	write(t, projectConfigFile(a.Project.Root), "profile = \"crew\"\n")
+	if _, err := a.read(t.Context(), "status", "", ""); err == nil {
+		t.Fatal("profile changed without restart")
+	}
+	for _, key := range []string{"sync", "remove", "sh", "../status", strings.Repeat("a", 129)} {
+		if _, err := a.read(t.Context(), key, "", ""); err == nil {
+			t.Fatal(key)
+		}
+	}
+}

@@ -153,11 +153,15 @@ func componentStatus(home, projectRoot, id string, c component, e lockEntryM1, p
 }
 
 func inventory(home, repoRoot, projectRoot string, stores *storeCache) ([]itemRow, error) {
+	return inventoryFor(home, repoRoot, projectRoot, "", stores)
+}
+
+func inventoryFor(home, repoRoot, projectRoot, profile string, stores *storeCache) ([]itemRow, error) {
 	rows, machine, err := registeredRowsLock(home, repoRoot)
 	if err != nil {
 		return nil, err
 	}
-	d, lk, err := effectivePinsWith(repoRoot, home, projectRoot, "", stores)
+	d, lk, err := effectivePinsWith(repoRoot, home, projectRoot, profile, stores)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +173,7 @@ func inventory(home, repoRoot, projectRoot string, stores *storeCache) ([]itemRo
 	if err != nil {
 		return nil, err
 	}
-	if settings, err = overrideView(settings, home, repoRoot, projectRoot); err != nil {
+	if settings, err = mergeOverrides(settings, home, repoRoot, projectRoot, profile); err != nil {
 		return nil, err
 	}
 	for i, row := range rows {
