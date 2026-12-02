@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -283,6 +284,9 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 			if !strings.Contains(stderr, "shared") || !strings.Contains(stderr, "dist") || strings.HasPrefix(mode, "both-missing") && !strings.Contains(stderr, recovery) {
 				t.Errorf("missing ownership diagnostic: %s", stderr)
 			}
+			if mode == "both-missing-no-marker" && (!strings.Contains(stderr, "when.files") || !strings.Contains(stderr, "astro.config.*")) {
+				t.Errorf("restore advice omitted the missing file rule: %s", stderr)
+			}
 			if got := readString(t, path); got != original {
 				t.Errorf("re-add replaced restored skill: %q", got)
 			}
@@ -292,10 +296,13 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 }
 
 func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
-	for _, mode := range []string{"current", "retired"} {
+	for _, mode := range []string{"current", "retired", "move-own-copy"} {
 		t.Run(mode, func(t *testing.T) {
 			e := newUtilityEnv(t, readdManifest)
 			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code"}
+			if mode == "move-own-copy" {
+				args = append(args, "--copy")
+			}
 			expectAddExit(t, 0, args)
 			dist := t.TempDir()
 			const original = "---\nname: util-skill\ndescription: distro\n---\nrestored distro bytes\n"
@@ -304,6 +311,17 @@ func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
 			commit, tree := commitAll(t, dist)
 			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"claude-code\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
 			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
+			if mode == "move-own-copy" {
+				old := filepath.Join(e.home, ".claude", "skills", "util-skill")
+				before := readString(t, filepath.Join(old, "SKILL.md"))
+				newAgent := filepath.Join(e.home, "new-claude")
+				t.Setenv("CLAUDE_CONFIG_DIR", newAgent)
+				expectAddExit(t, 0, args)
+				if _, err := os.Lstat(old); !os.IsNotExist(err) || readString(t, filepath.Join(newAgent, "skills", "util-skill", "SKILL.md")) != before {
+					t.Fatalf("unchanged copy was not moved: old path: %v", err)
+				}
+				return
+			}
 			marker := filepath.Join(e.home, "astro.config.mjs")
 			write(t, marker, "")
 			t.Chdir(e.home)
@@ -354,6 +372,18 @@ func TestGlobalReaddPreservesUnclaimedHomeDestination(t *testing.T) {
 		t.Errorf("unclaimed skill was not preserved: %s", stderr)
 	}
 	check()
+	_, command, ok := strings.Cut(strings.TrimSpace(stderr), "move it aside before re-adding: ")
+	if !ok {
+		t.Fatalf("no move-aside command: %s", stderr)
+	}
+	if out, err := exec.Command("sh", "-c", command).CombinedOutput(); err != nil {
+		t.Fatalf("move-aside failed: %v: %s", err, out)
+	}
+	expectAddExit(t, 0, args)
+	saved, err := filepath.Glob(filepath.Join(e.home, ".gap", "saved-skill.*", "shared", "SKILL.md"))
+	if err != nil || len(saved) != 1 || readString(t, saved[0]) != "original unclaimed skill\n" {
+		t.Fatalf("manual copy not preserved: %v, %v", saved, err)
+	}
 }
 
 func TestGlobalReaddVerifiesPreviousInstallWithoutLedger(t *testing.T) {
@@ -387,6 +417,53 @@ func TestGlobalReaddVerifiesPreviousInstallWithoutLedger(t *testing.T) {
 	expectAddExit(t, 0, args)
 	if info, err := os.Lstat(filepath.Join(e.home, ".claude", "skills", "util-skill")); err != nil || !info.IsDir() {
 		t.Fatalf("re-add did not convert the verified link to a copy: %v", err)
+	}
+}
+
+func TestGlobalReaddAfterRecordLoss(t *testing.T) {
+	for _, mode := range []string{"project-enabled", "edited-link-target"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "-a", "windsurf"}
+			expectAddExit(t, 0, args)
+			user := userConfigFile(e.home)
+			project := projectConfigFile(e.project)
+			write(t, project, "")
+			if mode == "project-enabled" {
+				write(t, user, readString(t, user)+"[components.util.skills.util-skill]\nload = \"off\"\n")
+				write(t, project, "[components.util.skills.util-skill]\nload = \"always\"\n")
+				expectAddExit(t, 0, args)
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			delete(state.Components, "util")
+			if err := writeState(e.home, state); err != nil {
+				t.Fatal(err)
+			}
+			canonical := filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md")
+			claude := filepath.Join(e.home, ".claude", "skills", "util-skill", "SKILL.md")
+			if mode == "project-enabled" {
+				updated := readString(t, canonical) + "\nupdated upstream\n"
+				write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), updated)
+				commitAll(t, e.remote)
+				expectAddExit(t, 0, append(args, "--copy"))
+				if readString(t, claude) != updated {
+					t.Fatal("project-selected skill was not updated")
+				}
+				return
+			}
+			check := unchangedRegistration(t, e)
+			write(t, canonical, "local edit\n")
+			expectAddExit(t, 1, append(args, "--copy"))
+			for _, path := range []string{claude, filepath.Join(e.home, ".codeium", "windsurf", "skills", "util-skill", "SKILL.md")} {
+				if readString(t, path) != "local edit\n" {
+					t.Errorf("agent no longer sees its edit at %s", path)
+				}
+			}
+			check()
+		})
 	}
 }
 
