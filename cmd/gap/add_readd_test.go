@@ -200,7 +200,7 @@ func globalReaddWithNewSharedSkill(t *testing.T, e *utilityEnv) []string {
 }
 
 func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
-	for _, mode := range []string{"both-present", "store-missing", "record-missing", "both-missing", "both-missing-implicit", "both-missing-home-rule", "both-missing-moved-agent", "both-missing-no-lock", "both-missing-no-marker", "both-missing-disabled-here", "unoccupied"} {
+	for _, mode := range []string{"both-present", "store-missing", "record-missing", "both-missing", "both-missing-implicit", "both-missing-home-rule", "both-missing-moved-agent", "both-missing-no-lock", "both-missing-no-marker", "both-missing-disabled-here", "both-missing-home-ref", "unoccupied"} {
 		t.Run(mode, func(t *testing.T) {
 			e := newUtilityEnv(t, readdManifest)
 			if mode == "both-missing-disabled-here" {
@@ -270,6 +270,9 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 				if err := os.Remove(filepath.Join(e.home, "astro.config.mjs")); err != nil {
 					t.Fatal(err)
 				}
+			case "both-missing-home-ref":
+				write(t, projectConfigFile(e.home), "[components.dist]\nref = \"next\"\n")
+				recovery = "cd " + quoteRepairWord(e.home) + " && gap pin dist@next"
 			case "both-missing-disabled-here":
 				project = "[components.dist]\nenabled = false\n"
 				recovery = "cd " + quoteRepairWord(e.home) + " && " + recovery
@@ -282,6 +285,57 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 			}
 			if got := readString(t, path); got != original {
 				t.Errorf("re-add replaced restored skill: %q", got)
+			}
+			check()
+		})
+	}
+}
+
+func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
+	for _, mode := range []string{"current", "retired"} {
+		t.Run(mode, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code"}
+			expectAddExit(t, 0, args)
+			dist := t.TempDir()
+			const original = "---\nname: util-skill\ndescription: distro\n---\nrestored distro bytes\n"
+			write(t, filepath.Join(dist, utilityManifestName), readdManifest)
+			write(t, filepath.Join(dist, "skills", "util-skill", "SKILL.md"), original)
+			commit, tree := commitAll(t, dist)
+			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"claude-code\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
+			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
+			marker := filepath.Join(e.home, "astro.config.mjs")
+			write(t, marker, "")
+			t.Chdir(e.home)
+			expectAddExit(t, 0, []string{"restore", "dist"})
+			path := filepath.Join(e.home, ".claude", "skills", "util-skill", "SKILL.md")
+			if got := readString(t, path); got != original {
+				t.Fatalf("restore installed %q", got)
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			delete(state.Components, "dist")
+			if err := writeState(e.home, state); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "retired" {
+				if err := os.Rename(storePath(e.home, "dist", commit), filepath.Join(t.TempDir(), "store")); err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(e.home, "new-claude"))
+				args = append(args, "--copy")
+			}
+			t.Chdir(e.project)
+			write(t, projectConfigFile(e.project), "")
+			check := unchangedRegistration(t, e)
+			expectAddExit(t, 1, args)
+			if got := readString(t, path); got != original {
+				t.Errorf("re-add displaced the distro copy: %q", got)
 			}
 			check()
 		})

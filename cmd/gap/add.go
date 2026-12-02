@@ -1160,11 +1160,13 @@ type skillOwners struct {
 	home         string
 	installed    map[string]string
 	unverified   map[string]error
-	ownsHomeDest func(name, dir string) bool
+	dormant      map[string]error
+	recordedHome map[string][]string
+	matchesPrior func(name, dir string) bool
 }
 
 func newSkillOwners(home string) skillOwners {
-	return skillOwners{home: home, installed: map[string]string{}, unverified: map[string]error{}}
+	return skillOwners{home: home, installed: map[string]string{}, unverified: map[string]error{}, dormant: map[string]error{}}
 }
 
 func (owners skillOwners) claim(id string, names []string) {
@@ -1182,14 +1184,18 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
 	}
-	if owners.ownsHomeDest == nil || merged == nil || !sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
+	if owners.matchesPrior == nil || merged == nil || !sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
 		return nil
 	}
 	if !filepath.IsLocal(name) || name == "." {
 		return fmt.Errorf("invalid home skill name %q", name)
 	}
-	for _, dest := range entryDests(owners.home, *merged, name) {
-		if _, err := os.Lstat(dest.Dir); errors.Is(err, os.ErrNotExist) {
+	dirs := destDirs(entryDests(owners.home, *merged, name))
+	if owners.unverified[name] != nil || owners.dormant[name] != nil {
+		dirs = appendMissing(dirs, owners.recordedHome[name]...)
+	}
+	for _, dir := range dirs {
+		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
@@ -1197,8 +1203,13 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 		if conflict := owners.unverified[name]; conflict != nil {
 			return conflict
 		}
-		if !owners.ownsHomeDest(name, dest.Dir) {
-			return fmt.Errorf("cannot verify ownership of existing home skill %s at %s; move it aside before re-adding", name, dest.Dir)
+		recorded := slices.ContainsFunc(owners.recordedHome[name], func(path string) bool { return sameDestPath(path, dir) })
+		if conflict := owners.dormant[name]; conflict != nil {
+			if !recorded || !owners.matchesPrior(name, dir) {
+				return conflict
+			}
+		} else if !recorded && !owners.matchesPrior(name, dir) {
+			return fmt.Errorf("cannot verify ownership of existing home skill %s at %s; move it aside before re-adding", name, dir)
 		}
 	}
 	return nil
@@ -1236,24 +1247,36 @@ func (owners skillOwners) claimSelected(c component, home, project, root string)
 	}
 }
 
-func (owners skillOwners) claimUnverifiedHome(c component, project string, pinned bool) {
-	if c.Named || c.Store != "" || c.ProjectOnly && !c.InProject {
+func (owners skillOwners) claimDeclaredHome(c component, project string, pin lockEntryM1) {
+	if c.ProjectOnly && !c.InProject {
 		return
 	}
 	fix := "gap restore " + cliArg(c.ID)
-	if !pinned {
+	if pin.Commit == "" || (c.RefOverride || c.User) && c.Ref != pin.Ref {
 		fix = lockRepair(c.ID, c)
 	}
 	fix = "cd " + quoteRepairWord(project) + " && " + fix
 	for name, spec := range c.SkillSet {
+		if (c.Named || c.Store != "") && !slices.Contains(c.Skills, name) {
+			continue
+		}
 		if spec.Load == "off" || spec.Load == "command" {
 			continue
 		}
 		if (c.ProjectOnly || spec.Load == "project") && !sameInstallRoot(project, owners.home) {
 			continue
 		}
-		owners.unverified[name] = fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run %s before re-adding", name, c.ID, fix)
+		claim := fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run %s before re-adding", name, c.ID, fix)
+		if c.Named || c.Store != "" {
+			owners.dormant[name] = claim
+		} else {
+			owners.unverified[name] = claim
+		}
 	}
+}
+
+func sameDestPath(a, b string) bool {
+	return a == b || filepath.Base(a) == filepath.Base(b) && sameInstallRoot(filepath.Dir(a), filepath.Dir(b))
 }
 
 func (r *addRun) homeDestVerifier(stores *storeCache) func(string, string) bool {
@@ -1272,15 +1295,13 @@ func (r *addRun) homeDestVerifier(stores *storeCache) func(string, string) bool 
 		return selectedEntries(c, store, r.projectRoot)
 	})
 	return func(name, dir string) bool {
-		if slices.Contains(r.state.Components[r.id].Dests[r.home][name], dir) {
-			return true
-		}
+
 		for _, entry := range prior() {
 			if !sameInstallRoot(entryHome(r.home, entry), r.home) || !slices.Contains(entry.Skills, name) {
 				continue
 			}
 			for _, dest := range entryDests(r.home, entry, name) {
-				if dest.Dir != dir {
+				if !sameDestPath(dest.Dir, dir) {
 					continue
 				}
 				if dest.LinkTo != "" {
@@ -1292,11 +1313,11 @@ func (r *addRun) homeDestVerifier(stores *storeCache) func(string, string) bool 
 					return false
 				}
 				defer cleanup()
-				want, _, err := gapFingerprints(context.Background(), render, false, true)
+				want, _, err := treeFingerprints(context.Background(), render, false, true, 0, 0)
 				if err != nil {
 					return false
 				}
-				got, _, err := gapFingerprints(context.Background(), dir, false, true)
+				got, _, err := treeFingerprints(context.Background(), dir, false, true, 0, 0)
 				return err == nil && got == want
 			}
 		}
@@ -1321,8 +1342,7 @@ func (r *addRun) guard() error {
 			c := view.Components[id]
 			owners.claimSelected(c, r.home, project, root)
 			if global && r.readd {
-				_, pinned := r.lk.Components[id]
-				owners.claimUnverifiedHome(c, project, pinned)
+				owners.claimDeclaredHome(c, project, r.lk.Components[id])
 			}
 		}
 		return nil
@@ -1367,8 +1387,10 @@ func (r *addRun) guard() error {
 	if global {
 		maps.Copy(baseOwners.installed, r.owners.installed)
 		maps.Copy(baseOwners.unverified, r.owners.unverified)
+		maps.Copy(baseOwners.dormant, r.owners.dormant)
 		if r.readd {
-			baseOwners.ownsHomeDest = r.homeDestVerifier(stores)
+			baseOwners.recordedHome = r.state.Components[r.id].Dests[r.home]
+			baseOwners.matchesPrior = r.homeDestVerifier(stores)
 		}
 		r.owners = baseOwners
 	}

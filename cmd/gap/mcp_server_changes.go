@@ -119,6 +119,10 @@ func gapFingerprint(ctx context.Context, path string, skillOnly bool) (string, e
 	return full, e
 }
 func gapFingerprints(ctx context.Context, path string, skipExcluded, exactModes bool) (string, string, error) {
+	return treeFingerprints(ctx, path, skipExcluded, exactModes, 100000, 256<<20)
+}
+
+func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes bool, maxEntries int, maxBytes int64) (string, string, error) {
 	_, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return "absent", "absent", nil
@@ -160,7 +164,7 @@ func gapFingerprints(ctx context.Context, path string, skipExcluded, exactModes 
 			return err
 		}
 		n++
-		if n > 100000 {
+		if maxEntries > 0 && n > maxEntries {
 			return errors.New("tree entry limit exceeded")
 		}
 		mode := info.Mode() & (os.ModeType | 0111)
@@ -178,7 +182,7 @@ func gapFingerprints(ctx context.Context, path string, skipExcluded, exactModes 
 			fmt.Fprintf(h, "%q", s)
 		case info.Mode().IsRegular():
 			size += info.Size()
-			if size > 256<<20 {
+			if maxBytes > 0 && size > maxBytes {
 				return errors.New("tree byte limit exceeded")
 			}
 			r, e := os.Open(f)
