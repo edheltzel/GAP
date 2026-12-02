@@ -126,7 +126,7 @@ func killGroup(pgid int) bool {
 }
 
 var groupAlive = func(pgid int) bool {
-	return syscall.Kill(-pgid, 0) != syscall.ESRCH && !confirmedZombieGroup(pgid)
+	return syscall.Kill(-pgid, 0) != syscall.ESRCH
 }
 
 // runOnPty runs cmd with its stdout on a pty, so gap status draws the framed table instead of the
@@ -155,13 +155,23 @@ var runOnPty = func(cmd *childCmd, cols int) ([]byte, error, bool) {
 }
 
 func groupGone(pgid int, wait time.Duration) bool {
+	return waitGroup(pgid, wait, groupAlive)
+}
+
+func groupSettled(pgid int, wait time.Duration) bool {
+	return waitGroup(pgid, wait, func(pgid int) bool {
+		return groupAlive(pgid) && !confirmedZombieGroup(pgid)
+	})
+}
+
+func waitGroup(pgid int, wait time.Duration, alive func(int) bool) bool {
 	if wait == 0 {
-		return !groupAlive(pgid)
+		return !alive(pgid)
 	}
 	var quiet time.Time
 	for end := time.Now().Add(wait); ; time.Sleep(20 * time.Millisecond) {
 		now := time.Now()
-		if groupAlive(pgid) {
+		if alive(pgid) {
 			if now.After(end) {
 				return false
 			}
