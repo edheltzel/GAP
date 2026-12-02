@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"charm.land/huh/v2"
 )
@@ -1155,9 +1157,10 @@ func (r *addRun) root() string {
 }
 
 type skillOwners struct {
-	home       string
-	installed  map[string]string
-	unverified map[string]error
+	home         string
+	installed    map[string]string
+	unverified   map[string]error
+	ownsHomeDest func(name, dir string) bool
 }
 
 func newSkillOwners(home string) skillOwners {
@@ -1179,14 +1182,23 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
 	}
-	if conflict := owners.unverified[name]; conflict != nil && merged != nil && sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
-		if !filepath.IsLocal(name) || name == "." {
+	if owners.ownsHomeDest == nil || merged == nil || !sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
+		return nil
+	}
+	if !filepath.IsLocal(name) || name == "." {
+		return fmt.Errorf("invalid home skill name %q", name)
+	}
+	for _, dest := range entryDests(owners.home, *merged, name) {
+		if _, err := os.Lstat(dest.Dir); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if conflict := owners.unverified[name]; conflict != nil {
 			return conflict
 		}
-		for _, dest := range entryDests(owners.home, *merged, name) {
-			if _, err := os.Lstat(dest.Dir); !errors.Is(err, os.ErrNotExist) {
-				return conflict
-			}
+		if !owners.ownsHomeDest(name, dest.Dir) {
+			return fmt.Errorf("cannot verify ownership of existing home skill %s at %s; move it aside before re-adding", name, dest.Dir)
 		}
 	}
 	return nil
@@ -1225,21 +1237,70 @@ func (owners skillOwners) claimSelected(c component, home, project, root string)
 }
 
 func (owners skillOwners) claimUnverifiedHome(c component, project string, pinned bool) {
-	if c.Named || c.Store != "" {
+	if c.Named || c.Store != "" || c.ProjectOnly && !c.InProject {
 		return
 	}
 	fix := "gap restore " + cliArg(c.ID)
 	if !pinned {
 		fix = lockRepair(c.ID, c)
 	}
-	c.Skills = slices.Sorted(maps.Keys(c.SkillSet))
-	for _, entry := range selectedEntries(c, "", project) {
-		if !sameInstallRoot(entryHome(owners.home, entry), owners.home) {
+	fix = "cd " + quoteRepairWord(project) + " && " + fix
+	for name, spec := range c.SkillSet {
+		if spec.Load == "off" || spec.Load == "command" {
 			continue
 		}
-		for _, name := range entry.Skills {
-			owners.unverified[name] = fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run %s before re-adding", name, c.ID, fix)
+		if (c.ProjectOnly || spec.Load == "project") && !sameInstallRoot(project, owners.home) {
+			continue
 		}
+		owners.unverified[name] = fmt.Errorf("cannot verify ownership of existing home skill %s declared by package %s; run %s before re-adding", name, c.ID, fix)
+	}
+}
+
+func (r *addRun) homeDestVerifier(stores *storeCache) func(string, string) bool {
+	prior := sync.OnceValue(func() []manifestEntry {
+		if r.prev.Commit == "" {
+			return nil
+		}
+		store := storePath(r.home, r.id, r.prev.Commit)
+		if s, err := stores.state(store, r.prev.Tree); err != nil || s != storeOK {
+			return nil
+		}
+		c, err := applyManifest(r.d.Components[r.id], store)
+		if err != nil {
+			return nil
+		}
+		return selectedEntries(c, store, r.projectRoot)
+	})
+	return func(name, dir string) bool {
+		if slices.Contains(r.state.Components[r.id].Dests[r.home][name], dir) {
+			return true
+		}
+		for _, entry := range prior() {
+			if !sameInstallRoot(entryHome(r.home, entry), r.home) || !slices.Contains(entry.Skills, name) {
+				continue
+			}
+			for _, dest := range entryDests(r.home, entry, name) {
+				if dest.Dir != dir {
+					continue
+				}
+				if dest.LinkTo != "" {
+					info, err := os.Lstat(dir)
+					return err == nil && !wrongLayout(dest, info)
+				}
+				render, cleanup, err := renderFrom(entry, entrySkillDir(entry, name), name, dest.Eve)
+				if err != nil {
+					return false
+				}
+				defer cleanup()
+				want, _, err := gapFingerprints(context.Background(), render, false, true)
+				if err != nil {
+					return false
+				}
+				got, _, err := gapFingerprints(context.Background(), dir, false, true)
+				return err == nil && got == want
+			}
+		}
+		return false
 	}
 }
 
@@ -1306,6 +1367,9 @@ func (r *addRun) guard() error {
 	if global {
 		maps.Copy(baseOwners.installed, r.owners.installed)
 		maps.Copy(baseOwners.unverified, r.owners.unverified)
+		if r.readd {
+			baseOwners.ownsHomeDest = r.homeDestVerifier(stores)
+		}
 		r.owners = baseOwners
 	}
 	return nil
