@@ -1,60 +1,39 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestMCPServerCommandSpellingByDestination(t *testing.T) {
-	a, scratch := mcpReadFixture(t)
-	home := a.Project.Home
-	dests := commandDests(home, "test.md")
-	for _, path := range dests {
-		write(t, path, "command")
-	}
-	originalCase, originalNorm := commandDirCaseSensitive, commandDirNormalizationSensitive
-	originalExFAT := commandDirExFAT
-	t.Cleanup(func() {
-		commandDirCaseSensitive, commandDirNormalizationSensitive, commandDirExFAT = originalCase, originalNorm, originalExFAT
-	})
-	commandDirExFAT = func(*os.Root) bool { return true }
-	for _, tc := range []struct {
-		name                 string
-		caseFolds, normFolds bool
-	}{
-		{"exact", false, false},
-		{"case only", true, false},
-		{"normalization only", false, true},
-		{"different destinations fold different properties", true, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			commandDirCaseSensitive = func(root *os.Root) bool { return !tc.caseFolds || root.Name() != filepath.Dir(dests[0]) }
-			commandDirNormalizationSensitive = func(root *os.Root) bool { return !tc.normFolds || root.Name() != filepath.Dir(dests[len(dests)-1]) }
-			for i, dest := range dests {
-				caseFold := tc.caseFolds && i == 0
-				normFold := tc.normFolds && i == len(dests)-1
-				for _, pair := range []struct {
-					a, b  string
-					alias bool
-				}{
-					{"Café.md", "café.md", caseFold},
-					{"Café.md", "Cafe\u0301.md", normFold},
-					{"Café.md", "cafe\u0301.md", caseFold && normFold},
-					{"K.md", "K.md", normFold},
-				} {
-					c := gapChanges{plan: &gapMutationPlan{}, scratch: scratch, targets: map[string]bool{}}
-					ledger := map[string]string{}
-					publish := func(name string) error {
-						return c.publish(t.Context(), a.Project, ledger, filepath.Join(filepath.Dir(dest), name), name, name)
-					}
-					if err := publish(pair.a); err != nil {
-						t.Fatal(err)
-					}
-					if err := publish(pair.b); (err != nil) != pair.alias {
-						t.Errorf("%s: %q and %q, want alias=%v: %v", dest, pair.a, pair.b, pair.alias, err)
-					}
-				}
+func TestMCPServerHistoricalCommandDirectory(t *testing.T) {
+	for _, location := range []string{"former", "active"} {
+		t.Run(location, func(t *testing.T) {
+			a, base := mcpReadFixture(t)
+			p := a.Project
+			write(t, filepath.Join(p.Source, "gap.toml"), "schema = \"2\"\n[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n")
+			historical := filepath.Join(p.Home, "former", "guide.md")
+			if location == "active" {
+				historical = commandDests(p.Home, "guide.md")[0]
+			}
+			if err := recordOwnership(p.Home, "previous", nil, []string{historical}, ""); err != nil {
+				t.Fatal(err)
+			}
+			remote := filepath.Join(base, "remote")
+			writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"demo\"\ncommands = [\"commands/guide.md\"]\n")
+			write(t, filepath.Join(remote, "commands", "guide.md"), "package")
+			commit, tree := commitAll(t, remote)
+			a.fetch = func(_ context.Context, dir string, c component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
+				return lockEntryM1{Ref: c.Ref, Commit: commit, Tree: tree}, os.CopyFS(dir, os.DirFS(remote))
+			}
+			plan, err := a.manage(t.Context(), gapManageInput{Operation: "update", PackageID: "demo"}, false)
+			if plan.Cleanup != nil {
+				defer plan.Cleanup()
+			}
+			if location == "former" && err != nil || location == "active" && (err == nil || !strings.Contains(err.Error(), "published by both")) {
+				t.Fatalf("%s copy: %v", location, err)
 			}
 		})
 	}

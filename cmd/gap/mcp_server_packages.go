@@ -18,6 +18,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 	ctx = gapRenderContext(ctx)
 	p := a.Project
 	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}, restore: in.Operation == "restore"}
+	defer changes.closeCommandProbes()
 	previous := map[string]string{}
 	state, err := p.state()
 	if err != nil {
@@ -333,7 +334,8 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			return e
 		}
 		for _, dest := range commandDests(p.Home, "command.md") {
-			if e = checkCommandClaims(globals, distro{Components: selected}, state, changes.commandNames(p.Home, dest)); e != nil {
+			key := func(name string) string { return changes.commandName(p.Home, dest, name) }
+			if e = checkCommandClaims(globals, distro{Components: selected}, state, filepath.Dir(dest), key); e != nil {
 				return e
 			}
 		}

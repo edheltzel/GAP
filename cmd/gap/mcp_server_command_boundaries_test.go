@@ -7,29 +7,23 @@ import (
 )
 
 func TestMCPServerUnknownCommandDirectory(t *testing.T) {
-	prevCase, prevNorm := commandDirCaseSensitive, commandDirNormalizationSensitive
-	t.Cleanup(func() { commandDirCaseSensitive, commandDirNormalizationSensitive = prevCase, prevNorm })
-	commandDirNormalizationSensitive = func(*os.Root) bool { return false }
-	commandDirCaseSensitive = func(root *os.Root) bool {
-		dir, err := root.Open(".")
-		if err != nil {
-			t.Fatal(err)
+	home := t.TempDir()
+	write(t, filepath.Join(home, "blocked"), "not a directory")
+	probe := openCommandProbe(home, "blocked")
+	defer probe.close()
+	for _, name := range []string{"CAFÉ.md", "cafe\u0301.md"} {
+		if probe.key(name) != name {
+			t.Fatalf("unavailable probe must preserve %q", name)
 		}
-		defer dir.Close()
-		return observedCaseSensitivity(root, dir)
-	}
-	key := commandNameKey(t.TempDir())
-	if key("CAFÉ.md") != key("cafe\u0301.md") {
-		t.Fatal("unknown directory must assume equivalent names")
 	}
 }
 
 func TestMCPServerCommandDestinationEquivalence(t *testing.T) {
-	for _, pair := range [][2]string{{"Guide.md", "guide.md"}, {"Σ.md", "ς.md"}, {"Café.md", "Cafe\u0301.md"}} {
+	for _, pair := range [][2]string{{"Guide.md", "guide.md"}, {"Σ.md", "ς.md"}, {"Café.md", "Cafe\u0301.md"}, {"K.md", "K.md"}, {"I.md", "ı.md"}, {"I.md", "i.md"}, {"ᲀ.md", "В.md"}} {
 		t.Run(pair[0], func(t *testing.T) {
 			a, base := mcpReadFixture(t)
 			home := a.Project.Home
-			for _, probe := range commandDests(home, "CaséProbe") {
+			for _, probe := range commandDests(home, "sentinel") {
 				write(t, probe, "probe")
 			}
 			dests := commandDests(home, pair[0])
@@ -45,12 +39,17 @@ func TestMCPServerCommandDestinationEquivalence(t *testing.T) {
 			if err := os.Remove(first); err != nil {
 				t.Fatal(err)
 			}
-			key := commandNameKey(dir)
-			if (key(pair[0]) == key(pair[1])) != aliases {
+			probe := openCommandProbe(dir, ".")
+			if (probe.key(pair[0]) == probe.key(pair[1])) != aliases {
 				t.Errorf("%q and %q alias = %t", pair[0], pair[1], aliases)
+			}
+			probe.close()
+			if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "sentinel" {
+				t.Fatalf("probe changed destination contents: %v %v", entries, err)
 			}
 			plan := gapMutationPlan{}
 			c := gapChanges{plan: &plan, scratch: base, targets: map[string]bool{}}
+			defer c.closeCommandProbes()
 			ledger := map[string]string{}
 			if err := c.publish(t.Context(), a.Project, ledger, first, "one", "policy:command:0:0"); err != nil {
 				t.Fatal(err)

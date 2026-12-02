@@ -444,10 +444,10 @@ func checkResolvedCommandOwners(repoRoot string, d distro, state stateFile) erro
 	if err != nil {
 		return err
 	}
-	return checkCommandClaims(globals, d, state, func(name string) string { return name })
+	return checkCommandClaims(globals, d, state, "", func(name string) string { return name })
 }
 
-func checkCommandClaims(globals []string, d distro, state stateFile, key func(string) string) error {
+func checkCommandClaims(globals []string, d distro, state stateFile, dir string, key func(string) string) error {
 	owners := map[string]string{}
 	claim := func(name, id string) error {
 		k := key(name)
@@ -483,6 +483,9 @@ func checkCommandClaims(globals []string, d distro, state stateFile, key func(st
 	}
 	for id, entry := range state.Components {
 		for _, path := range entry.Commands {
+			if dir != "" && filepath.Dir(path) != dir {
+				continue
+			}
 			if err := claim(filepath.Base(path), id); err != nil {
 				return err
 			}

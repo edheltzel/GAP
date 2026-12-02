@@ -1,97 +1,94 @@
 package main
 
 import (
+	"crypto/rand"
 	"os"
 	"path/filepath"
-	"strings"
-	"unicode"
-
-	"golang.org/x/text/cases"
-	"golang.org/x/text/unicode/norm"
 )
 
-var commandDirCaseSensitive = func(*os.Root) bool { return false }
-var commandDirNormalizationSensitive = func(*os.Root) bool { return false }
-var commandDirExFAT = func(*os.Root) bool { return false }
-
-func observedCaseSensitivity(root *os.Root, f *os.File) bool {
-	return observedCommandSpelling(root, f, func(name string) string {
-		if other := strings.ToUpper(name); other != name {
-			return other
-		}
-		return strings.ToLower(name)
-	})
+type commandProbe struct {
+	parent, dir *os.Root
+	name        string
+	files       map[string]os.FileInfo
+	keys        map[string]string
 }
 
-func observedNormalizationSensitivity(root *os.Root, f *os.File) bool {
-	return observedCommandSpelling(root, f, func(name string) string {
-		if other := norm.NFD.String(name); other != name {
-			return other
-		}
-		return norm.NFC.String(name)
-	})
-}
-
-func observedCommandSpelling(root *os.Root, f *os.File, alternate func(string) string) bool {
-	names, _ := f.Readdirnames(64)
-	for _, name := range names {
-		other := alternate(name)
-		if other == name {
-			continue
-		}
-		a, err := root.Lstat(name)
-		if err != nil {
-			continue
-		}
-		b, err := root.Lstat(other)
-		if os.IsNotExist(err) {
-			return true
-		}
-		if err == nil {
-			return !os.SameFile(a, b)
-		}
-	}
-	return false
-}
-
-func foldedCommandName(name string) string {
-	return norm.NFD.String(cases.Fold().String(norm.NFD.String(name)))
-}
-
-func commandNameKey(home string, subdir ...string) func(string) string {
+func openCommandProbe(home, dir string) *commandProbe {
 	root, err := os.OpenRoot(home)
 	if err != nil {
-		return foldedCommandName
+		return nil
 	}
 	defer root.Close()
-	for dir := filepath.Clean(filepath.Join(subdir...)); ; dir = filepath.Dir(dir) {
-		r, err := root.OpenRoot(dir)
+	if _, err := gapSubdirs(root, dir, false); err != nil {
+		return nil
+	}
+	for ; ; dir = filepath.Dir(dir) {
+		parent, err := root.OpenRoot(dir)
 		if err != nil {
 			if !os.IsNotExist(err) || dir == "." {
-				return foldedCommandName
+				return nil
 			}
 			continue
 		}
-		defer r.Close()
-		caseSensitive, normalizationSensitive := commandDirCaseSensitive(r), commandDirNormalizationSensitive(r)
-		switch {
-		case caseSensitive && normalizationSensitive:
-			return func(name string) string { return name }
-		case caseSensitive:
-			return norm.NFD.String
-		case normalizationSensitive && commandDirExFAT(r):
-			return func(name string) string {
-				return strings.Map(func(r rune) rune {
-					if r > 0xffff {
-						return r
-					}
-					return unicode.ToUpper(r)
-				}, name)
+		name := ".gap-command-" + rand.Text()
+		if err := parent.Mkdir(name, 0700); err != nil {
+			parent.Close()
+			return nil
+		}
+		probe, err := parent.OpenRoot(name)
+		if err != nil {
+			parent.Remove(name)
+			parent.Close()
+			return nil
+		}
+		return &commandProbe{parent, probe, name, map[string]os.FileInfo{}, map[string]string{}}
+	}
+}
+
+func (p *commandProbe) key(name string) string {
+	if p == nil || !filepath.IsLocal(name) || name == "." || name != filepath.Base(name) {
+		return name
+	}
+	if key, ok := p.keys[name]; ok {
+		return key
+	}
+	key := name
+	f, err := p.dir.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err == nil {
+		info, err := f.Stat()
+		f.Close()
+		if err == nil {
+			p.files[name] = info
+		} else {
+			p.dir.Remove(name)
+		}
+	} else if os.IsExist(err) {
+		if info, err := p.dir.Lstat(name); err == nil {
+			for spelling, original := range p.files {
+				if os.SameFile(info, original) {
+					key = spelling
+					break
+				}
 			}
-		case normalizationSensitive:
-			return func(name string) string { return cases.Fold().String(name) }
-		default:
-			return foldedCommandName
 		}
 	}
+	p.keys[name] = key
+	return key
+}
+
+func (p *commandProbe) close() {
+	if p == nil {
+		return
+	}
+	for name, original := range p.files {
+		if info, err := p.dir.Lstat(name); err == nil && os.SameFile(info, original) {
+			p.dir.Remove(name)
+		}
+	}
+	original, err := p.dir.Stat(".")
+	p.dir.Close()
+	if info, e := p.parent.Lstat(p.name); err == nil && e == nil && os.SameFile(info, original) {
+		p.parent.Remove(p.name)
+	}
+	p.parent.Close()
 }
