@@ -17,7 +17,7 @@ GAP is one set of rules that every coding agent on your machine follows. You, or
 
 - macOS or Linux. `gap` builds on Windows, but its harness paths and tests are not checked there.
 - git and curl on your `PATH`. Go is optional; the installer can download a release binary.
-- On macOS and Linux, package and configuration changes from the CLI, TUI, and MCP server share one lock per home. A second change waits up to three seconds. If the lock is still busy, GAP stops before writing; retry after the first change finishes.
+- On macOS and Linux, package and configuration changes from the CLI, TUI, and MCP server share one lock per home. A change that reaches a busy home lock waits up to three seconds, then stops without writing if the lock is still held. The MCP server rejects a second mutation immediately if its own mutation slot is occupied. In either case, retry after the first change finishes.
 
 ## Install `gap`
 

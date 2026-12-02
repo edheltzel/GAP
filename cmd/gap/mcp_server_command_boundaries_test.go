@@ -6,11 +6,31 @@ import (
 	"testing"
 )
 
+func TestMCPServerUnknownCommandDirectory(t *testing.T) {
+	prev := commandDirCaseSensitive
+	t.Cleanup(func() { commandDirCaseSensitive = prev })
+	commandDirCaseSensitive = func(root *os.Root) bool {
+		dir, err := root.Open(".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		return observedCaseSensitivity(root, dir)
+	}
+	key := commandNameKey(t.TempDir())
+	if key("CAFÉ.md") != key("cafe\u0301.md") {
+		t.Fatal("unknown directory must assume equivalent names")
+	}
+}
+
 func TestMCPServerCommandDestinationEquivalence(t *testing.T) {
-	for _, pair := range [][2]string{{"Guide.md", "guide.md"}, {"Σ.md", "ς.md"}} {
+	for _, pair := range [][2]string{{"Guide.md", "guide.md"}, {"Σ.md", "ς.md"}, {"Café.md", "Cafe\u0301.md"}} {
 		t.Run(pair[0], func(t *testing.T) {
 			a, base := mcpReadFixture(t)
 			home := a.Project.Home
+			for _, probe := range commandDests(home, "CaséProbe") {
+				write(t, probe, "probe")
+			}
 			dests := commandDests(home, pair[0])
 			dir := filepath.Dir(dests[0])
 			first := dests[0]
@@ -26,7 +46,7 @@ func TestMCPServerCommandDestinationEquivalence(t *testing.T) {
 			}
 			key := commandNameKey(home)
 			if (key(pair[0]) == key(pair[1])) != aliases {
-				t.Errorf("empty directory: %q and %q alias = %t", pair[0], pair[1], aliases)
+				t.Errorf("%q and %q alias = %t", pair[0], pair[1], aliases)
 			}
 			plan := gapMutationPlan{}
 			c := gapChanges{plan: &plan, scratch: base, targets: map[string]bool{}}

@@ -26,7 +26,7 @@ func projectsPath(home string) string {
 
 func readProjects(home string) ([]projectRecord, error) {
 	path := projectsPath(home)
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return legacyProjects(home)
 	}

@@ -4,18 +4,20 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
@@ -48,24 +50,80 @@ func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
 	}, nil
 }
 
+const tuiCancelFD = "GAP_TUI_CANCEL_FD"
+
+func init() {
+	raw, ok := os.LookupEnv(tuiCancelFD)
+	if !ok {
+		return
+	}
+	os.Unsetenv(tuiCancelFD)
+	fd, err := strconv.Atoi(raw)
+	var stat unix.Stat_t
+	if err != nil || fd < 3 || unix.Fstat(fd, &stat) != nil || stat.Mode&unix.S_IFMT != unix.S_IFIFO {
+		return
+	}
+	unix.CloseOnExec(fd)
+	w := os.NewFile(uintptr(fd), "terminal cancellation")
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, terminationSignals...)
+	go func() {
+		<-sigs
+		signal.Stop(sigs)
+		w.Write([]byte{1})
+		w.Close()
+	}()
+}
+
+func (c *childCmd) startForegroundProcess() error {
+	if !isRefHandoff(c.Cmd) || c.SysProcAttr == nil || !c.SysProcAttr.Foreground {
+		return c.Start()
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	c.Env = append(c.Environ(), tuiCancelFD+"="+strconv.Itoa(3+len(c.ExtraFiles)))
+	c.ExtraFiles = append(c.ExtraFiles, w)
+	if err := c.Start(); err != nil {
+		r.Close()
+		return err
+	}
+	go func() {
+		defer r.Close()
+		var b [1]byte
+		if _, err := io.ReadFull(r, b[:]); err == nil {
+			c.interrupt()
+		}
+	}()
+	return nil
+}
+
 var foregroundStopped func(int) bool
 
-func waitForeground(cmd *exec.Cmd) error {
-	if foregroundStopped == nil {
-		return cmd.Run()
+func waitForeground(ctx context.Context, cmd *childCmd) error {
+	var events chan os.Signal
+	if foregroundStopped != nil {
+		events = make(chan os.Signal, 1)
+		signal.Notify(events, syscall.SIGCHLD)
+		defer signal.Stop(events)
 	}
-	events := make(chan os.Signal, 1)
-	signal.Notify(events, syscall.SIGCHLD)
-	defer signal.Stop(events)
-	if e := cmd.Start(); e != nil {
-		return e
+	stop, err := cmd.startForeground(ctx)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	if events == nil {
+		return cmd.Wait()
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	var stopped error
 	for {
 		select {
 		case e := <-done:
-			return e
+			return errors.Join(stopped, e)
 		case <-events:
 			if foregroundStopped(cmd.Process.Pid) {
 				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); e != nil {
@@ -74,19 +132,11 @@ func waitForeground(cmd *exec.Cmd) error {
 				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGCONT); e != nil {
 					continue
 				}
-				stop := errors.New("stopped foreground command cancelled")
-				if len(cmd.Args) > 2 && cmd.Args[1] == "update" && strings.HasPrefix(cmd.Args[2], "--tui-from-ref=") {
-					return errors.Join(stop, <-done)
-				}
-				timer := time.NewTimer(tuiStopGrace)
-				defer timer.Stop()
-				select {
-				case err := <-done:
-					return errors.Join(stop, err)
-				case <-timer.C:
-					_ = cmd.Process.Kill()
-					return errors.Join(stop, <-done)
-				}
+				stopped = errors.New("stopped foreground command cancelled")
+				cmd.mu.Lock()
+				cmd.armEscalation()
+				cmd.signalled = true
+				cmd.mu.Unlock()
 			}
 		}
 	}

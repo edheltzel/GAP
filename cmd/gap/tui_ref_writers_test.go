@@ -16,6 +16,36 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func TestTUIRefRollbackInvalidColorAndUnreadableLock(t *testing.T) {
+	for _, which := range []string{"invalid color", "unreadable lock"} {
+		t.Run(which, func(t *testing.T) {
+			home := refWriterFixture(t)
+			cfg := userConfigFile(home)
+			lock := filepath.Join(userConfigDir(home), "gap.lock")
+			pin, next := refWriterPins()
+			want := refWriterConfig
+			err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+				if which == "invalid color" {
+					color := "color = \"blue\"\n"
+					want += color
+					write(t, cfg, readString(t, cfg)+color)
+				} else {
+					if err := os.Chmod(lock, 0); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := os.ReadFile(lock); err == nil {
+						t.Skip("test requires enforced read permission")
+					}
+				}
+				return nil
+			})
+			if err == nil || readString(t, cfg) != want {
+				t.Fatalf("rollback: config=%q err=%v", readString(t, cfg), err)
+			}
+		})
+	}
+}
+
 const refWriterConfig = "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n"
 
 func refWriterPins() (lockEntryM1, lockEntryM1) {
@@ -127,6 +157,26 @@ func TestTUIRefWaitsForTransaction(t *testing.T) {
 	}
 }
 
+func TestTUIRefValidatesPeerAfterLockRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gap.lock")
+	write(t, path, "external lock")
+	called := false
+	err := writeRefFile(path, []byte("previous lock"), "new lock", nil, func() error {
+		called = true
+		return nil
+	})
+	if err == nil || called || readString(t, path) != "external lock" {
+		t.Fatalf("peer validated before lock comparison: called=%t err=%v", called, err)
+	}
+	err = writeRefFile(path, []byte("external lock"), "new lock", nil, func() error {
+		write(t, path+".other", "another lock!")
+		return os.Rename(path+".other", path)
+	})
+	if err == nil || readString(t, path) != "another lock!" {
+		t.Fatalf("lost lock replacement during peer read: %v", err)
+	}
+}
+
 func TestTUIRefRefusesRawEdits(t *testing.T) {
 	for _, changed := range []string{"gap.lock", "gap.toml", "malformed lock"} {
 		t.Run(changed, func(t *testing.T) {
@@ -141,8 +191,9 @@ func TestTUIRefRefusesRawEdits(t *testing.T) {
 					wantLock += "\n# saved by the editor\n"
 					return os.WriteFile(lock, []byte(wantLock), 0600)
 				case "gap.toml":
-					wantConfig = readString(t, cfg) + "color = \"#AA00CC\"\n"
-					return os.WriteFile(cfg, []byte(wantConfig), 0600)
+					color := "color = \"#AA00CC\"\n"
+					wantConfig += color
+					return os.WriteFile(cfg, []byte(readString(t, cfg)+color), 0600)
 				default:
 					wantLock = "[components.demo\n"
 					return os.WriteFile(lock, []byte(wantLock), 0600)

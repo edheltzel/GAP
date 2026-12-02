@@ -18,9 +18,13 @@ func gapOwnedFile(info os.FileInfo) bool {
 
 const tuiLockFD = "GAP_TUI_MUTATION_LOCK_FD"
 
-func giveTUILock(cmd *exec.Cmd, home string) (func(), error) {
-	p, err := waitMutationLock(context.Background(), func() (*os.File, error) { return flockFile(home, syscall.LOCK_EX) })
+func giveTUILock(ctx context.Context, cmd *exec.Cmd, home string) (func(), error) {
+	p, err := waitMutationLock(ctx, func() (*os.File, error) { return flockFile(home, syscall.LOCK_EX) })
 	if err != nil {
+		return nil, err
+	}
+	if err := recoverRefSave(home); err != nil {
+		p.Close()
 		return nil, err
 	}
 	fd := len(cmd.ExtraFiles) + 3

@@ -3,12 +3,18 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 )
 
-func giveTUILock(*exec.Cmd, string) (func(), error) { return func() {}, nil }
-func takeTUILock(string) (func(), bool)             { return nil, false }
+func giveTUILock(_ context.Context, cmd *exec.Cmd, _ string) (func(), error) {
+	if isRefHandoff(cmd) {
+		return nil, errGapLockUnavailable
+	}
+	return func() {}, nil
+}
+func takeTUILock(string) (func(), bool) { return nil, false }
 
 func gapOwnedFile(os.FileInfo) bool { return false }
 

@@ -3,15 +3,25 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"syscall"
 	"time"
 )
 
+func (c *childCmd) startForegroundProcess() error { return c.Start() }
+
 func foregroundGroup(*exec.Cmd) (func() error, error) { return func() error { return nil }, nil }
 
-func waitForeground(cmd *exec.Cmd) error { return cmd.Run() }
+func waitForeground(ctx context.Context, cmd *childCmd) error {
+	stop, err := cmd.startForeground(ctx)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	return cmd.Wait()
+}
 
 func ownGroup(*exec.Cmd) {}
 

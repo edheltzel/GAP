@@ -2,12 +2,26 @@ package main
 
 import (
 	"os"
-	"strings"
 
 	"golang.org/x/sys/unix"
 )
 
 func init() {
+	commandDirNormalizationSensitive = func(root *os.Root) bool {
+		f, err := root.Open(".")
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		var fs unix.Statfs_t
+		if unix.Fstatfs(int(f.Fd()), &fs) == nil {
+			switch uint32(fs.Type) {
+			case unix.EXT4_SUPER_MAGIC, unix.TMPFS_MAGIC, unix.F2FS_SUPER_MAGIC, unix.XFS_SUPER_MAGIC:
+				return true
+			}
+		}
+		return observedNormalizationSensitivity(root, f)
+	}
 	commandDirCaseSensitive = func(root *os.Root) bool {
 		f, err := root.Open(".")
 		if err != nil {
@@ -25,27 +39,6 @@ func init() {
 				}
 			}
 		}
-		names, _ := f.Readdirnames(64)
-		for _, name := range names {
-			other := strings.ToUpper(name)
-			if other == name {
-				other = strings.ToLower(name)
-			}
-			if other == name {
-				continue
-			}
-			a, err := root.Lstat(name)
-			if err != nil {
-				continue
-			}
-			b, err := root.Lstat(other)
-			if os.IsNotExist(err) {
-				return true
-			}
-			if err == nil {
-				return !os.SameFile(a, b)
-			}
-		}
-		return false
+		return observedCaseSensitivity(root, f)
 	}
 }

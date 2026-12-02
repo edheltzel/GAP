@@ -78,7 +78,7 @@ func mergeOverrideFile(d distro, path string, user bool, files map[string]string
 // mergeOverride reads one override file. A missing file returns the distro unchanged.
 // Only the user file (user true) may add a component: a table with repo whose id the distro does not use.
 func mergeOverride(d distro, path string, user bool) (distro, error) {
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if os.IsNotExist(err) {
 		return d, nil
 	}

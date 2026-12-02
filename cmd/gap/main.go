@@ -844,6 +844,19 @@ func writeAtomic(path, text string) error {
 }
 
 func writeStaged(path, text string, commit func(string) error) error {
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
+	if err := stageText(path, tmp, text); err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	err := commit(tmp)
+	if committed(tmp, path) {
+		markMutated()
+	}
+	return err
+}
+
+func stageText(path, tmp, text string) (result error) {
 	info, err := os.Lstat(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -856,12 +869,15 @@ func writeStaged(path, text string, commit func(string) error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
 	file, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
+	defer func() {
+		if result != nil {
+			os.Remove(tmp)
+		}
+	}()
 	if preserveMode {
 		if err := file.Chmod(mode); err != nil {
 			file.Close()
@@ -870,17 +886,7 @@ func writeStaged(path, text string, commit func(string) error) error {
 	}
 	_, writeErr := file.WriteString(text)
 	closeErr := file.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	err = commit(tmp)
-	if committed(tmp, path) {
-		markMutated()
-	}
-	return err
+	return errors.Join(writeErr, closeErr)
 }
 
 func committed(tmp, path string) bool {

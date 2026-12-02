@@ -36,7 +36,7 @@ func statePath(home string) string {
 func readState(home string) (stateFile, error) {
 	path := statePath(home)
 	state := stateFile{Components: map[string]stateEntry{}}
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if os.IsNotExist(err) {
 		return state, nil
 	}

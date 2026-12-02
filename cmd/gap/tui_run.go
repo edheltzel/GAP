@@ -93,13 +93,12 @@ func (h *handoff) SetStderr(w io.Writer) { h.err = w }
 func (h *handoff) Run() error {
 	h.ran = true
 	h.cmd.Stdin, h.cmd.Stdout, h.cmd.Stderr = h.in, h.out, h.err
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	if len(h.cmd.Args) > 1 {
 		fmt.Fprintf(h.out, "gap %s\n\n", h.cmd.Args[1])
 	}
-	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt)
-	runErr := runForeground(h.cmd)
-	signal.Stop(sigs)
+	runErr := runForeground(ctx, h.cmd)
+	stop()
 	if h.after != nil {
 		h.note = h.after(runErr)
 	}
@@ -113,7 +112,11 @@ func (h *handoff) Run() error {
 	return runErr
 }
 
-func lockTUICommand(cmd *exec.Cmd) (func(), error) {
+func isRefHandoff(cmd *exec.Cmd) bool {
+	return len(cmd.Args) >= 4 && cmd.Args[1] == "update" && strings.HasPrefix(cmd.Args[2], "--tui-from-ref=") && strings.HasPrefix(cmd.Args[3], "--tui-to-ref=")
+}
+
+func lockTUICommand(ctx context.Context, cmd *exec.Cmd) (func(), error) {
 	if len(cmd.Args) > 1 {
 		switch cmd.Args[1] {
 		case "update", "remove", "check", "sync", "add", "restore", "pin", "doctor", "init", "uninstall", "self-update":
@@ -121,7 +124,7 @@ func lockTUICommand(cmd *exec.Cmd) (func(), error) {
 			if e != nil {
 				return nil, e
 			}
-			return giveTUILock(cmd, home)
+			return giveTUILock(ctx, cmd, home)
 		}
 	}
 	return nil, nil
@@ -142,12 +145,34 @@ func (c *childCmd) releaseAfterGroup(gone bool) {
 	}()
 }
 
-func runForeground(cmd *exec.Cmd) (err error) {
-	release, e := lockTUICommand(cmd)
+func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := c.startForegroundProcess(); err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		c.interrupt()
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}, nil
+}
+
+func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
+	release, e := lockTUICommand(ctx, cmd)
 	if e != nil {
 		return e
 	}
 	if release == nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		return cmd.Run()
 	}
 	c := childCmd{Cmd: cmd, releaseMutation: release}
@@ -157,8 +182,15 @@ func runForeground(cmd *exec.Cmd) (err error) {
 		return e
 	}
 	cmd.WaitDelay = tuiStopGrace
-	err = waitForeground(cmd)
-	return errors.Join(err, c.settle(), restore())
+	err = waitForeground(ctx, &c)
+	var repair error
+	if isRefHandoff(cmd) {
+		var home string
+		if home, repair = os.UserHomeDir(); repair == nil {
+			repair = recoverRefSave(home)
+		}
+	}
+	return errors.Join(err, ctx.Err(), repair, c.settle(), restore())
 }
 
 func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
@@ -175,18 +207,23 @@ func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
 	return c, nil
 }
 
-func (c *childCmd) interrupt() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *childCmd) armEscalation() bool {
 	if c.done || c.kill != nil || c.Process == nil {
-		return nil
+		return false
 	}
 	pgid := c.Process.Pid
 	c.stopDeadline = time.Now().Add(tuiStopGrace)
-	c.kill = time.AfterFunc(time.Until(c.stopDeadline), func() {
-		c.escalate(pgid)
-	})
-	err := interruptGroup(pgid)
+	c.kill = time.AfterFunc(time.Until(c.stopDeadline), func() { c.escalate(pgid) })
+	return true
+}
+
+func (c *childCmd) interrupt() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.armEscalation() {
+		return nil
+	}
+	err := interruptGroup(c.Process.Pid)
 	c.signalled = err == nil
 	return err
 }
@@ -361,7 +398,7 @@ func runJob(ctx context.Context, i int, job tuiJob, send func(tea.Msg), started 
 	}
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.out, cmd.in = pw, pr
-	cmd.releaseMutation, err = lockTUICommand(cmd.Cmd)
+	cmd.releaseMutation, err = lockTUICommand(ctx, cmd.Cmd)
 	if err != nil {
 		pw.Close()
 		pr.Close()

@@ -40,7 +40,15 @@ func waitMutationLock[T any](ctx context.Context, try func() (T, error)) (T, err
 }
 
 func lockGapMutations(home string) (func(), error) {
-	return waitMutationLock(context.Background(), func() (func(), error) { return tryLockGapMutations(home) })
+	release, err := waitMutationLock(context.Background(), func() (func(), error) { return tryLockGapMutations(home) })
+	if err != nil {
+		return nil, err
+	}
+	if err := recoverRefSave(home); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
 }
 
 func lockLocalMutation(home string) (func(), error) {
