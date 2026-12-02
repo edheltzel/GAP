@@ -90,11 +90,10 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		return "", "", errors.New("private checkout disappeared during verification")
 	}
 	if e == nil && state == storeOK {
-		current, err := gapCaptureEntries(ctx, src, nil, scratch, nil)
-		if err != nil {
-			return captureFailure(err)
+		current, validation := gapCaptureEntries(ctx, src, nil, scratch, nil)
+		if validation == nil {
+			validation = validateCaptureEntries(ctx, src, entries)
 		}
-		validation := validateCaptureEntries(ctx, src, entries)
 		if validation != nil && !errors.Is(validation, errCaptureChanged) {
 			return captureFailure(validation)
 		}
