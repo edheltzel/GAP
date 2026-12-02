@@ -66,7 +66,7 @@ type lockEntryM1 struct {
 
 func readDistro(repoRoot string) (distro, error) {
 	path := filepath.Join(repoRoot, "gap.toml")
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return distro{Components: map[string]component{}}, nil
 	}

@@ -55,13 +55,18 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 		home := os.Getenv("HOME")
 		pin, next := refWriterPins()
 		err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
-			if when == "saving" {
+			if when != "hook" {
 				os.Stdout.WriteString("ready\n")
+				if when == "stopped" {
+					if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
+						t.Fatal(err)
+					}
+				}
 				time.Sleep(500 * time.Millisecond)
 			}
 			return nil
 		})
-		if when == "saving" {
+		if when != "hook" {
 			if err == nil {
 				t.Fatal("cancelled save did not roll back")
 			}
@@ -78,8 +83,13 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 	old := tuiStopGrace
 	tuiStopGrace = 100 * time.Millisecond
 	t.Cleanup(func() { tuiStopGrace = old })
-	for _, when := range []string{"saving", "hook"} {
+	for _, when := range []string{"saving", "stopped", "hook"} {
 		t.Run(when, func(t *testing.T) {
+			if when == "stopped" {
+				probe := foregroundStopped
+				foregroundStopped = func(int) bool { return false }
+				t.Cleanup(func() { foregroundStopped = probe })
+			}
 			home := refWriterFixture(t)
 			dir := t.TempDir()
 			write(t, filepath.Join(dir, "update"), "exec "+shellQuote(os.Args[0])+" -test.run='^TestTUIRefSaveCancellation$'\n")
@@ -106,11 +116,19 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 					t.Fatalf("handoff: %v", err)
 				}
 			case <-time.After(4 * time.Second):
+				_ = cmd.Process.Signal(syscall.SIGCONT)
+				<-done
 				t.Fatal("cancelled ref handoff did not clean up its group")
 			}
 			want := "master"
 			if when == "hook" {
 				want = "next"
+				if err := r.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := io.Copy(io.Discard, r); err != nil {
+					t.Fatalf("hook still holds its output pipe: %v", err)
+				}
 			}
 			cc, ok, err := readComponentConfig(readString(t, userConfigFile(home)), "demo")
 			lk, le := readLock(userConfigDir(home))
@@ -118,6 +136,26 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 				t.Fatalf("want both refs %s: config=%s lock=%s (%v, %v)", want, cc.Ref, lk.Components["demo"].Ref, err, le)
 			}
 		})
+	}
+}
+
+func TestTUIRefSaveRejectsNonregularOverride(t *testing.T) {
+	home := refWriterFixture(t)
+	project := t.TempDir()
+	path := projectConfigFile(project)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(os.DevNull, path); err != nil {
+		t.Fatal(err)
+	}
+	pin, next := refWriterPins()
+	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+		return checkSharedRef(home, project, project, "demo", "next")
+	})
+	lk, le := readLock(userConfigDir(home))
+	if err == nil || !strings.Contains(err.Error(), path) || le != nil || lk.Components["demo"] != pin || readString(t, userConfigFile(home)) != refWriterConfig {
+		t.Fatalf("nonregular override: save=%v lock=%v (%v)", err, lk, le)
 	}
 }
 

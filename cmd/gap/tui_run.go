@@ -58,7 +58,7 @@ type childCmd struct {
 	*exec.Cmd
 	releaseMutation func()
 	mu              sync.Mutex
-	refGuard        sync.Mutex
+	refGuard        chan struct{}
 	kill            *time.Timer
 	stopDeadline    time.Time
 	out             io.Closer
@@ -219,8 +219,10 @@ func (c *childCmd) interrupt() error {
 }
 
 func (c *childCmd) escalate(pgid int) {
-	c.refGuard.Lock()
-	defer c.refGuard.Unlock()
+	if c.refGuard != nil {
+		c.waitForRefSave()
+		defer func() { <-c.refGuard }()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.done && killGroup(pgid) {

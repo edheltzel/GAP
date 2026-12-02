@@ -109,19 +109,39 @@ func (c *childCmd) startRefHandoff() error {
 		parent.Close()
 		return err
 	}
+	c.refGuard = make(chan struct{}, 1)
 	go func() {
 		defer parent.Close()
 		var token [1]byte
 		if _, err := io.ReadFull(parent, token[:]); err != nil {
 			return
 		}
-		c.refGuard.Lock()
-		defer c.refGuard.Unlock()
+		c.refGuard <- struct{}{}
+		defer func() { <-c.refGuard }()
 		if _, err := parent.Write(token[:]); err == nil {
 			_, _ = parent.Read(token[:])
 		}
 	}()
 	return nil
+}
+
+func (c *childCmd) waitForRefSave() {
+	select {
+	case c.refGuard <- struct{}{}:
+		return
+	default:
+	}
+	retry := time.NewTicker(time.Second)
+	defer retry.Stop()
+	for {
+		_ = c.Process.Signal(syscall.SIGCONT)
+		_ = c.Process.Signal(syscall.SIGTERM)
+		select {
+		case c.refGuard <- struct{}{}:
+			return
+		case <-retry.C:
+		}
+	}
 }
 
 var foregroundStopped func(int) bool
