@@ -16,6 +16,36 @@ import (
 	"github.com/spf13/cobra"
 )
 
+func TestTUIRefRollbackInvalidColorAndUnreadableLock(t *testing.T) {
+	for _, which := range []string{"invalid color", "unreadable lock"} {
+		t.Run(which, func(t *testing.T) {
+			home := refWriterFixture(t)
+			cfg := userConfigFile(home)
+			lock := filepath.Join(userConfigDir(home), "gap.lock")
+			pin, next := refWriterPins()
+			want := refWriterConfig
+			err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+				if which == "invalid color" {
+					color := "color = \"blue\"\n"
+					want += color
+					write(t, cfg, readString(t, cfg)+color)
+				} else {
+					if err := os.Chmod(lock, 0); err != nil {
+						t.Fatal(err)
+					}
+					if _, err := os.ReadFile(lock); err == nil {
+						t.Skip("test requires enforced read permission")
+					}
+				}
+				return nil
+			})
+			if err == nil || readString(t, cfg) != want {
+				t.Fatalf("rollback: config=%q err=%v", readString(t, cfg), err)
+			}
+		})
+	}
+}
+
 const refWriterConfig = "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n"
 
 func refWriterPins() (lockEntryM1, lockEntryM1) {

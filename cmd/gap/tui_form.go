@@ -5,11 +5,14 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -307,19 +310,46 @@ type refSnapshot struct {
 	data []byte
 }
 
-func readRefSnapshot(path string) (refSnapshot, error) {
+func openRefSnapshot(path string) (refSnapshot, *os.File, error) {
 	info, err := os.Lstat(path)
 	s := refSnapshot{path: path, info: info}
 	if os.IsNotExist(err) {
-		return s, nil
+		return s, nil, nil
 	}
 	if err != nil {
-		return s, err
+		return s, nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return s, fmt.Errorf("%s is not a regular file", path)
+		return s, nil, fmt.Errorf("%s is not a regular file", path)
 	}
-	s.data, err = readRegular(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return s, nil, err
+	}
+	if err = s.readFrom(f); err != nil {
+		f.Close()
+		return s, nil, err
+	}
+	return s, f, nil
+}
+
+func (s *refSnapshot) readFrom(f *os.File) error {
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if s.info == nil || !sameEntryMetadata(s.info, opened) {
+		return refConflict(s.path)
+	}
+	s.data, err = io.ReadAll(io.NewSectionReader(f, 0, math.MaxInt64))
+	return err
+}
+
+func readRefSnapshot(path string) (refSnapshot, error) {
+	s, f, err := openRefSnapshot(path)
+	if f != nil {
+		f.Close()
+	}
 	return s, err
 }
 
@@ -333,6 +363,15 @@ func (s refSnapshot) unchanged() error {
 	}
 	if s.info == nil || live == nil || !sameEntryMetadata(s.info, live) {
 		return refConflict(s.path)
+	}
+	if _, ok := statPrint(live); !ok && live.Mode().IsRegular() {
+		b, err := readRegular(s.path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(s.data, b) {
+			return refConflict(s.path)
+		}
 	}
 	return nil
 }
@@ -389,10 +428,17 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		defer signal.Stop(sigs)
 	}
 	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
-	originalLock, e := readRefFile(lockPath)
+	lock, held, e := openRefSnapshot(lockPath)
 	if e != nil {
 		return e
 	}
+	if held != nil {
+		defer held.Close()
+	}
+	if e := lock.unchanged(); e != nil {
+		return e
+	}
+	originalLock := lock.data
 	lk := lockFile{Components: map[string]lockEntryM1{}}
 	if originalLock != nil {
 		if lk, e = parseLockBytes(originalLock); e != nil {
@@ -449,8 +495,10 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		}
 		restore := text
 		if !bytes.Equal(liveConfig, written) {
-			cc, ok, err := readComponentConfig(string(liveConfig), id)
-			if err != nil || !ok || cc.Repo != repo || cc.Ref != ref {
+			doc, err := parseTOML(string(liveConfig))
+			components, _ := doc["components"].(map[string]any)
+			table, _ := components[id].(map[string]any)
+			if err != nil || table["repo"] != repo || table["ref"] != ref {
 				return errors.Join(e, refConflict(path))
 			}
 			restore, err = withKey(string(liveConfig), id, "ref", tomlString(old))
@@ -460,6 +508,9 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		}
 		rollback := writeRefFile(path, liveConfig, restore, nil, func() error {
 			live, err := readRefSnapshot(lockPath)
+			if os.IsPermission(err) && held != nil {
+				err = live.readFrom(held)
+			}
 			if err != nil && (live.info == nil || live.info.Mode().IsRegular()) {
 				return err
 			}
