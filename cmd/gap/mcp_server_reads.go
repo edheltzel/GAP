@@ -151,7 +151,7 @@ func (a gapReadApp) describe(command string) (gapFields, error) {
 	if s == nil {
 		s = &commandSafety{}
 	}
-	network := s.MayRunHooks || slices.Contains([]string{"add", "check", "update", "self-update", "sync", "restore", "mcp"}, command)
+	network := s.MayRunHooks || slices.Contains([]string{"add", "check", "update", "self-update", "sync", "restore", "mcp", "reindex"}, command)
 	out["command"] = gapFields{"name": d.Command, "purpose": d.Purpose, "usage": d.Usage, "flags": local, "arguments": args, "examples": d.Examples, "safety": gapFields{"read_only": s.ReadOnly, "mutating": !s.ReadOnly, "network": network, "hooks": s.MayRunHooks}}
 	return out, nil
 }
