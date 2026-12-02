@@ -170,7 +170,19 @@ func TestTUIStopZombieObservationDoesNotVetoSignal(t *testing.T) {
 	}
 }
 
+func TestTUIRunZombieObservationDoesNotDisarmCleanup(t *testing.T) {
+	probe := observeGroup
+	t.Cleanup(func() { observeGroup = probe })
+	observeGroup = func(int) groupObservation { return groupZombies }
+	checkHookCleanupReport(t, "")
+}
+
 func checkResistantHookCleanup(t *testing.T) {
+	t.Helper()
+	checkHookCleanupReport(t, "group was sent SIGKILL")
+}
+
+func checkHookCleanupReport(t *testing.T, report string) {
 	t.Helper()
 	dir := tuiHook(t, 300*time.Millisecond, `
 (trap '' INT TERM; exec 3>life; echo > ready; exec /bin/sleep 30) >/dev/null 2>&1 &
@@ -179,8 +191,15 @@ read ok < ready
 	life := hookLifetime(t, dir)
 	msgs := collect(t, &execRunner{}, []tuiJob{{label: "update ua", args: []string{"update", "--", "ua"}}}, nil)
 	done := doneOf(msgs)
-	if len(done) != 1 || done[0].cancelled || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), "group was sent SIGKILL") {
-		t.Errorf("expected hook cleanup to report SIGKILL, got %+v (error: %v)", done, done[0].err)
+	if len(done) != 1 {
+		t.Fatalf("expected one completed step, got %+v", done)
+	}
+	if report == "" {
+		if done[0].code != 0 || done[0].err != nil || done[0].cancelled {
+			t.Errorf("expected no live hook report, got %+v", done)
+		}
+	} else if done[0].cancelled || done[0].code == 0 || done[0].err == nil || !strings.Contains(done[0].err.Error(), report) {
+		t.Errorf("expected cleanup report %q, got %+v (error: %v)", report, done, done[0].err)
 	}
 	if err := life(false); err != io.EOF {
 		t.Fatalf("descendant still holds its pipe after the step was reported done: %v", err)
