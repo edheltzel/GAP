@@ -57,7 +57,7 @@ func foldedCommandName(name string) string {
 }
 
 func commandNameKey(home string) func(string) string {
-	normalizationSensitive := true
+	caseSensitive, normalizationSensitive := true, true
 	root, err := os.OpenRoot(home)
 	if err != nil {
 		return foldedCommandName
@@ -71,12 +71,10 @@ func commandNameKey(home string) func(string) string {
 		for dir := filepath.Dir(rel); ; dir = filepath.Dir(dir) {
 			r, err := root.OpenRoot(dir)
 			if err == nil {
-				sensitive := commandDirCaseSensitive(r)
-				if sensitive && normalizationSensitive {
-					normalizationSensitive = commandDirNormalizationSensitive(r)
-				}
+				caseSensitive = caseSensitive && commandDirCaseSensitive(r)
+				normalizationSensitive = normalizationSensitive && commandDirNormalizationSensitive(r)
 				r.Close()
-				if !sensitive {
+				if !caseSensitive && !normalizationSensitive {
 					return foldedCommandName
 				}
 				break
@@ -85,6 +83,9 @@ func commandNameKey(home string) func(string) string {
 				return foldedCommandName
 			}
 		}
+	}
+	if !caseSensitive {
+		return func(name string) string { return cases.Fold().String(name) }
 	}
 	if !normalizationSensitive {
 		return norm.NFD.String
