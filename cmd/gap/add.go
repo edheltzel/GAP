@@ -1197,21 +1197,35 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 	dirs = appendMissing(dirs, owners.recordedHome[name]...)
 	claim, contested := owners.declared[name]
 	for _, dir := range dirs {
-		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
 		}
+		if skills := categoryConflict(dir); len(skills) > 0 {
+			return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
+		}
 		recorded := slices.ContainsFunc(owners.recordedHome[name], func(path string) bool { return sameDestPath(path, dir) })
-		if recorded && !contested || owners.matchesLocked(*merged, name, dir) {
+		if recorded && !contested {
+			continue
+		}
+		if (recorded || !contested) && owners.matchesLocked(*merged, name, dir) {
 			continue
 		}
 		if claim.repair != "" {
 			return fmt.Errorf("%s; run %s before re-adding", claim.reason, claim.repair)
 		}
-		reason := claim.reason
-		if reason == "" {
-			reason = fmt.Sprintf("cannot verify ownership of existing home skill %s at %s", name, dir)
+		if contested {
+			return errors.New(claim.reason)
+		}
+		reason := fmt.Sprintf("cannot verify ownership of existing home skill %s at %s", name, dir)
+		if skill, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil || !skill.Mode().IsRegular() {
+			return fmt.Errorf("%s; exclude %s from the re-add", reason, name)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			saved := filepath.Join(filepath.Dir(dir), ".saved-skill.XXXXXXXX")
+			return fmt.Errorf("%s; move it aside before re-adding: mv %s \"$(mktemp %s)\"", reason, quoteRepairWord(dir), quoteRepairWord(saved))
 		}
 		saved := filepath.Join(owners.home, ".gap", "saved-skill.XXXXXXXX")
 		return fmt.Errorf("%s; move it aside before re-adding: mv %s \"$(mktemp -d %s)\"", reason, quoteRepairWord(dir), quoteRepairWord(saved))
