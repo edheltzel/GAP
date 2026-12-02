@@ -14,15 +14,10 @@ import (
 	"strings"
 )
 
-func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) (err error) {
+func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
 	ctx = gapRenderContext(ctx)
 	p := a.Project
 	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}, restore: in.Operation == "restore"}
-	defer func() {
-		if e := changes.closeCommandProbes(); e != nil {
-			err = errors.Join(err, fmt.Errorf("clean up command probes: %w", e))
-		}
-	}()
 	previous := map[string]string{}
 	state, err := p.state()
 	if err != nil {
@@ -337,11 +332,8 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		} else if globals, e = globalCommandNames(p.Source); e != nil {
 			return e
 		}
-		for _, dest := range commandDests(p.Home, "command.md") {
-			key := func(name string) string { return changes.commandName(p.Home, dest, name) }
-			if e = checkCommandClaims(globals, distro{Components: selected}, state, filepath.Dir(dest), key); e != nil {
-				return e
-			}
+		if e = checkCommandClaims(globals, distro{Components: selected}, state, changes.commandNames(p.Home)); e != nil {
+			return e
 		}
 	}
 	if touchLedger {

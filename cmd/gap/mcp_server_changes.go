@@ -59,37 +59,19 @@ func (c *gapChanges) rememberFile(path string, b []byte, exists bool) error {
 }
 
 type gapChanges struct {
-	plan          *gapMutationPlan
-	scratch       string
-	targets       map[string]bool
-	approved      map[string]string
-	restore       bool
-	commandProbes map[string]*commandProbe
+	plan       *gapMutationPlan
+	scratch    string
+	targets    map[string]bool
+	approved   map[string]string
+	restore    bool
+	commandKey func(string) string
 }
 
-func (c *gapChanges) commandName(home, dest, name string) string {
-	dir := filepath.Dir(dest)
-	if p, ok := c.commandProbes[dir]; ok {
-		return p.key(name)
+func (c *gapChanges) commandNames(home string) func(string) string {
+	if c.commandKey == nil {
+		c.commandKey = commandNameKey(home)
 	}
-	var p *commandProbe
-	if rel, err := gapRelative(home, dest); err == nil {
-		p = openCommandProbe(home, filepath.Dir(rel))
-	}
-	if c.commandProbes == nil {
-		c.commandProbes = map[string]*commandProbe{}
-	}
-	c.commandProbes[dir] = p
-	return p.key(name)
-}
-
-func (c *gapChanges) closeCommandProbes() error {
-	var err error
-	for _, p := range c.commandProbes {
-		err = errors.Join(err, p.close())
-	}
-	clear(c.commandProbes)
-	return err
+	return c.commandKey
 }
 
 func gapRelative(base, path string) (string, error) {
@@ -231,7 +213,7 @@ func (c *gapChanges) add(ctx context.Context, label, base, dest, src string, rep
 	}
 	key := strings.ToLower(dest)
 	if name := filepath.Base(dest); slices.Contains(commandDests(base, name), dest) {
-		key = filepath.Join(strings.ToLower(filepath.Dir(dest)), c.commandName(base, dest, name))
+		key = filepath.Join(strings.ToLower(filepath.Dir(dest)), c.commandNames(base)(name))
 	}
 	if c.targets[key] {
 		return &axiError{Code: "MUTATION_CONFLICT", Message: "Two selected steps own the same destination."}
