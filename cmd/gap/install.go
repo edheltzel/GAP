@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +14,7 @@ type renderOpts struct {
 	Eve    bool
 	Rename string
 	Quiet  bool
+	budget *gapRenderBudget
 }
 
 func renderSkill(src, dst string, opt renderOpts) error {
@@ -20,25 +22,7 @@ func renderSkill(src, dst string, opt renderOpts) error {
 	if err != nil {
 		return err
 	}
-	if err := renderDir(src, dst, root, map[string]bool{}, opt); err != nil {
-		return err
-	}
-	if opt.Rename == "" {
-		return nil
-	}
-	file := filepath.Join(dst, "SKILL.md")
-	info, err := os.Lstat(file)
-	if err != nil || !info.Mode().IsRegular() {
-		return nil
-	}
-	b, err := os.ReadFile(file)
-	if err != nil {
-		return err
-	}
-	if renamed := setFrontmatterName(string(b), opt.Rename); renamed != string(b) {
-		return os.WriteFile(file, []byte(renamed), info.Mode().Perm())
-	}
-	return nil
+	return renderDir(src, dst, root, map[string]bool{}, opt)
 }
 
 func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts) error {
@@ -64,7 +48,28 @@ func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts)
 	if err != nil {
 		return err
 	}
+	renameEntry := ""
+	if opt.Rename != "" && len(ancestors) == 0 {
+		renameEntry = "SKILL.md"
+		if !slices.ContainsFunc(entries, func(entry fs.DirEntry) bool { return entry.Name() == renameEntry }) {
+			canonical, err := os.Lstat(filepath.Join(src, renameEntry))
+			if err == nil {
+				for _, entry := range entries {
+					if !strings.EqualFold(entry.Name(), "SKILL.md") {
+						continue
+					}
+					if info, err := entry.Info(); err == nil && os.SameFile(info, canonical) {
+						renameEntry = entry.Name()
+						break
+					}
+				}
+			}
+		}
+	}
 	for _, entry := range entries {
+		if err := opt.budget.entry(); err != nil {
+			return err
+		}
 		name := entry.Name()
 		isDir := entry.IsDir()
 		if skillCopyExcluded(name, isDir) {
@@ -97,16 +102,23 @@ func renderDir(src, dst, root string, ancestors map[string]bool, opt renderOpts)
 			}
 			continue
 		}
-		b, err := os.ReadFile(from)
+		b, err := opt.budget.read(from)
 		if err != nil {
 			return err
 		}
-		if opt.Eve && strings.ToLower(name) == "skill.md" {
+		eve := opt.Eve && strings.EqualFold(name, "SKILL.md")
+		if eve {
 			text, err := eveFrontmatter(string(b))
 			if err != nil {
 				return fmt.Errorf("%s: %w", from, err)
 			}
-			if err := os.WriteFile(to, []byte(text), 0o666); err != nil {
+			b = []byte(text)
+		}
+		if name == renameEntry {
+			b = []byte(setFrontmatterName(string(b), opt.Rename))
+		}
+		if eve {
+			if err := os.WriteFile(to, b, 0o666); err != nil {
 				return err
 			}
 			continue

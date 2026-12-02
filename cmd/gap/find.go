@@ -307,7 +307,7 @@ func buildIndex(home, projectRoot string, d distro, pins map[string]lockEntryM1,
 			for i, sk := range skills {
 				refs[i] = sk.ref
 			}
-			key := find.Key(find.KeyInput{Pkg: id, Commit: pin.Commit, Tree: pin.Tree, SkillPath: e.SkillPath, Discover: e.Discover, From: e.From, Skills: refs, Scope: scope, Model: model})
+			key := find.Key(find.KeyInput{Pkg: id, Commit: pin.Commit, Tree: pin.Tree, SkillPath: e.SkillPath, Discover: e.discovery != nil, From: e.From, Skills: refs, Scope: scope, Model: model})
 			if info, ok := m.Segments[key]; ok && info.Pkg == id && find.HasSegment(dir, key) {
 				info.Stale = false
 				m.Segments[key] = info

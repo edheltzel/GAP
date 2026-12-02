@@ -66,13 +66,17 @@ type lockEntryM1 struct {
 
 func readDistro(repoRoot string) (distro, error) {
 	path := filepath.Join(repoRoot, "gap.toml")
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return distro{Components: map[string]component{}}, nil
 	}
 	if err != nil {
 		return distro{}, err
 	}
+	return parseDistroBytes(b)
+}
+
+func parseDistroBytes(b []byte) (distro, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return distro{}, fmt.Errorf("gap.toml: %w", err)
@@ -241,28 +245,49 @@ func applyManifest(c component, store string) (component, error) {
 // componentSkills reads an optional names list plus an optional [components.<id>.skills] table.
 // names narrows the manifest's skills. The skills table only sets a load level for one of them.
 func componentSkills(table map[string]any) ([]string, map[string]skillSpec, error) {
+	names, err := componentNames(table)
+	if err != nil {
+		return nil, nil, err
+	}
+	set, err := skillSettings(table)
+	if err != nil {
+		return nil, nil, err
+	}
+	if names != nil {
+		for name := range set {
+			if !slices.Contains(names, name) {
+				return nil, nil, fmt.Errorf("skill %s is not in names", name)
+			}
+		}
+	}
+	return names, set, nil
+}
+
+func componentNames(table map[string]any) ([]string, error) {
 	raw, named := table["names"]
-	list, ok := raw.([]string)
+	names, ok := raw.([]string)
 	if named && !ok {
-		return nil, nil, fmt.Errorf("names must be a string array")
+		return nil, errors.New("names must be a string array")
 	}
 	seen := map[string]bool{}
-	var names []string
-	for _, name := range list {
+	for _, name := range names {
 		if name == "" || seen[name] {
-			return nil, nil, fmt.Errorf("names has an empty or repeated entry")
+			return nil, errors.New("names has an empty or repeated entry")
 		}
 		seen[name] = true
-		names = append(names, name)
 	}
+	return slices.Clone(names), nil
+}
+
+func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 	set := map[string]skillSpec{}
 	raw, exists := table["skills"]
 	if !exists {
-		return names, set, nil
+		return set, nil
 	}
 	skills, ok := raw.(map[string]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("skills must be a table")
+		return nil, fmt.Errorf("skills must be a table")
 	}
 	for name, value := range skills {
 		if strings.HasPrefix(name, "\x00") {
@@ -270,37 +295,39 @@ func componentSkills(table map[string]any) ([]string, map[string]skillSpec, erro
 		}
 		spec, ok := value.(map[string]any)
 		if !ok {
-			return nil, nil, fmt.Errorf("skill %s must be a table", name)
+			return nil, fmt.Errorf("skill %s must be a table", name)
 		}
 		s := skillSpec{}
-		if load, ok := spec["load"].(string); ok {
+		if raw, present := spec["load"]; present {
+			load, _ := raw.(string)
 			switch load {
 			case "always", "listed", "project", "command", "off":
 				s.Load = load
 			default:
-				return nil, nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
+				return nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
 			}
 		}
-		if when, ok := spec["when"].(map[string]any); ok {
+		if raw, present := spec["when"]; present {
+			when, ok := raw.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("skill %s when must be a table", name)
+			}
 			if files, ok := when["files"].([]string); ok {
 				s.WhenFiles = files
 			} else if _, present := when["files"]; present {
-				return nil, nil, fmt.Errorf("skill %s when.files must be a string array", name)
+				return nil, fmt.Errorf("skill %s when.files must be a string array", name)
 			}
 		}
 		if raw, set := spec["from"]; set {
 			from, ok := raw.(string)
 			if !ok || from == "" {
-				return nil, nil, fmt.Errorf("skill %s from must be a nonempty string", name)
+				return nil, fmt.Errorf("skill %s from must be a nonempty string", name)
 			}
 			s.From = from
 		}
-		if named && !seen[name] {
-			return nil, nil, fmt.Errorf("skill %s is not in names", name)
-		}
 		set[name] = s
 	}
-	return names, set, nil
+	return set, nil
 }
 
 func readLock(repoRoot string) (lockFile, error) {
@@ -312,6 +339,10 @@ func readLock(repoRoot string) (lockFile, error) {
 	if err != nil {
 		return lockFile{}, err
 	}
+	return parseLockBytes(b)
+}
+
+func parseLockBytes(b []byte) (lockFile, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
 		return lockFile{}, fmt.Errorf("gap.lock: %w", err)
@@ -364,7 +395,7 @@ func lockRepair(id string, c component) string {
 	arg := id + "@" + c.Ref
 	word := arg
 	if strings.IndexFunc(arg, shellSpecial) >= 0 {
-		word = shellQuote(arg)
+		word = quoteRepairWord(arg)
 	}
 	if strings.HasPrefix(arg, "-") {
 		word = "-- " + word
@@ -380,13 +411,19 @@ type lockRepairError struct {
 	top    string
 }
 
+var repairWordEscapes = strings.NewReplacer("'", `'\''`, `\`, `'\\'`)
+
+func quoteRepairWord(s string) string {
+	return "'" + repairWordEscapes.Replace(s) + "'"
+}
+
 func (e *lockRepairError) command() string {
 	if e.top != "" {
 		return ""
 	}
 	fix := lockRepair(e.id, e.c)
 	if e.dir != "" {
-		fix = "cd " + shellQuote(e.dir) + " && " + fix
+		fix = "cd " + quoteRepairWord(e.dir) + " && " + fix
 	}
 	return fix
 }
@@ -644,17 +681,47 @@ func effectivePins(repoRoot, home, projectRoot, profile string) (distro, lockFil
 }
 
 func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *storeCache) (distro, lockFile, error) {
+	return resolveEffectivePins(repoRoot, home, projectRoot, profile, stores, nil, nil)
+}
+
+func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *storeCache, files map[string]string, candidate *addCandidate) (distro, lockFile, error) {
 	d, lk, err := readPins(repoRoot)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
-	d, err = applyOverrides(d, home, repoRoot, projectRoot, profile)
+	d, err = mergeOverrideFile(d, userConfigFile(home), true, files)
 	if err != nil {
 		return distro{}, lockFile{}, err
 	}
+	if candidate != nil {
+		if c := d.Components[candidate.id]; !c.ProjectOnly && !c.Disabled {
+			if _, err := candidate.validate(c, home, ""); err != nil {
+				return distro{}, lockFile{}, err
+			}
+		}
+	}
+	d, err = mergeProjectOverrides(d, repoRoot, projectRoot, profile, files)
+	if err != nil {
+		return distro{}, lockFile{}, err
+	}
+	if candidate != nil {
+		id := candidate.id
+		c, err := candidate.validate(d.Components[id], home, projectRoot)
+		if err != nil {
+			return distro{}, lockFile{}, err
+		}
+		if c.Disabled {
+			return distro{}, lockFile{}, disabledPackage(id)
+		}
+		d.Components[id] = c
+	}
+	dropDisabled(d)
 	userLk, err := readLock(userConfigDir(home))
 	if err != nil {
 		return distro{}, lockFile{}, fmt.Errorf("%s: %w", filepath.Join(userConfigDir(home), "gap.lock"), err)
+	}
+	if candidate != nil {
+		userLk.Components[candidate.id] = candidate.pin
 	}
 	for id, c := range d.Components {
 		if !c.User {
@@ -679,6 +746,34 @@ func effectivePinsWith(repoRoot, home, projectRoot, profile string, stores *stor
 		return distro{}, lockFile{}, err
 	}
 	return d, lk, nil
+}
+
+type addCandidate struct {
+	id     string
+	pin    lockEntryM1
+	owners skillOwners
+}
+
+func (p addCandidate) validate(c component, home, projectRoot string) (component, error) {
+	return validateAddSelection(c, storePath(home, p.id, p.pin.Commit), projectRoot, p.owners)
+}
+
+func validateAddSelection(c component, store, projectRoot string, owners skillOwners) (component, error) {
+	c, err := applyManifest(c, store)
+	if err != nil || c.Disabled {
+		return c, err
+	}
+	for _, entry := range selectedEntries(c, store, projectRoot) {
+		for _, name := range entry.Skills {
+			if err := owners.check(name, &entry); err != nil {
+				return component{}, err
+			}
+			if entrySkillDir(entry, name) == "" {
+				return component{}, fmt.Errorf("package %s: no source for selected skill %s under %s", c.ID, name, filepath.Join(store, c.SkillPath))
+			}
+		}
+	}
+	return c, nil
 }
 
 func loadLocalManifests(home string, d distro, lk lockFile, stores *storeCache) error {
@@ -770,10 +865,14 @@ func invokingProjectRoot() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if root, err := git(cwd, "rev-parse", "--show-toplevel"); err == nil {
-		return root, nil
+	return projectRootFrom(cwd), nil
+}
+
+func projectRootFrom(dir string) string {
+	if root, err := gitRoot(dir); err == nil {
+		return root
 	}
-	return cwd, nil
+	return dir
 }
 
 // errCrew ends status for a crew project, which never reads machine-local tools such as Recall.
@@ -1163,7 +1262,10 @@ func componentEntries(home, projectRoot string, d distro, pins map[string]lockEn
 }
 
 func componentEntry(c component, store string) manifestEntry {
-	e := manifestEntry{Source: componentSource(c.Repo), Path: store, SkillPath: c.SkillPath, ID: c.ID, Agents: c.Agents, Copy: c.Copy, Subagents: c.Subagents, Discover: c.User && !c.Manifest}
+	e := manifestEntry{Source: componentSource(c.Repo), Path: store, SkillPath: c.SkillPath, ID: c.ID, Agents: c.Agents, Copy: c.Copy, Subagents: c.Subagents}
+	if c.User && !c.Manifest {
+		e.discovery = skillDiscovery{}
+	}
 	for name, spec := range c.SkillSet {
 		if spec.From != "" {
 			if e.From == nil {

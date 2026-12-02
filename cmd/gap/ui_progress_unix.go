@@ -8,17 +8,19 @@ import (
 	"syscall"
 )
 
-// restoreOnSignal stops the Bubble Tea progress program when a signal ends the run
-// so terminal state is restored, then lets that signal end the process as it would have.
+var terminationSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
 func restoreOnSignal(p *progressBar) {
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(sigs, terminationSignals...)
+	p.signalsDone = make(chan struct{})
 	go func() {
+		defer close(p.signalsDone)
 		defer signal.Stop(sigs)
 		select {
 		case sig := <-sigs:
-			p.stop()
-			signal.Reset(sig)
+			p.stopTerminal()
+			signal.Stop(sigs)
 			if s, ok := sig.(syscall.Signal); ok {
 				syscall.Kill(os.Getpid(), s)
 			}

@@ -437,6 +437,10 @@ func missingPackage(home, repoRoot, projectRoot, id, format string) error {
 	if err != nil || !view.Components[id].Disabled {
 		return notFoundf(format, id)
 	}
+	return disabledPackage(id)
+}
+
+func disabledPackage(id string) error {
 	return &axiError{Code: codeDisabled, Message: fmt.Sprintf("package %s is disabled here", id), Hint: "a person must review why it is disabled"}
 }
 

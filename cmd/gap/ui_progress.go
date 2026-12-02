@@ -452,18 +452,19 @@ func (m progressModel) barLine(width int) string {
 // progressBar drives an inline Bubble Tea v2 progress program on stderr while sync or update runs.
 // All methods are nil-safe so non-terminal runs skip it without branching.
 type progressBar struct {
-	mu        sync.Mutex
-	prog      *tea.Program
-	doneCh    chan struct{}
-	quit      chan struct{}
-	pal       palette
-	plain     bool
-	stopped   bool
-	paused    bool
-	pending   []tea.Msg
-	model     progressModel
-	suspMu    sync.Mutex
-	suspDepth int
+	mu          sync.Mutex
+	prog        *tea.Program
+	doneCh      chan struct{}
+	quit        chan struct{}
+	signalsDone chan struct{}
+	pal         palette
+	plain       bool
+	stopped     bool
+	paused      bool
+	pending     []tea.Msg
+	model       progressModel
+	suspMu      sync.Mutex
+	suspDepth   int
 }
 
 var activeProgress *progressBar
@@ -662,17 +663,28 @@ func (p *progressBar) stop() {
 	if p == nil {
 		return
 	}
+	p.stopTerminal()
+	if p.signalsDone != nil {
+		<-p.signalsDone
+	}
+	if activeProgress == p {
+		activeProgress = nil
+	}
+}
+
+func (p *progressBar) stopTerminal() {
 	p.mu.Lock()
 	if p.stopped {
+		done := p.doneCh
 		p.mu.Unlock()
+		if done != nil {
+			<-done
+		}
 		return
 	}
 	p.stopped = true
 	if p.quit != nil {
 		close(p.quit)
-	}
-	if activeProgress == p {
-		activeProgress = nil
 	}
 	prog, done := p.prog, p.doneCh
 	p.mu.Unlock()

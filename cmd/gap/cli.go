@@ -23,6 +23,9 @@ import (
 var version string
 
 func main() {
+	if runMCPEntry(os.Args[1:]) {
+		return
+	}
 	format, full, flags, err := resolveFormat(os.Args[1:], os.Getenv("GAP_FORMAT"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gap:", err)
@@ -176,13 +179,17 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 	}
 	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), findCmd(), reindexCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
 	root.SetHelpCommandGroupID("inspect")
-	root.AddCommand(manCmd(), tldrCmd())
+	root.AddCommand(manCmd(), tldrCmd(), newGapMCPCommand())
 	root.InitDefaultHelpCmd()
 	if help, _, err := root.Find([]string{"help"}); err == nil && help != root {
 		help.Example = "  gap help sync\n  gap help concepts"
 		readOnly(help)
 	}
 	for _, c := range root.Commands() {
+		switch c.Name() {
+		case "sync", "update", "add", "restore", "doctor", "init", "remove", "pin", "check", "self-update", "uninstall":
+			guardLocalMutation(c)
+		}
 		for _, g := range commandGroups {
 			if slices.Contains(g.cmds, c.Name()) {
 				c.GroupID = g.id
@@ -346,26 +353,36 @@ func statusCmd() *cobra.Command {
 var recallTimeout = 5 * time.Second
 
 func printRecallCandidates() {
+	n, ok := recallCandidateCount(context.Background(), "")
+	if ok {
+		noteRecall(n)
+		fmt.Printf("recall: %d promotion candidates\n", n)
+	}
+}
+
+func recallCandidateCount(parent context.Context, project string) (int, bool) {
 	recall, err := exec.LookPath("recall")
 	if err != nil {
-		return
+		return 0, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), recallTimeout*4/5)
+	ctx, cancel := context.WithTimeout(parent, recallTimeout*4/5)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, recall, "promote", "--json")
 	cmd.WaitDelay = recallTimeout / 5
-	out, err := cmd.Output()
-	if err != nil {
-		return
+	out := gapBoundedOutput{Limit: 1 << 20}
+	cmd.Dir = project
+	cmd.Stdout = &out
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(e string) bool { return strings.HasPrefix(e, "GAP_MCP_TOKEN=") })
+	if err := cmd.Run(); err != nil || out.Truncated {
+		return 0, false
 	}
 	var report struct {
 		Candidates []json.RawMessage `json:"candidates"`
 	}
-	if json.Unmarshal(out, &report) != nil || report.Candidates == nil {
-		return
+	if json.Unmarshal(out.buf.Bytes(), &report) != nil || report.Candidates == nil {
+		return 0, false
 	}
-	noteRecall(len(report.Candidates))
-	fmt.Printf("recall: %d promotion candidates\n", len(report.Candidates))
+	return len(report.Candidates), true
 }
 
 func sourceCmd() *cobra.Command {
@@ -506,7 +523,8 @@ check. A package with pin = true is skipped unless it is named.`,
 }
 
 func updateCmd() *cobra.Command {
-	return &cobra.Command{
+	var from, to string
+	cmd := &cobra.Command{
 		Use:     "update [id]",
 		Example: "  gap update\n  gap update do-skills",
 		Short:   "Move packages to their newest commits (does not update gap itself)",
@@ -523,9 +541,17 @@ pin = true is skipped unless it is named.`,
 			if len(args) == 1 {
 				id = args[0]
 			}
+			if cmd.Flags().Changed("tui-from-ref") || cmd.Flags().Changed("tui-to-ref") {
+				return finish(updateSelectedRef(id, from, to))
+			}
 			return finish(updateUtilities(id))
 		},
 	}
+	cmd.Flags().StringVar(&from, "tui-from-ref", "", "previous TUI ref")
+	cmd.Flags().StringVar(&to, "tui-to-ref", "", "selected TUI ref")
+	cmd.Flags().MarkHidden("tui-from-ref")
+	cmd.Flags().MarkHidden("tui-to-ref")
+	return cmd
 }
 
 func removeCmd() *cobra.Command {

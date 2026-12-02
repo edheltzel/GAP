@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"charm.land/huh/v2"
 )
@@ -442,7 +444,7 @@ func resolveLocalSource(path string) (localSource, error) {
 	if !fileExists(path) {
 		return localSource{}, fmt.Errorf("Local path does not exist: %s", path)
 	}
-	top, err := git(path, "rev-parse", "--show-toplevel")
+	top, err := gitRoot(path)
 	if err != nil {
 		return localSource{}, fmt.Errorf("%s is not inside a git repository; commit it to git first, since gap add locks a commit", path)
 	}
@@ -539,6 +541,7 @@ type addRun struct {
 	chosen                           []addSkill
 	agents, subagents, skipped       []string
 	explicit                         map[string]bool
+	owners                           skillOwners
 	copyMode                         bool
 	state                            stateFile
 	env                              agentEnv
@@ -669,18 +672,14 @@ func (r *addRun) fetch() error {
 
 func (r *addRun) resolve() error {
 	var err error
-	var head string
+	var local localSource
 	r.explicitRef, r.repo, r.ref = r.src.Ref, sourceRepo(r.src), r.src.Ref
 	if r.src.Kind == "local" {
-		local, err := resolveLocalSource(r.src.Local)
+		local, err = resolveLocalSource(r.src.Local)
 		if err != nil {
 			return err
 		}
-		if local.dirty {
-			r.note = fmt.Sprintf("Note: %s has uncommitted changes; gap installs commit %s", r.src.Local, local.commit[:7])
-		}
 		r.repo, r.url, r.ref, r.commit, r.src.Subpath, r.explicitRef = local.root, local.root, local.ref, local.commit, local.sub, ""
-		head = local.commit
 	} else if r.url, err = cloneURL(r.repo); err != nil {
 		return err
 	}
@@ -691,25 +690,17 @@ func (r *addRun) resolve() error {
 	if r.d, r.lk, err = registeredPins(r.repoRoot, r.home); err != nil {
 		return err
 	}
-	_, r.readd = r.d.Components[r.id]
+	existing, registered := r.d.Components[r.id]
+	r.readd = registered
 	r.prev = r.lk.Components[r.id]
-	existing := r.d.Components[r.id]
-	reuse := r.readd && existing.ProjectOnly && r.prev.Commit != ""
-	if r.opts.List {
-		reuse = reuse && sameRepo(existing.Repo, r.repo) && existing.SkillPath == cleanSubpath(r.src.Subpath) && (r.explicitRef == "" || r.explicitRef == r.prev.Ref)
-	}
-	if r.readd && (!r.opts.List || reuse) {
-		if err := r.readTrack(existing); err != nil {
-			return err
-		}
+	reuse, err := r.readTrack(existing)
+	if err != nil {
+		return err
 	}
 	if !r.opts.List {
 		if err := r.checkExisting(); err != nil {
 			return err
 		}
-	}
-	if r.opts.List {
-		reuse = reuse && r.prev.Ref == r.track && (r.explicitRef == "" || r.explicitRef == r.track)
 	}
 	if reuse {
 		if r.prev.Ref != r.track {
@@ -728,29 +719,49 @@ func (r *addRun) resolve() error {
 		if strings.HasPrefix(r.url, "git@") {
 			r.repo = r.url
 		}
-		if head != "" && r.commit != head {
-			r.note = fmt.Sprintf("Note: %s tracks %s in %s; gap installs its commit %s, not the checkout of %s", r.id, r.track, r.projectRoot, r.commit[:7], r.src.Local)
-		}
 	}
 	c := component{ID: r.id, Repo: r.repo, Ref: r.ref, User: true}
 	if r.pin, err = pinCommit(r.home, c, r.ref, r.commit, r.prev); err != nil {
 		return err
 	}
 	r.store, err = ensureStore(r.home, c, r.pin)
+	if err == nil && local.commit != "" {
+		action := "gap installs"
+		if r.opts.List {
+			action = "gap lists skills from"
+		}
+		switch {
+		case local.dirty:
+			r.note = fmt.Sprintf("Note: %s has uncommitted changes; %s commit %s", r.src.Local, action, r.commit[:7])
+		case r.commit != local.commit:
+			r.note = fmt.Sprintf("Note: %s tracks %s in %s; %s commit %s, not the checkout of %s", r.id, r.ref, r.projectRoot, action, r.commit[:7], r.src.Local)
+		}
+	}
 	return err
 }
 
-func (r *addRun) readTrack(existing component) error {
-	text, err := readOptional(projectConfigFile(r.projectRoot))
+func (r *addRun) readTrack(existing component) (reuse bool, err error) {
+	if !r.readd {
+		return false, nil
+	}
+	reuse = existing.ProjectOnly && r.prev.Commit != ""
+	if r.opts.List && (!reuse || !sameRepo(existing.Repo, r.repo) || existing.SkillPath != cleanSubpath(r.src.Subpath) || (r.explicitRef != "" && r.explicitRef != r.prev.Ref)) {
+		return false, nil
+	}
+	path := projectConfigFile(r.projectRoot)
+	text, err := readOptional(path)
 	if err != nil {
-		return err
+		return false, err
 	}
 	cc, _, err := readComponentConfig(text, r.id)
 	if err != nil {
-		return fmt.Errorf("%s: %w", projectConfigFile(r.projectRoot), err)
+		if r.opts.List && r.explicitRef != "" {
+			return false, nil
+		}
+		return false, fmt.Errorf("%s: %w", path, err)
 	}
 	r.held, r.track = cc.Ref, cmp.Or(cc.Ref, existing.Ref)
-	return nil
+	return reuse && (!r.opts.List || r.prev.Ref == r.track), nil
 }
 
 func (r *addRun) checkExisting() error {
@@ -760,7 +771,7 @@ func (r *addRun) checkExisting() error {
 			return err
 		}
 		if cc, declared, err := readComponentConfig(text, r.id); err != nil {
-			return err
+			return fmt.Errorf("%s: %w", userConfigFile(r.home), err)
 		} else if declared && cc.Repo == "" {
 			return fmt.Errorf("%s already declares components.%s; pass --id to use another id", userConfigFile(r.home), tomlKey(r.id))
 		}
@@ -1012,10 +1023,13 @@ func (r *addRun) recorded() (componentConfig, error) {
 		return componentConfig{}, err
 	}
 	cc, declared, err := readComponentConfig(text, r.id)
+	if err != nil {
+		return componentConfig{}, fmt.Errorf("%s: %w", path, err)
+	}
 	if declared && len(cc.Agents) == 0 {
 		cc.Agents, cc.Copy = []string{"claude-code", "codex"}, true
 	}
-	return cc, err
+	return cc, nil
 }
 
 func (r *addRun) detectAgents() error {
@@ -1142,28 +1156,284 @@ func (r *addRun) root() string {
 	return r.projectRoot
 }
 
+type homeSkillClaim struct {
+	reason, repair string
+}
+
+type skillOwners struct {
+	home          string
+	installed     map[string]string
+	declared      map[string]homeSkillClaim
+	recorded      stateEntry
+	matchesLocked func(manifestEntry, string, string) bool
+}
+
+func newSkillOwners(home string) skillOwners {
+	return skillOwners{home: home, installed: map[string]string{}, declared: map[string]homeSkillClaim{}}
+}
+
+func (owners skillOwners) claim(id string, names []string) {
+	for _, name := range names {
+		if owners.installed[name] == "" {
+			owners.installed[name] = id
+		}
+	}
+}
+
+func (owners skillOwners) check(name string, merged *manifestEntry) error {
+	if owner := owners.installed[name]; owner != "" {
+		if merged != nil {
+			return fmt.Errorf("skill %s is already installed by %s; set names to select only non-conflicting skills and remove any per-skill overrides for excluded names before re-adding", name, owner)
+		}
+		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
+	}
+	if owners.matchesLocked == nil || merged == nil || !sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
+		return nil
+	}
+	if !filepath.IsLocal(name) || name == "." {
+		return fmt.Errorf("invalid home skill name %q", name)
+	}
+	proposed := destDirs(entryDests(owners.home, *merged, name))
+	recordedDirs := owners.recorded.Dests[owners.home][name]
+	claim, contested := owners.declared[name]
+	for i, dir := range appendMissing(proposed, recordedDirs...) {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if i < len(proposed) {
+			if skills := categoryConflict(dir); len(skills) > 0 {
+				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
+			}
+		} else if contested && info.IsDir() {
+			matches, err := matchesRecordedTree(dir, owners.recorded.DestTrees[realOr(dir)])
+			if err != nil {
+				return err
+			}
+			if !matches {
+				continue
+			}
+		}
+		recorded := slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) })
+		if recorded && !contested {
+			continue
+		}
+		if (recorded || !contested) && owners.matchesLocked(*merged, name, dir) {
+			continue
+		}
+		if claim.repair != "" {
+			return fmt.Errorf("%s; run %s before re-adding", claim.reason, claim.repair)
+		}
+		if contested {
+			return errors.New(claim.reason)
+		}
+		reason := fmt.Sprintf("cannot verify ownership of existing home skill %s at %s", name, dir)
+		if skill, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil || !skill.Mode().IsRegular() {
+			return fmt.Errorf("%s; exclude %s from the re-add", reason, name)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			saved := filepath.Join(filepath.Dir(dir), ".saved-skill.XXXXXXXX")
+			return fmt.Errorf("%s; move it aside before re-adding: mv %s \"$(mktemp %s)\"", reason, quoteRepairWord(dir), quoteRepairWord(saved))
+		}
+		saved := filepath.Join(owners.home, ".gap", "saved-skill.XXXXXXXX")
+		return fmt.Errorf("%s; move it aside before re-adding: mv %s \"$(mktemp -d %s)\"", reason, quoteRepairWord(dir), quoteRepairWord(saved))
+	}
+	return nil
+}
+
+func sameInstallRoot(a, b string) bool {
+	return a == b || sameFile(a, b)
+}
+
+func recordedSkillOwners(state stateFile, except, home, root string) skillOwners {
+	owners := newSkillOwners(home)
+	global := sameInstallRoot(home, root)
+	for _, id := range slices.Sorted(maps.Keys(state.Components)) {
+		if id == except {
+			continue
+		}
+		entry := state.Components[id]
+		if global {
+			owners.claim(id, entry.Skills)
+		}
+		for project, skills := range entry.ProjectSkills {
+			if sameInstallRoot(project, root) {
+				owners.claim(id, skills)
+			}
+		}
+	}
+	return owners
+}
+
+func (owners skillOwners) claimSelected(c component, home, project, root string) {
+	for _, entry := range selectedEntries(c, c.Store, project) {
+		if sameInstallRoot(entryHome(home, entry), root) {
+			owners.claim(c.ID, entry.Skills)
+		}
+	}
+}
+
+func (owners skillOwners) claimDeclaredHome(c component, project string, pin lockEntryM1) {
+	if c.ProjectOnly && !c.InProject {
+		return
+	}
+	fix := "gap restore " + cliArg(c.ID)
+	if pin.Commit == "" || (c.RefOverride || c.User) && c.Ref != pin.Ref {
+		fix = lockRepair(c.ID, c)
+	}
+	fix = "cd " + quoteRepairWord(project) + " && " + fix
+	for name, spec := range c.SkillSet {
+		if (c.Named || c.Store != "") && !slices.Contains(c.Skills, name) {
+			continue
+		}
+		if spec.Load == "off" || spec.Load == "command" {
+			continue
+		}
+		if (c.ProjectOnly || spec.Load == "project") && !sameInstallRoot(project, owners.home) {
+			continue
+		}
+		claim := homeSkillClaim{reason: fmt.Sprintf("cannot verify ownership of existing home skill %s declared by package %s", name, c.ID), repair: fix}
+		if spec.Load == "project" && !projectMatches(project, spec.WhenFiles) {
+			claim.reason = fmt.Sprintf("package %s no longer selects %s: when.files %q matches nothing in %s. To preserve its installed skill, exclude %s from the re-add or reinstate a matching file", c.ID, name, spec.WhenFiles, project, name)
+			if c.Store != "" {
+				claim.repair = ""
+			}
+		}
+		owners.declared[name] = claim
+	}
+}
+
+func sameDestPath(a, b string) bool {
+	return a == b || filepath.Base(a) == filepath.Base(b) && sameInstallRoot(filepath.Dir(a), filepath.Dir(b))
+}
+
+func (r *addRun) homeDestVerifier(stores *storeCache) func(manifestEntry, string, string) bool {
+	prior := sync.OnceValue(func() manifestEntry {
+		if r.prev.Commit == "" {
+			return manifestEntry{}
+		}
+		store := storePath(r.home, r.id, r.prev.Commit)
+		if s, err := stores.state(store, r.prev.Tree); err != nil || s != storeOK {
+			return manifestEntry{}
+		}
+		c, err := applyManifest(r.d.Components[r.id], store)
+		if err != nil {
+			return manifestEntry{}
+		}
+		entry := componentEntry(c, store)
+		entry.Skills = c.Skills
+		return entry
+	})
+	return func(candidate manifestEntry, name, dir string) bool {
+		info, err := os.Lstat(dir)
+		if err != nil {
+			return false
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			canonical := filepath.Join(r.home, ".agents", "skills", name)
+			if wrongLayout(skillDest{Dir: dir, LinkTo: canonical}, info) {
+				return false
+			}
+			dir = canonical
+		}
+		got, _, err := treeFingerprints(context.Background(), dir, false, true, 0, 0)
+		if err != nil {
+			return false
+		}
+		return matchesSkillRender(candidate, name, got) || matchesSkillRender(prior(), name, got)
+	}
+}
+
+func matchesSkillRender(entry manifestEntry, name, got string) bool {
+	if !slices.Contains(entry.Skills, name) {
+		return false
+	}
+	for _, eve := range []bool{false, true} {
+		if eve && !slices.Contains(entry.Agents, "eve") {
+			continue
+		}
+		render, cleanup, err := renderExpected(entry, name, eve)
+		if err != nil {
+			return false
+		}
+		want, _, err := treeFingerprints(context.Background(), render, false, true, 0, 0)
+		cleanup()
+		if err == nil && got == want {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *addRun) guard() error {
 	global := r.scope == "global"
-	if err := loadLocalManifests(r.home, r.d, r.lk, nil); err != nil {
+	root := r.root()
+	others := r.d
+	others.Components = maps.Clone(r.d.Components)
+	delete(others.Components, r.id)
+	r.owners = recordedSkillOwners(r.state, r.id, r.home, root)
+	stores := newStoreCache()
+	claimSelected := func(view distro, project string, owners skillOwners) error {
+		dropDisabled(view)
+		if err := loadLocalManifests(r.home, view, r.lk, stores); err != nil {
+			return err
+		}
+		for _, id := range sortedIDs(view.Components) {
+			c := view.Components[id]
+			owners.claimSelected(c, r.home, project, root)
+			if global && r.readd {
+				owners.claimDeclaredHome(c, project, r.lk.Components[id])
+			}
+		}
+		return nil
+	}
+	baseOwners := newSkillOwners(r.home)
+	if global {
+		homeProject := projectRootFrom(r.home)
+		base := others
+		base.Components = maps.Clone(others.Components)
+		if err := claimSelected(base, homeProject, baseOwners); err != nil {
+			return err
+		}
+		if r.readd && !sameInstallRoot(homeProject, r.projectRoot) {
+			homeView := others
+			homeView.Components = maps.Clone(others.Components)
+			homeView, err := mergeProjectOverrides(homeView, r.repoRoot, homeProject, "", nil)
+			if err != nil {
+				return err
+			}
+			if err := claimSelected(homeView, homeProject, baseOwners); err != nil {
+				return err
+			}
+		}
+	}
+	view, err := mergeProjectOverrides(others, r.repoRoot, r.projectRoot, "", nil)
+	if err != nil {
+		return err
+	}
+	if err := claimSelected(view, r.projectRoot, r.owners); err != nil {
 		return err
 	}
 	for _, c := range r.chosen {
-		owner := ""
-		for _, oid := range slices.Sorted(maps.Keys(r.state.Components)) {
-			entry := r.state.Components[oid]
-			if oid != r.id && owner == "" && (global && slices.Contains(entry.Skills, c.install) || !global && slices.Contains(entry.ProjectSkills[r.root()], c.install)) {
-				owner = oid
+		if !r.readd && global {
+			if err := baseOwners.check(c.install, nil); err != nil {
+				return err
 			}
 		}
-		for _, oid := range sortedIDs(r.d.Components) {
-			other := r.d.Components[oid]
-			if owner == "" && global && oid != r.id && !other.Disabled && !other.ProjectOnly && slices.Contains(other.Skills, c.install) {
-				owner = oid
-			}
+		if err := r.owners.check(c.install, nil); err != nil {
+			return err
 		}
-		if owner != "" {
-			return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", c.install, owner, owner)
+	}
+	if global {
+		maps.Copy(baseOwners.installed, r.owners.installed)
+		maps.Copy(baseOwners.declared, r.owners.declared)
+		if r.readd {
+			baseOwners.recorded = r.state.Components[r.id]
+			baseOwners.matchesLocked = r.homeDestVerifier(stores)
 		}
+		r.owners = baseOwners
 	}
 	return nil
 }
@@ -1273,7 +1543,7 @@ func (r *addRun) persist() error {
 	if r.held != "" {
 		ref = r.d.Components[r.id].Ref
 	}
-	if err := writeAddConfig(r.home, r.projectRoot, r.id, global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
+	if err := r.writeConfig(global, componentConfig{Repo: r.repo, Ref: ref, Path: cleanSubpath(r.src.Subpath)}, sel); err != nil {
 		return err
 	}
 	if err := setUserPin(r.home, r.id, r.pin); err != nil {
@@ -1295,7 +1565,11 @@ func (r *addRun) install() error {
 	if err != nil {
 		return err
 	}
-	c, err := applyManifest(effective.Components[r.id], r.store)
+	c, ok := effective.Components[r.id]
+	if !ok {
+		return missingPackage(r.home, r.repoRoot, r.projectRoot, r.id, "package %s is not registered")
+	}
+	c, err = applyManifest(c, r.store)
 	if err != nil {
 		return err
 	}

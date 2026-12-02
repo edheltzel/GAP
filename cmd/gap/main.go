@@ -437,24 +437,37 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 	for id, c := range selected.Components {
 		d.Components[id] = c
 	}
-	owners := map[string]string{}
-	claim := func(name, id string) error {
-		if prev, exists := owners[name]; exists && prev != id {
-			return fmt.Errorf("command %s is published by both %s and %s", name, prev, id)
-		}
-		owners[name] = id
-		return nil
+	state, err := readState(home)
+	if err != nil {
+		return err
 	}
+	return checkResolvedCommandOwners(repoRoot, d, state)
+}
+
+func checkResolvedCommandOwners(repoRoot string, d distro, state stateFile) error {
 	globals, err := globalCommandNames(repoRoot)
 	if err != nil {
 		return err
 	}
-	for _, name := range globals {
-		owners[name] = "global/commands"
+	return checkCommandClaims(globals, d, state, func(name string) string { return name })
+}
+
+func checkCommandClaims(globals []string, d distro, state stateFile, key func(string) string) error {
+	owners := map[string]string{}
+	claim := func(name, id string) error {
+		k := key(name)
+		if prev, exists := owners[k]; exists && prev != id {
+			return fmt.Errorf("command %s is published by both %s and %s", name, prev, id)
+		}
+		owners[k] = id
+		return nil
 	}
-	state, err := readState(home)
-	if err != nil {
-		return err
+	for _, name := range globals {
+		k := key(name)
+		if _, exists := owners[k]; exists {
+			return fmt.Errorf("global/commands publishes command %s twice", name)
+		}
+		owners[k] = "global/commands"
 	}
 	for _, id := range sortedIDs(d.Components) {
 		if c := d.Components[id]; c.User && !c.Manifest && c.Store == "" {
@@ -463,10 +476,11 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 		seen := map[string]bool{}
 		for _, rel := range d.Components[id].Commands {
 			name := filepath.Base(rel)
-			if seen[name] {
+			k := key(name)
+			if seen[k] {
 				return fmt.Errorf("package %s publishes command %s twice", id, name)
 			}
-			seen[name] = true
+			seen[k] = true
 			if err := claim(name, id); err != nil {
 				return err
 			}
@@ -512,7 +526,17 @@ func gitEnv() []string {
 	return append(env, "GIT_TERMINAL_PROMPT=0")
 }
 
+func gitRoot(dir string) (string, error) {
+	out, err := gitOutput(dir, "rev-parse", "--show-toplevel")
+	return strings.TrimSuffix(out, "\n"), err
+}
+
 func git(dir string, args ...string) (string, error) {
+	out, err := gitOutput(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+func gitOutput(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = gitEnv()
 	out, err := cmd.Output()
@@ -520,7 +544,7 @@ func git(dir string, args ...string) (string, error) {
 	if errors.As(err, &exit) && len(exit.Stderr) > 0 {
 		err = fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(exit.Stderr)))
 	}
-	return strings.TrimSpace(string(out)), err
+	return string(out), err
 }
 
 type checkout struct {
@@ -825,6 +849,22 @@ func writeAtomic(path, text string) error {
 }
 
 func writeStaged(path, text string, commit func(string) error) error {
+	return writeStagedAt(path, fmt.Sprintf("%s.%d.tmp", path, os.Getpid()), text, commit)
+}
+
+func writeStagedAt(path, tmp, text string, commit func(string) error) error {
+	if err := stageText(path, tmp, text); err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	err := commit(tmp)
+	if committed(tmp, path) {
+		markMutated()
+	}
+	return err
+}
+
+func stageText(path, tmp, text string) (result error) {
 	info, err := os.Lstat(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -837,12 +877,15 @@ func writeStaged(path, text string, commit func(string) error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
 	file, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
+	defer func() {
+		if result != nil {
+			os.Remove(tmp)
+		}
+	}()
 	if preserveMode {
 		if err := file.Chmod(mode); err != nil {
 			file.Close()
@@ -851,17 +894,7 @@ func writeStaged(path, text string, commit func(string) error) error {
 	}
 	_, writeErr := file.WriteString(text)
 	closeErr := file.Close()
-	if writeErr != nil {
-		return writeErr
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	err = commit(tmp)
-	if committed(tmp, path) {
-		markMutated()
-	}
-	return err
+	return errors.Join(writeErr, closeErr)
 }
 
 func committed(tmp, path string) bool {

@@ -43,6 +43,26 @@ func writeFindPackage(t *testing.T, repo string) {
 }
 
 func TestMain(m *testing.M) {
+	home, err := isolateHome()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for _, kv := range os.Environ() {
+		key, _, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(key, "XDG_") || strings.HasPrefix(key, "GIT_") {
+			os.Unsetenv(key)
+		}
+	}
+	if err := os.Setenv("GIT_CONFIG_NOSYSTEM", "1"); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for _, key := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"} {
+		if home != "" || !testTempPath(os.Getenv(key)) {
+			os.Unsetenv(key)
+		}
+	}
 	for _, key := range []string{"JCODE_HOME", "XDG_CONFIG_HOME", "GH_HOST", "INSTALL_INTERNAL_SKILLS", "AI_AGENT", "CURSOR_TRACE_ID", "CURSOR_AGENT", "CURSOR_EXTENSION_HOST_ROLE", "GEMINI_CLI", "CODEX_SANDBOX", "CODEX_CI", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "AUGMENT_AGENT", "OPENCODE", "OPENCODE_CLIENT", "CLAUDECODE", "CLAUDE_CODE", "CLAUDE_CODE_IS_COWORK", "REPL_ID", "COPILOT_MODEL", "COPILOT_ALLOW_ALL", "COPILOT_GITHUB_TOKEN"} {
 		if err := os.Unsetenv(key); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -57,11 +77,6 @@ func TestMain(m *testing.M) {
 	devinMarker = filepath.Join(os.TempDir(), "gap-test-no-devin")
 	docsDir = "/repo/global/docs/agents"
 	tuiReady = func() bool { return false }
-	home, err := isolateHome()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
 	code := m.Run()
 	if home != "" {
 		os.RemoveAll(home)
@@ -83,13 +98,40 @@ func shadowRecall() (string, error) {
 	return dir, os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+func testTempPath(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	root := canonicalRoot(os.TempDir())
+	path = filepath.Clean(path)
+	original := path
+	for {
+		_, err := os.Lstat(path)
+		if !os.IsNotExist(err) {
+			break
+		}
+		path = filepath.Dir(path)
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	suffix, e := filepath.Rel(path, original)
+	if e != nil {
+		return false
+	}
+	rel, e := filepath.Rel(root, filepath.Join(real, suffix))
+	return e == nil && rel != "." && filepath.IsLocal(rel)
+}
+
 func isolateHome() (string, error) {
-	if os.Getenv("GAP_TEST_ISOLATED") == "1" {
+	if os.Getenv("GAP_TEST_ISOLATED") == "1" && testTempPath(os.Getenv("HOME")) {
 		return "", nil
 	}
-	if err := os.Setenv("GAP_TEST_ISOLATED", "1"); err != nil {
-		return "", err
+	if e := os.Setenv("GAP_TEST_ISOLATED", "1"); e != nil {
+		return "", e
 	}
+
 	out, err := exec.Command("go", "env", "GOCACHE", "GOMODCACHE", "GOPATH").Output()
 	if err != nil {
 		return "", fmt.Errorf("go env: %w", err)

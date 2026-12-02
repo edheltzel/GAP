@@ -130,6 +130,10 @@ func searchMatches(query string) ([]catalogEntry, map[string]bool, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return searchMatchesAt(root, query)
+}
+
+func searchMatchesAt(root, query string) ([]catalogEntry, map[string]bool, error) {
 	b, err := os.ReadFile(filepath.Join(root, "catalog.toml"))
 	if err != nil {
 		return nil, nil, err

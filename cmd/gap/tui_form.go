@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -251,27 +256,287 @@ func (m *tuiModel) editForm(r itemRow) tea.Cmd {
 	}, fields...)
 }
 
-// moveVersion saves the new ref and runs gap update. It puts the old ref back unless the
-// user lock now pins the new one, so a bad ref or failed fetch leaves a working setup.
 func (m *tuiModel) moveVersion(id, old, ref string) tea.Cmd {
-	path := userConfigFile(m.home)
-	if err := setComponentFields(path, id, []configField{{"ref", ref}}); err != nil {
-		m.note = err.Error()
-		return nil
-	}
-	return m.handOverThen("", []string{"update", "--", id}, func(error) string { return m.restoreVersion(id, old, ref) })
+	return m.handOverThen("", []string{"update", "--tui-from-ref=" + old, "--tui-to-ref=" + ref, "--", id}, func(error) string { return m.restoreVersion(id, old, ref) })
 }
 
-// restoreVersion keeps ref only when the user lock now pins it, and puts old back otherwise.
 func (m *tuiModel) restoreVersion(id, old, ref string) string {
 	lk, err := readLock(userConfigDir(m.home))
-	if err == nil && lk.Components[id].Ref == ref {
+	b, e := os.ReadFile(userConfigFile(m.home))
+	cc, ok, ce := readComponentConfig(string(b), id)
+	if err != nil || e != nil || ce != nil || !ok {
+		return id + ": cannot verify the configured and locked refs. Refresh before retrying."
+	}
+	locked := lk.Components[id].Ref
+	if cc.Ref == ref && locked == ref {
 		return id + " now follows " + ref + "."
 	}
-	if err := setComponentFields(userConfigFile(m.home), id, []configField{{"ref", old}}); err != nil {
-		return "Could not put " + id + " back on " + old + ": " + err.Error()
+	if cc.Ref != old || locked != "" && locked != old {
+		return fmt.Sprintf("%s: configured ref %s, locked ref %s. Refresh before retrying.", id, cc.Ref, cmp.Or(locked, "unpinned"))
 	}
 	return id + " stays on " + old + ": the locked version did not move to " + ref + "."
+}
+
+func updateSelectedRef(id, old, ref string) error {
+	if !validID(id) || old == "" || ref == "" {
+		return errors.New("a version edit needs one package and both refs")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	path := userConfigFile(home)
+	text, err := readOptional(path)
+	if err != nil {
+		return err
+	}
+	cc, ok, err := readComponentConfig(text, id)
+	if err != nil {
+		return err
+	}
+	if !ok || cc.Repo == "" || cc.Ref != old {
+		return errors.New("the selected package ref has changed; refresh the TUI")
+	}
+	return updateUtilitiesAtRef(id, old, ref)
+}
+
+func refConflict(path string) error {
+	return fmt.Errorf("%s changed during the ref save; left the newer contents untouched", path)
+}
+
+type refSnapshot struct {
+	path string
+	info os.FileInfo
+	data []byte
+}
+
+func openRefSnapshot(path string) (refSnapshot, *os.File, error) {
+	info, err := os.Lstat(path)
+	s := refSnapshot{path: path, info: info}
+	if os.IsNotExist(err) {
+		return s, nil, nil
+	}
+	if err != nil {
+		return s, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return s, nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return s, nil, err
+	}
+	if err = s.readFrom(f); err != nil {
+		f.Close()
+		return s, nil, err
+	}
+	return s, f, nil
+}
+
+func (s *refSnapshot) readFrom(f *os.File) error {
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if s.info == nil || !sameEntryMetadata(s.info, opened) {
+		return refConflict(s.path)
+	}
+	s.data, err = io.ReadAll(io.NewSectionReader(f, 0, math.MaxInt64))
+	return err
+}
+
+func readRefSnapshot(path string) (refSnapshot, error) {
+	s, f, err := openRefSnapshot(path)
+	if f != nil {
+		f.Close()
+	}
+	return s, err
+}
+
+func (s refSnapshot) unchanged() error {
+	live, err := os.Lstat(s.path)
+	if os.IsNotExist(err) && s.info == nil {
+		return nil
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if s.info == nil || live == nil || !sameEntryMetadata(s.info, live) {
+		return refConflict(s.path)
+	}
+	if _, ok := statPrint(live); !ok && live.Mode().IsRegular() {
+		b, err := readRegular(s.path)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(s.data, b) {
+			return refConflict(s.path)
+		}
+	}
+	return nil
+}
+
+func readRefFile(path string) ([]byte, error) {
+	s, err := readRefSnapshot(path)
+	if err != nil {
+		return nil, err
+	}
+	return s.data, s.unchanged()
+}
+
+func compareRefFile(path string, expected []byte) (refSnapshot, error) {
+	s, err := readRefSnapshot(path)
+	if err == nil && ((s.data == nil) != (expected == nil) || !bytes.Equal(s.data, expected)) {
+		err = refConflict(path)
+	}
+	return s, err
+}
+
+func writeRefFile(path string, expected []byte, replacement string, sigs <-chan os.Signal, validate func() error) error {
+	return writeStaged(path, replacement, func(tmp string) error {
+		return commitRefFile(tmp, path, expected, sigs, validate)
+	})
+}
+
+func (s refSnapshot) matchStageMode(tmp string) error {
+	if s.info == nil {
+		return nil
+	}
+	stage, err := os.Lstat(tmp)
+	if err != nil {
+		return err
+	}
+	if !stage.Mode().IsRegular() {
+		return refConflict(tmp)
+	}
+	mode := s.info.Mode().Perm()
+	if stage.Mode().Perm() == mode {
+		return nil
+	}
+	f, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(stage, opened) {
+		return refConflict(tmp)
+	}
+	return f.Chmod(mode)
+}
+
+func commitRefFile(tmp, path string, expected []byte, sigs <-chan os.Signal, validate func() error) error {
+	s, err := compareRefFile(path, expected)
+	if err != nil {
+		return err
+	}
+	if err := s.matchStageMode(tmp); err != nil {
+		return err
+	}
+	if validate != nil {
+		if err := validate(); err != nil {
+			return err
+		}
+	}
+	if err := s.unchanged(); err != nil {
+		return err
+	}
+	select {
+	case <-sigs:
+		activeProgress.stop()
+		return errors.New("interrupted before saving the locked ref")
+	default:
+		return os.Rename(tmp, path)
+	}
+}
+
+func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, beforeLock func() error) error {
+	var sigs chan os.Signal
+	if ref != "" {
+		sigs = make(chan os.Signal, 1)
+		signal.Notify(sigs, terminationSignals...)
+		defer signal.Stop(sigs)
+	}
+	lockPath := filepath.Join(userConfigDir(home), "gap.lock")
+	lock, held, e := openRefSnapshot(lockPath)
+	if e != nil {
+		return e
+	}
+	if held != nil {
+		defer held.Close()
+	}
+	if e := lock.unchanged(); e != nil {
+		return e
+	}
+	originalLock := lock.data
+	lk := lockFile{Components: map[string]lockEntryM1{}}
+	if originalLock != nil {
+		if lk, e = parseLockBytes(originalLock); e != nil {
+			return e
+		}
+	}
+	if lk.Components[id] != prev {
+		return fmt.Errorf("%s: the locked version changed during the update", id)
+	}
+	lk.Components[id] = pin
+	lockText := writeLockTOML(lk.Components)
+	if ref == "" {
+		return writeRefFile(lockPath, originalLock, lockText, nil, nil)
+	}
+	path := userConfigFile(home)
+	originalConfig, e := readRefFile(path)
+	if e != nil {
+		return e
+	}
+	text := string(originalConfig)
+	cc, ok, e := readComponentConfig(text, id)
+	if e != nil || !ok || cc.Ref != old {
+		return errors.New("the configured ref changed before the pin was ready")
+	}
+	if cc.Repo != repo {
+		return errors.New("the package source changed before the pin was ready")
+	}
+	next, e := withKey(text, id, "ref", tomlString(ref))
+	if e != nil {
+		return e
+	}
+	j := refSave{ID: id, Ref: ref, Config: originalConfig, Previous: prev}
+	if err := j.prepare(home, next, lockText); err != nil {
+		return err
+	}
+	dir := refSavePath(home)
+	if e = commitRefFile(filepath.Join(dir, "gap.toml"), path, originalConfig, sigs, nil); e != nil {
+		return errors.Join(e, finishRefSave(dir))
+	}
+	markMutated()
+	if beforeLock != nil {
+		e = beforeLock()
+	}
+	if e == nil {
+		e = commitRefFile(filepath.Join(dir, "gap.lock"), lockPath, originalLock, sigs, func() error {
+			cfg, err := compareRefFile(path, []byte(next))
+			if err != nil {
+				return err
+			}
+			return cfg.unchanged()
+		})
+	}
+	if e != nil {
+		return errors.Join(e, j.abort(home, held))
+	}
+	if err := finishRefSave(dir); err != nil {
+		return err
+	}
+	select {
+	case <-sigs:
+		activeProgress.stop()
+		return errors.New("interrupted after saving the configured and locked refs")
+	default:
+		return nil
+	}
 }
 
 // enabledNow says where the item is on or off today, for every scope the form can save to.
@@ -286,6 +551,11 @@ func saveItem(home, path string, project bool, root, id string, set []configFiel
 	if len(set) == 0 {
 		return nil
 	}
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if project {
 		if err := ensureProjectConfig(root); err != nil {
 			return err
@@ -302,7 +572,11 @@ func ensureProjectConfig(root string) error {
 	if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
 		return err
 	}
-	if err := writeAtomic(path, "profile = \"project\"\nslug = "+fmt.Sprintf("%q", filepath.Base(root))+"\n"); err != nil {
+	text, err := initialProjectConfig(root, "project")
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(path, text); err != nil {
 		return err
 	}
 	noteProject(root)
@@ -327,16 +601,23 @@ func (m *tuiModel) editorForm(project string) tea.Cmd {
 }
 
 func (m *tuiModel) openEditor(path, project string) tea.Cmd {
+	release, err := lockLocalMutation(m.home)
+	if err != nil {
+		m.note = err.Error()
+		return nil
+	}
 	if project != "" {
 		if err := ensureProjectConfig(project); err != nil {
+			release()
 			m.note = err.Error()
 			return nil
 		}
 	} else if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		release()
 		m.note = err.Error()
 		return nil
 	}
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	cmd := exec.Command(editor[0], append(editor[1:], path)...)
-	return tea.ExecProcess(cmd, func(err error) tea.Msg { return handedBackMsg{err: err, edited: path} })
+	return tea.ExecProcess(cmd, func(err error) tea.Msg { release(); return handedBackMsg{err: err, edited: path} })
 }

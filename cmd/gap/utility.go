@@ -55,7 +55,7 @@ type componentConfig struct {
 	Names, Agents, Subagents []string
 	Copy                     bool
 	From                     map[string]string
-	Skills                   map[string]map[string]any
+	Skills                   map[string]skillSpec
 }
 
 func readComponentConfig(text, id string) (componentConfig, bool, error) {
@@ -68,47 +68,71 @@ func readComponentConfig(text, id string) (componentConfig, bool, error) {
 	if !ok {
 		return componentConfig{}, false, nil
 	}
-	cc := componentConfig{From: map[string]string{}, Skills: map[string]map[string]any{}}
-	cc.Repo, _ = table["repo"].(string)
-	cc.Ref, _ = table["ref"].(string)
-	cc.Path, _ = table["path"].(string)
-	cc.Load, _ = table["load"].(string)
-	if enabled, ok := table["enabled"].(bool); ok {
-		cc.Enabled = &enabled
-	}
-	if pin, ok := table["pin"].(bool); ok {
-		cc.Pin = &pin
-	}
-	cc.Color, _ = table["color"].(string)
-	cc.Names, _ = table["names"].([]string)
-	cc.Agents, _ = table["agents"].([]string)
-	cc.Copy, _ = table["copy"].(bool)
-	cc.Subagents, _ = table["subagents"].([]string)
-	skills, _ := table["skills"].(map[string]any)
-	for name, raw := range skills {
-		spec, ok := raw.(map[string]any)
-		if strings.HasPrefix(name, "\x00") || !ok {
-			continue
-		}
-		rest := map[string]any{}
-		for key, value := range spec {
-			switch {
-			case strings.HasPrefix(key, "\x00"):
-			case key == "from":
-				if from, ok := value.(string); ok {
-					cc.From[name] = from
-				}
-			default:
-				rest[key] = value
+	cc := componentConfig{From: map[string]string{}}
+	for key, dst := range map[string]*string{"repo": &cc.Repo, "ref": &cc.Ref, "path": &cc.Path, "load": &cc.Load} {
+		if raw, set := table[key]; set {
+			value, ok := raw.(string)
+			if !ok {
+				return componentConfig{}, false, fmt.Errorf("components.%s %s must be a string", id, key)
 			}
+			*dst = value
 		}
-		cc.Skills[name] = rest
+	}
+	if _, set := table["load"]; set && cc.Load != "project" && cc.Load != "global" {
+		return componentConfig{}, false, fmt.Errorf("components.%s load must be \"global\" or \"project\"", id)
+	}
+	for key, dst := range map[string]**bool{"enabled": &cc.Enabled, "pin": &cc.Pin} {
+		if raw, set := table[key]; set {
+			value, ok := raw.(bool)
+			if !ok {
+				return componentConfig{}, false, fmt.Errorf("components.%s %s must be true or false", id, key)
+			}
+			*dst = &value
+		}
+	}
+	if cc.Color, err = componentColor(id, table); err != nil {
+		return componentConfig{}, false, err
+	}
+	if cc.Names, err = componentNames(table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	var targets component
+	if err := applyTargets(&targets, table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	cc.Agents, cc.Copy, cc.Subagents = targets.Agents, targets.Copy, targets.Subagents
+	if cc.Skills, err = skillSettings(table); err != nil {
+		return componentConfig{}, false, fmt.Errorf("components.%s: %w", id, err)
+	}
+	for name, spec := range cc.Skills {
+		if spec.From != "" {
+			cc.From[name] = spec.From
+		}
 	}
 	return cc, true, nil
 }
 
 func tomlString(s string) string {
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(s) + `"`
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\\' || c == '"':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c == '\r':
+			b.WriteString(`\r`)
+		case tomlControl(c):
+			fmt.Fprintf(&b, `\u%04x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 func tomlStrings(list []string) string {
@@ -159,13 +183,11 @@ func componentTOML(id string, cc componentConfig) string {
 			b.WriteString("from = " + tomlString(from) + "\n")
 		}
 		spec := cc.Skills[name]
-		if load, ok := spec["load"].(string); ok {
-			b.WriteString("load = " + tomlString(load) + "\n")
+		if spec.Load != "" {
+			b.WriteString("load = " + tomlString(spec.Load) + "\n")
 		}
-		if when, ok := spec["when"].(map[string]any); ok {
-			if files, ok := when["files"].([]string); ok {
-				b.WriteString("when.files = " + tomlStrings(files) + "\n")
-			}
+		if spec.WhenFiles != nil {
+			b.WriteString("when.files = " + tomlStrings(spec.WhenFiles) + "\n")
 		}
 	}
 	return b.String()
@@ -206,7 +228,7 @@ func mergeSelection(cc componentConfig, declared bool, sel addSelection) compone
 		delete(cc.From, name)
 	}
 	maps.Copy(cc.From, sel.from)
-	covers := sel.manifest != nil && len(cc.From) == 0 && !slices.ContainsFunc(sel.manifest, func(m string) bool { return !slices.Contains(names, m) })
+	covers := sel.manifest != nil && len(names) == len(sel.manifest) && len(cc.From) == 0 && !slices.ContainsFunc(sel.manifest, func(m string) bool { return !slices.Contains(names, m) })
 	cc.Names = names
 	if covers {
 		cc.Names = nil
@@ -229,13 +251,21 @@ func appendMissing(list []string, items ...string) []string {
 	return list
 }
 
-func updatedConfig(path, initial, id string, update func(componentConfig, bool) componentConfig) (string, error) {
+func updatedConfig(path, projectRoot, id string, update func(componentConfig, bool) componentConfig) (string, error) {
 	text, err := readOptional(path)
 	if err != nil {
 		return "", err
 	}
-	if text == "" {
-		text = initial
+	return updatedConfigText(text, path, projectRoot, "project", id, update)
+}
+
+func updatedConfigText(text, path, projectRoot, profile, id string, update func(componentConfig, bool) componentConfig) (string, error) {
+	if text == "" && projectRoot != "" && profile != "" {
+		var err error
+		text, err = initialProjectConfig(projectRoot, profile)
+		if err != nil {
+			return "", err
+		}
 	}
 	cc, declared, err := readComponentConfig(text, id)
 	if err != nil {
@@ -248,8 +278,9 @@ func updatedConfig(path, initial, id string, update func(componentConfig, bool) 
 	return next, nil
 }
 
-func writeAddConfig(home, projectRoot, id string, global bool, base componentConfig, sel addSelection) error {
-	user, err := updatedConfig(userConfigFile(home), "", id, func(cc componentConfig, declared bool) componentConfig {
+func (r *addRun) writeConfig(global bool, base componentConfig, sel addSelection) error {
+	userPath, projectPath := userConfigFile(r.home), projectConfigFile(r.projectRoot)
+	user, err := updatedConfig(userPath, "", r.id, func(cc componentConfig, declared bool) componentConfig {
 		cc.Repo, cc.Ref, cc.Path = base.Repo, base.Ref, base.Path
 		if global {
 			cc.Load = ""
@@ -262,24 +293,31 @@ func writeAddConfig(home, projectRoot, id string, global bool, base componentCon
 	if err != nil {
 		return err
 	}
-	if global {
-		return writeAtomic(userConfigFile(home), user)
+	files := map[string]string{userPath: user}
+	if !global {
+		files[projectPath], err = updatedConfig(projectPath, r.projectRoot, r.id, func(cc componentConfig, declared bool) componentConfig {
+			cc.Load = "project"
+			return mergeSelection(cc, declared, sel)
+		})
+		if err != nil {
+			return err
+		}
 	}
-	initial := "profile = \"project\"\nslug = " + strconv.Quote(filepath.Base(projectRoot)) + "\n"
-	project, err := updatedConfig(projectConfigFile(projectRoot), initial, id, func(cc componentConfig, declared bool) componentConfig {
-		cc.Load = "project"
-		return mergeSelection(cc, declared, sel)
-	})
-	if err != nil {
+	if r.readd {
+		candidate := &addCandidate{id: r.id, pin: r.pin, owners: r.owners}
+		if _, _, err := resolveEffectivePins(r.repoRoot, r.home, r.projectRoot, "", nil, files, candidate); err != nil {
+			return err
+		}
+	}
+	if err := writeAtomic(userPath, user); err != nil {
 		return err
 	}
-	if err := writeAtomic(userConfigFile(home), user); err != nil {
-		return err
+	if !global {
+		if err := writeAtomic(projectPath, files[projectPath]); err != nil {
+			return err
+		}
+		noteProject(r.projectRoot)
 	}
-	if err := writeAtomic(projectConfigFile(projectRoot), project); err != nil {
-		return err
-	}
-	noteProject(projectRoot)
 	return nil
 }
 
@@ -424,6 +462,49 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 }
 
 func updateUtilities(id string) (resultErr error) {
+	return updateUtilitiesAtRef(id, "", "")
+}
+
+func checkSharedRef(home, source, project, id, ref string) error {
+	projects, err := readProjects(home)
+	if err != nil {
+		return err
+	}
+	projects = sortProjects(append(projects, projectRecord{Root: project}))
+	for _, rec := range projects {
+		if !filepath.IsAbs(rec.Root) {
+			return errors.New("registered project root is not absolute")
+		}
+		d, err := readDistro(source)
+		if err != nil {
+			return err
+		}
+		d, err = mergeOverride(d, userConfigFile(home), true)
+		if err != nil {
+			return err
+		}
+		c := d.Components[id]
+		if !c.User {
+			return errors.New("the selected package registration changed")
+		}
+		c.Ref = ref
+		d.Components[id] = c
+		d, err = mergeProjectOverrides(d, source, rec.Root, "", nil)
+		if err != nil {
+			return err
+		}
+		c = d.Components[id]
+		if rec.Root != project && c.Disabled {
+			continue
+		}
+		if c.Ref != ref {
+			return fmt.Errorf("%s selects ref %s for %s; change its project or profile override before changing the machine ref", rec.Root, c.Ref, id)
+		}
+	}
+	return nil
+}
+
+func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	work := beginWorking("Reading gap.toml")
 	defer work.end()
 	home, repoRoot, err := gapHomes()
@@ -438,9 +519,20 @@ func updateUtilities(id string) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "")
+	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "", nil)
 	if err != nil {
 		return err
+	}
+	if ref != "" {
+		if err := checkSharedRef(home, repoRoot, projectRoot, id, ref); err != nil {
+			return err
+		}
+		c := d.Components[id]
+		if !c.User || c.Ref != old && c.Ref != ref {
+			return errors.New("the effective ref differs from the selected version")
+		}
+		c.Ref = ref
+		d.Components[id] = c
 	}
 	var ids []string
 	for _, cid := range sortedIDs(d.Components) {
@@ -527,7 +619,7 @@ func updateUtilities(id string) (resultErr error) {
 		} else if pinned {
 			baselines[cid] = storePath(home, cid, prev.Commit)
 		}
-		if pinned && prev.Commit == commit && prev.Ref == c.Ref {
+		if pinned && prev.Commit == commit && prev.Ref == c.Ref && ref == "" {
 			out.done(true, cid+" is up to date"+pinLabel(prev))
 		} else {
 			work.set("Fetching " + cid + " at " + commit[:7])
@@ -539,10 +631,10 @@ func updateUtilities(id string) (resultErr error) {
 				return fmt.Errorf("%s at %s: %w", cid, commit[:7], err)
 			}
 			work.end()
-			lk.Components[cid] = pin
-			if err := writeLock(userConfigDir(home), lk); err != nil {
+			if err := saveSelectedPin(home, cid, c.Repo, old, ref, prev, pin, func() error { return checkSharedRef(home, repoRoot, projectRoot, cid, ref) }); err != nil {
 				return err
 			}
+			lk.Components[cid] = pin
 			updated++
 			if pinned {
 				out.done(true, fmt.Sprintf("%s moved from %s to %s @ %s", cid, prev.Commit[:min(7, len(prev.Commit))], commit[:7], c.Ref))
@@ -656,6 +748,11 @@ func removeTOMLComponent(text, id string) (string, bool) {
 }
 
 func setComponentEnabled(home, repoRoot, id string, enabled bool) error {
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	d, _, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err

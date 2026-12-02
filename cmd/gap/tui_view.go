@@ -34,7 +34,25 @@ func (m *tuiModel) bodyHeight() int {
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
 
+func (m *tuiModel) retainedLock() *retainedMutation {
+	if r, ok := m.runner.(*execRunner); ok {
+		return &r.locks
+	}
+	return nil
+}
+
+func (m *tuiModel) lockWarning() string {
+	text := m.retainedLock().warning()
+	if text == "" {
+		return ""
+	}
+	return m.st.bad.Render(ansi.Wrap(text, max(m.width, 1), ""))
+}
+
 func (m *tuiModel) headHeight() int {
+	if warning := m.lockWarning(); warning != "" {
+		return lipgloss.Height(warning)
+	}
 	if m.bannerOn() {
 		return bannerRows
 	}
@@ -71,19 +89,17 @@ func (m *tuiModel) listWidth() int {
 func (m *tuiModel) running() bool { return m.mode == modeRun || m.mode == modeAsk }
 
 func (m *tuiModel) refreshPane() {
-	inner := m.bodyHeight() - 3
+	m.sizePaneHeight()
 	switch {
 	case m.running() || m.mode == modeSummary:
 		if m.stacked() {
 			m.vp.SetWidth(max(m.width-4, 1))
-			m.vp.SetHeight(max(inner-1, 1))
 		} else {
 			w := m.runListWidth()
 			if m.mode == modeSummary {
 				w = m.listWidth()
 			}
 			m.vp.SetWidth(max(m.width-w-4, 1))
-			m.vp.SetHeight(inner)
 		}
 		if m.jobSel < len(m.jobs) {
 			j := m.jobs[m.jobSel]
@@ -98,11 +114,9 @@ func (m *tuiModel) refreshPane() {
 		}
 	case m.mode == modeDetail:
 		m.vp.SetWidth(max(m.width-4, 1))
-		m.vp.SetHeight(inner + 1)
 		m.vp.SetContentLines(m.wrapLines(m.detailLines()))
 	case m.tab == tabStatus:
 		m.vp.SetWidth(max(m.width-4, 1))
-		m.vp.SetHeight(inner + 1)
 		m.vp.SetContentLines(strings.Split(m.status, "\n"))
 	}
 }
@@ -133,6 +147,9 @@ func fitLabel(inner int, lead, label, suffix string) string {
 }
 
 func (m *tuiModel) header() string {
+	if warning := m.lockWarning(); warning != "" {
+		return warning
+	}
 	name := m.st.title.Render(" gap ")
 	title := name + " " + m.st.faint.Render("packages and projects")
 	stat := fmt.Sprintf("%d items  %d marked  %d projects", len(m.items), len(m.marked), len(m.projects))
@@ -159,6 +176,9 @@ func (m *tuiModel) panes(list, detail func() string) string {
 }
 
 func (m *tuiModel) runHeader() string {
+	if warning := m.lockWarning(); warning != "" {
+		return warning
+	}
 	tagline := m.st.faint.Render("global agent policy")
 	title := m.st.title.Render(" gap ") + " " + tagline
 	if m.bannerOn() {
@@ -174,7 +194,25 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", int(d.Minutes()), int(d.Seconds())%60)
 }
 
+func (m *tuiModel) sizePaneHeight() {
+	height := m.bodyHeight() - 3
+	switch {
+	case m.running() || m.mode == modeSummary:
+		if m.stacked() {
+			height = max(height-1, 1)
+		}
+	case m.mode == modeDetail || m.tab == tabStatus:
+		height++
+	default:
+		return
+	}
+	if m.vp.Height() != height {
+		m.vp.SetHeight(height)
+	}
+}
+
 func (m *tuiModel) render() string {
+	m.sizePaneHeight()
 	m.help.SetWidth(max(m.width-1, 1))
 	fit := func(s string) string { return ansi.Truncate(s, m.width, "\u2026") }
 	if m.running() || m.mode == modeSummary {
@@ -645,11 +683,17 @@ func (m *tuiModel) projectDetailLines() []string {
 	case p.Missing:
 		return append(lines, "", m.st.bad.Render("This folder no longer exists."), m.st.faint.Render("f forgets it."))
 	case p.Err != nil:
-		lines = append(lines, "", m.st.bad.Render(firstLine(p.Err.Error())))
-		if repairCommand(p.Err) != "" {
-			lines = append(lines, m.st.faint.Render("y copies the command."))
+		hint := firstLine(p.Err.Error())
+		var fix *lockRepairError
+		if errors.As(p.Err, &fix) {
+			if cmd := fix.command(); cmd != "" {
+				if strings.ContainsAny(cmd, "\r\n") {
+					hint = firstLine(fix.reason)
+				}
+				return append(lines, "", m.st.bad.Render(hint), m.st.faint.Render("y copies the command."))
+			}
 		}
-		return lines
+		return append(lines, "", m.st.bad.Render(hint))
 	}
 	lines = append(lines, m.st.faint.Render("profile ")+p.Profile, "")
 	if len(p.Items) == 0 {

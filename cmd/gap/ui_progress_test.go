@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -13,6 +14,22 @@ import (
 func updateProgress(m progressModel, msg tea.Msg) (progressModel, tea.Cmd) {
 	next, cmd := m.Update(msg)
 	return next.(progressModel), cmd
+}
+
+func TestMCPServerProgressStopJoinsCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		bar := &progressBar{stopped: true, doneCh: make(chan struct{})}
+		returned := make(chan struct{})
+		go func() { bar.stop(); close(returned) }()
+		synctest.Wait()
+		select {
+		case <-returned:
+			t.Fatal("stop returned during cleanup")
+		default:
+		}
+		close(bar.doneCh)
+		<-returned
+	})
 }
 
 func TestProgressBarModel(t *testing.T) {

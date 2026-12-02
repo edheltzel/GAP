@@ -13,29 +13,34 @@ import (
 // Later wins: ~/.config/gap/gap.toml, then <repo>/.gap/gap.toml. A missing file changes nothing.
 // Scalars replace. A skill's load replaces. enabled = false drops the component.
 func applyOverrides(d distro, home, distroRoot, projectRoot, profile string) (distro, error) {
-	d, err := mergeOverrides(d, home, distroRoot, projectRoot, profile)
+	d, err := mergeOverrides(d, home, distroRoot, projectRoot, profile, nil)
 	if err != nil {
 		return distro{}, err
 	}
-	for id, c := range d.Components {
-		if c.Disabled {
-			delete(d.Components, id)
-		}
-	}
+	dropDisabled(d)
 	return d, nil
+}
+
+func dropDisabled(d distro) {
+	maps.DeleteFunc(d.Components, func(_ string, c component) bool { return c.Disabled })
 }
 
 // overrideView merges the overrides into a copy of d, so the caller's components keep their own refs.
 func overrideView(d distro, home, distroRoot, projectRoot string) (distro, error) {
 	d.Components = maps.Clone(d.Components)
-	return mergeOverrides(d, home, distroRoot, projectRoot, "")
+	return mergeOverrides(d, home, distroRoot, projectRoot, "", nil)
 }
 
-func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string) (distro, error) {
-	paths := []string{
-		filepath.Join(home, ".config", "gap", "gap.toml"),
-		filepath.Join(projectRoot, ".gap", "gap.toml"),
+func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
+	d, err := mergeOverrideFile(d, userConfigFile(home), true, files)
+	if err != nil {
+		return distro{}, err
 	}
+	return mergeProjectOverrides(d, distroRoot, projectRoot, profile, files)
+}
+
+func mergeProjectOverrides(d distro, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
+	paths := []string{projectConfigFile(projectRoot)}
 	if profile != "" {
 		if filepath.Base(profile) != profile || profile == "." || profile == ".." {
 			return distro{}, fmt.Errorf("invalid profile %q", profile)
@@ -46,12 +51,12 @@ func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string) (di
 		}
 		paths = append(paths, path)
 	}
-	for i, path := range paths {
-		next, err := mergeOverride(d, path, i == 0)
+	for _, path := range paths {
+		var err error
+		d, err = mergeOverrideFile(d, path, false, files)
 		if err != nil {
 			return distro{}, err
 		}
-		d = next
 	}
 	if profile == "" && d.Profile == "crew" {
 		var err error
@@ -63,19 +68,30 @@ func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string) (di
 	return d, nil
 }
 
+func mergeOverrideFile(d distro, path string, user bool, files map[string]string) (distro, error) {
+	if text, ok := files[path]; ok {
+		return mergeOverrideText(d, path, user, text)
+	}
+	return mergeOverride(d, path, user)
+}
+
 // mergeOverride reads one override file. A missing file returns the distro unchanged.
 // Only the user file (user true) may add a component: a table with repo whose id the distro does not use.
 func mergeOverride(d distro, path string, user bool) (distro, error) {
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if os.IsNotExist(err) {
 		return d, nil
 	}
 	if err != nil {
 		return distro{}, err
 	}
-	doc, err := parseTOML(string(b))
+	return mergeOverrideText(d, path, user, string(b))
+}
+
+func mergeOverrideText(d distro, path string, user bool, text string) (distro, error) {
+	doc, err := parseTOML(text)
 	if err != nil {
-		return distro{}, err
+		return distro{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if profile, ok := doc["profile"].(string); ok {
 		d.Profile = profile
@@ -158,6 +174,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 			c.RefOverride = true
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
+			c.SkillSet = maps.Clone(c.SkillSet)
 			for name, value := range skills {
 				if len(name) > 0 && name[0] == 0 {
 					continue

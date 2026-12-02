@@ -236,6 +236,20 @@ func loadTUIItems(home, repoRoot, projectRoot string, stores *storeCache) loaded
 	return loadedMsg{items: items, err: fmt.Errorf("status unavailable: %w", ierr)}
 }
 
+func enclosingPinWarning(home, repoRoot, top string, fix *lockRepairError) string {
+	d, err := readDistro(repoRoot)
+	if err == nil {
+		d, err = applyOverrides(d, home, repoRoot, top, "")
+	}
+	if err != nil {
+		return "; could not check the shared pin against the enclosing Git root " + top
+	}
+	if c := d.Components[fix.id]; c.RefOverride && c.Ref != fix.c.Ref {
+		return fmt.Sprintf("; %s requests %s at the enclosing Git root %s, where moving the shared lock will break gap status", fix.id, c.Ref, top)
+	}
+	return ""
+}
+
 func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loadedMsg {
 	list, err := readProjects(home)
 	here := canonicalRoot(projectRoot)
@@ -245,8 +259,12 @@ func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loa
 		var fix *lockRepairError
 		if root := canonicalRoot(p.Root); root != here && errors.As(v.Err, &fix) {
 			fix.dir = p.Root
-			if top, err := git(p.Root, "rev-parse", "--show-toplevel"); err == nil && canonicalRoot(top) != root {
-				fix.top = top
+			if top, err := gitRoot(p.Root); err == nil && canonicalRoot(top) != root {
+				if fix.c.User {
+					fix.top = top
+				} else {
+					fix.reason += enclosingPinWarning(home, repoRoot, top, fix)
+				}
 			}
 		}
 		projects = append(projects, v)
@@ -875,7 +893,7 @@ func (m *tuiModel) handOverThen(dir string, args []string, after func(error) str
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
-	h := &handoff{cmd: cmd, after: after}
+	h := &handoff{cmd: cmd, after: after, locks: m.retainedLock()}
 	return tea.Exec(h, func(err error) tea.Msg {
 		msg := handedBackMsg{err: err, note: h.note}
 		if !h.ran {
@@ -957,6 +975,13 @@ func runTUI() error {
 	home, repoRoot, err := gapHomes()
 	if err != nil {
 		return err
+	}
+	if _, err := os.Lstat(refSavePath(home)); !os.IsNotExist(err) {
+		release, err := lockGapMutations(home)
+		if err != nil {
+			return err
+		}
+		release()
 	}
 	projectRoot, err := invokingProjectRoot()
 	if err != nil {

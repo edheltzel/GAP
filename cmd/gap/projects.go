@@ -26,7 +26,7 @@ func projectsPath(home string) string {
 
 func readProjects(home string) ([]projectRecord, error) {
 	path := projectsPath(home)
-	b, err := os.ReadFile(path)
+	b, err := readRegular(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return legacyProjects(home)
 	}
@@ -125,6 +125,11 @@ func coalesceProjects(list []projectRecord, home string) []projectRecord {
 }
 
 func forgetProject(home, root string) error {
+	release, err := lockLocalMutation(home)
+	if err != nil {
+		return err
+	}
+	defer release()
 	unlock, err := lockProjects(home)
 	if err != nil {
 		return err
