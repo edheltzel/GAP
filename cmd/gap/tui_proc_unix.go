@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"golang.org/x/sys/unix"
 	"io"
@@ -50,15 +51,20 @@ func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
 
 var foregroundStopped func(int) bool
 
-func waitForeground(cmd *exec.Cmd) error {
-	if foregroundStopped == nil {
-		return cmd.Run()
+func waitForeground(ctx context.Context, cmd *childCmd) error {
+	var events chan os.Signal
+	if foregroundStopped != nil {
+		events = make(chan os.Signal, 1)
+		signal.Notify(events, syscall.SIGCHLD)
+		defer signal.Stop(events)
 	}
-	events := make(chan os.Signal, 1)
-	signal.Notify(events, syscall.SIGCHLD)
-	defer signal.Stop(events)
-	if e := cmd.Start(); e != nil {
-		return e
+	stop, err := cmd.startForeground(ctx)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	if events == nil {
+		return cmd.Wait()
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

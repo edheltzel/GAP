@@ -22,6 +22,33 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func TestTUIForegroundCancellationAtStart(t *testing.T) {
+	for _, before := range []bool{true, false} {
+		ctx, cancel := context.WithCancel(t.Context())
+		c := childCmd{Cmd: exec.Command("sleep", "10")}
+		ownGroup(c.Cmd)
+		if before {
+			cancel()
+		}
+		stop, err := c.startForeground(ctx)
+		cancel()
+		if before {
+			if !errors.Is(err, context.Canceled) || c.Process != nil {
+				t.Fatalf("cancel before start: process=%v err=%v", c.Process, err)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait := c.Wait()
+		stop()
+		if err := c.settle(); err != nil || wait == nil || c.ProcessState == nil {
+			t.Fatalf("cancel after start: state=%v wait=%v settle=%v", c.ProcessState, wait, err)
+		}
+	}
+}
+
 func TestTUIHandoffInterruptsLockWait(t *testing.T) {
 	const helper = "GAP_TEST_HANDOFF_LOCK_WAIT"
 	if os.Getenv(helper) == "1" {

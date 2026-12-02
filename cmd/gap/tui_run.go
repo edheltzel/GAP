@@ -140,6 +140,25 @@ func (c *childCmd) releaseAfterGroup(gone bool) {
 	}()
 }
 
+func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := c.Start(); err != nil {
+		return nil, err
+	}
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		c.interrupt()
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}, nil
+}
+
 func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
 	release, e := lockTUICommand(ctx, cmd)
 	if e != nil {
@@ -158,10 +177,8 @@ func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
 		return e
 	}
 	cmd.WaitDelay = tuiStopGrace
-	if err = ctx.Err(); err == nil {
-		err = waitForeground(cmd)
-	}
-	return errors.Join(err, c.settle(), restore())
+	err = waitForeground(ctx, &c)
+	return errors.Join(err, ctx.Err(), c.settle(), restore())
 }
 
 func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
