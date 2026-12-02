@@ -87,7 +87,7 @@ func Fetch(ctx context.Context, client *http.Client, baseURL, modelsDir string) 
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(dir, markerName), func(w io.Writer) error {
+	return writeAtomic(filepath.Join(dir, markerName), 0o644, func(w io.Writer) error {
 		_, err := w.Write(append(data, '\n'))
 		return err
 	})

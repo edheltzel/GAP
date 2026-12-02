@@ -193,7 +193,7 @@ func WriteManifest(dir string, m *Manifest) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(manifestPath(dir), func(w io.Writer) error {
+	return writeAtomic(manifestPath(dir), 0o600, func(w io.Writer) error {
 		_, err := w.Write(append(data, '\n'))
 		return err
 	})
@@ -218,7 +218,7 @@ func WriteSegment(dir, key string, seg Segment) error {
 	if err := gob.NewEncoder(&buf).Encode(seg); err != nil {
 		return err
 	}
-	return writeAtomic(segmentPath(dir, key), func(w io.Writer) error {
+	return writeAtomic(segmentPath(dir, key), 0o600, func(w io.Writer) error {
 		_, err := w.Write(buf.Bytes())
 		return err
 	})
@@ -314,7 +314,7 @@ func GC(dir string, m *Manifest) (int, error) {
 	return removed, errors.Join(errs...)
 }
 
-func writeAtomic(path string, write func(io.Writer) error) error {
+func writeAtomic(path string, mode os.FileMode, write func(io.Writer) error) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -337,7 +337,7 @@ func writeAtomic(path string, write func(io.Writer) error) error {
 	if err := f.Sync(); err != nil {
 		return err
 	}
-	if err := f.Chmod(0o600); err != nil {
+	if err := f.Chmod(mode); err != nil {
 		return err
 	}
 	if err := f.Close(); err != nil {

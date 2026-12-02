@@ -500,8 +500,17 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 		t.Skip("POSIX modes")
 	}
 	dir := filepath.Join(t.TempDir(), "index")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(segmentsDir(dir), 0o755); err != nil {
 		t.Fatal(err)
+	}
+	old := filepath.Join(segmentsDir(dir), "old.gob")
+	if err := os.WriteFile(old, []byte("cached"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{dir, layout(dir), segmentsDir(dir)} {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	unlock, err := Lock(dir)
 	if err != nil {
@@ -518,6 +527,7 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 		segmentsDir(dir):                  0o700,
 		manifestPath(dir):                 0o600,
 		segmentPath(dir, keys["private"]): 0o600,
+		old:                               0o600,
 	}
 	for path, mode := range want {
 		info, err := os.Stat(path)
@@ -526,6 +536,47 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 		}
 		if got := info.Mode().Perm(); got != mode {
 			t.Errorf("%s: mode %o, want %o", path, got, mode)
+		}
+	}
+}
+
+func TestLockRefusesLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX modes")
+	}
+	root := t.TempDir()
+	shared := filepath.Join(root, "shared")
+	if err := os.Mkdir(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(root, "linked")
+	if err := os.Symlink(shared, linked); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock(linked); err == nil {
+		t.Fatal("Lock followed a linked index dir")
+	}
+	dir := filepath.Join(root, "index")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(root, "target")
+	if err := os.WriteFile(target, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "lock")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock(dir); err == nil {
+		t.Fatal("Lock followed a linked lock file")
+	}
+	for _, p := range []string{shared, target} {
+		info, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() == 0o700 || info.Mode().Perm() == 0o600 {
+			t.Errorf("%s: mode changed to %o", p, info.Mode().Perm())
 		}
 	}
 }
