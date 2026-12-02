@@ -135,10 +135,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		return r.fail("MUTATION_CONFLICT", false)
 	}
 	defer release()
-	if _, err := os.Lstat(refSavePath(req.Home)); !os.IsNotExist(err) {
-		r.Message = "Cannot start a mutation until the local ref save is checked. Reopen gap tui before retrying."
-		return r.fail("MUTATION_CONFLICT", false)
-	}
+
 	raw, err := json.Marshal([]any{req.Source, req.Project, req.Profile, req.Operation, req.Hooks, req.Args})
 	if err != nil {
 		return r.fail(codeValidation, false)
@@ -177,6 +174,10 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 		if !os.IsNotExist(err) {
 			return r.fail("", true)
 		}
+	}
+	if _, err := os.Lstat(refSavePath(req.Home)); !os.IsNotExist(err) {
+		r.Message = "Cannot start a mutation until the local ref save is checked. Reopen gap tui before retrying."
+		return r.fail("MUTATION_CONFLICT", false)
 	}
 	plan, err := preflight(ctx)
 	if plan.Cleanup != nil {

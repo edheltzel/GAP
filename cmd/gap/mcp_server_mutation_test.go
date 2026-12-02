@@ -67,8 +67,11 @@ func TestMCPServerMutationLifecycle(t *testing.T) {
 					t.Fatal("duplicate executed")
 					return gapMutationPlan{}, nil
 				}
+				if err := os.MkdirAll(refSavePath(home), 0700); err != nil {
+					t.Fatal(err)
+				}
 				replay := executeGapMutation(t.Context(), req, denyPlan)
-				if replay.State != state || replay.Mutated != got.Mutated {
+				if replay.State != state || replay.Mutated != got.Mutated || replay.Code != got.Code || replay.RetrySafe != got.RetrySafe || replay.Manual != got.Manual || !slices.Equal(replay.Completed, got.Completed) || !slices.Equal(replay.Remaining, got.Remaining) {
 					t.Fatal(replay)
 				}
 				req.Args = map[string]any{"package_id": "other"}
