@@ -296,7 +296,7 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 }
 
 func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
-	for _, mode := range []string{"current", "retired", "move-own-copy"} {
+	for _, mode := range []string{"current", "retired", "move-own-copy", "identical-without-records"} {
 		t.Run(mode, func(t *testing.T) {
 			e := newUtilityEnv(t, readdManifest)
 			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code"}
@@ -305,7 +305,13 @@ func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
 			}
 			expectAddExit(t, 0, args)
 			dist := t.TempDir()
-			const original = "---\nname: util-skill\ndescription: distro\n---\nrestored distro bytes\n"
+			original := "---\nname: util-skill\ndescription: distro\n---\nrestored distro bytes\n"
+			if mode == "identical-without-records" {
+				original = readString(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"))
+				if err := os.RemoveAll(filepath.Join(e.home, ".agents", "skills", "util-skill")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			write(t, filepath.Join(dist, utilityManifestName), readdManifest)
 			write(t, filepath.Join(dist, "skills", "util-skill", "SKILL.md"), original)
 			commit, tree := commitAll(t, dist)
@@ -335,6 +341,11 @@ func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
 				t.Fatal(err)
 			}
 			delete(state.Components, "dist")
+			if mode == "identical-without-records" {
+				delete(state.Components, "util")
+				write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), original+"\nnew utility version\n")
+				commitAll(t, e.remote)
+			}
 			if err := writeState(e.home, state); err != nil {
 				t.Fatal(err)
 			}
@@ -351,7 +362,10 @@ func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
 			t.Chdir(e.project)
 			write(t, projectConfigFile(e.project), "")
 			check := unchangedRegistration(t, e)
-			expectAddExit(t, 1, args)
+			stderr := expectAddExit(t, 1, args)
+			if !strings.Contains(stderr, "reinstate a matching file") || !strings.Contains(stderr, "exclude util-skill") || strings.Contains(stderr, "mv ") {
+				t.Errorf("expected file-rule guidance without moving the dormant skill: %s", stderr)
+			}
 			if got := readString(t, path); got != original {
 				t.Errorf("re-add displaced the distro copy: %q", got)
 			}
@@ -383,6 +397,58 @@ func TestGlobalReaddPreservesUnclaimedHomeDestination(t *testing.T) {
 	saved, err := filepath.Glob(filepath.Join(e.home, ".gap", "saved-skill.*", "shared", "SKILL.md"))
 	if err != nil || len(saved) != 1 || readString(t, saved[0]) != "original unclaimed skill\n" {
 		t.Fatalf("manual copy not preserved: %v, %v", saved, err)
+	}
+}
+
+func TestGlobalReaddPreservesSkillCategory(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := globalReaddWithNewSharedSkill(t, e)
+	nested := filepath.Join(e.home, ".agents", "skills", "shared", "nested", "SKILL.md")
+	write(t, nested, "manual nested skill\n")
+	write(t, projectConfigFile(e.project), "")
+	check := unchangedRegistration(t, e)
+	stderr := expectAddExit(t, 1, args)
+	if !strings.Contains(stderr, "category directory with nested skills (nested)") || strings.Contains(stderr, "mv ") || !strings.Contains(stderr, "exclude") {
+		t.Errorf("expected category and exclusion guidance: %s", stderr)
+	}
+	if readString(t, nested) != "manual nested skill\n" {
+		t.Fatal("nested skill changed")
+	}
+	check()
+}
+
+func TestGlobalReaddMoveAsideKeepsRelativeLink(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := append(globalReaddWithNewSharedSkill(t, e), "-a", "windsurf")
+	target := filepath.Join(e.home, "user's manual skill")
+	write(t, filepath.Join(target, "SKILL.md"), "manual skill\n")
+	dir := filepath.Join(e.home, ".codeium", "windsurf", "skills")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "shared")
+	if err := os.Symlink("../../../user's manual skill", link); err != nil {
+		t.Fatal(err)
+	}
+	stderr := expectAddExit(t, 1, args)
+	_, command, ok := strings.Cut(strings.TrimSpace(stderr), "move it aside before re-adding: ")
+	if !ok {
+		t.Fatalf("no move-aside command: %s", stderr)
+	}
+	if out, err := exec.Command("sh", "-c", command).CombinedOutput(); err != nil {
+		t.Fatalf("move-aside failed: %v: %s", err, out)
+	}
+	expectAddExit(t, 0, args)
+	var saved []string
+	for _, pattern := range []string{filepath.Join(dir, ".saved-skill.*"), filepath.Join(e.home, ".gap", "saved-skill.*", "shared")} {
+		paths, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved = append(saved, paths...)
+	}
+	if len(saved) != 1 || !sameFile(saved[0], target) || readString(t, filepath.Join(saved[0], "SKILL.md")) != "manual skill\n" {
+		t.Fatalf("saved link no longer reaches the manual skill: %v", saved)
 	}
 }
 
