@@ -16,7 +16,7 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, which := range []string{"live entry", "live root", "private checkout", "unreadable metadata"} {
+	for _, which := range []string{"live entry", "live root", "private checkout", "private before fsck", "unreadable metadata"} {
 		t.Run(which, func(t *testing.T) {
 			a, scratch := mcpReadFixture(t)
 			dir := filepath.Join(a.Project.Home, "checkout")
@@ -37,11 +37,15 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 				if which == "live root" {
 					move = "mv " + shellQuote(dir) + " " + shellQuote(filepath.Join(scratch, "moved-root"))
 				}
-				if which == "private checkout" {
+				trigger := "fsck"
+				if which == "private before fsck" {
+					trigger = "rev-parse"
+				}
+				if which == "private checkout" || which == "private before fsck" {
 					move = "mv \"$PWD\" " + shellQuote(filepath.Join(scratch, "moved-checkout"))
 				}
 				shim := filepath.Join(t.TempDir(), "git")
-				write(t, shim, "#!/bin/sh\n"+shellQuote(git)+" \"$@\" || exit $?\nfor arg do\n if [ \"$arg\" = fsck ]; then "+move+" || exit 1; fi\ndone\n")
+				write(t, shim, "#!/bin/sh\n"+shellQuote(git)+" \"$@\" || exit $?\nfor arg do\n if [ \"$arg\" = "+trigger+" ]; then "+move+" || exit 1; fi\ndone\n")
 				if err := os.Chmod(shim, 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -57,7 +61,7 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 				if err != nil || state != storeMissing || readString(t, filepath.Join(scratch, "moved-root", "file")) != "tracked" {
 					t.Fatalf("missing live root: %s, %v", state, err)
 				}
-			case "private checkout":
+			case "private checkout", "private before fsck":
 				if err == nil || state != "" || readString(t, filepath.Join(scratch, "moved-checkout", "file")) != "tracked" {
 					t.Fatalf("missing private checkout: %s, %v", state, err)
 				}

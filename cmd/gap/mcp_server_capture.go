@@ -78,37 +78,53 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	if e != nil {
 		return captureFailure(e)
 	}
-	actual, e := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
-	if e != nil || tree != "" && tree != actual {
+	state, e := verifyCapturedStore(ctx, path, commit, tree)
+	if e != nil {
+		return "", "", e
+	}
+	private, e := dst.Stat(".")
+	if e != nil {
+		return "", "", e
+	}
+	currentRoot, e := os.Lstat(path)
+	if e != nil {
+		return "", "", e
+	}
+	if state == storeMissing || !os.SameFile(private, currentRoot) {
+		return "", "", errors.New("private checkout changed during verification")
+	}
+	if state != storeOK {
+		return "", state, nil
+	}
+	current, validation := gapCaptureEntries(ctx, src, nil, scratch, nil)
+	if validation == nil {
+		validation = validateCaptureEntries(ctx, src, entries)
+	}
+	if validation != nil && !errors.Is(validation, errCaptureChanged) {
+		return captureFailure(validation)
+	}
+	live, err := base.Lstat(rel)
+	if os.IsNotExist(err) {
+		return "", storeMissing, nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if validation != nil || !os.SameFile(opened, live) || !bytes.Equal(captured, current) {
 		return "", storeChanged, nil
 	}
-	if _, e := gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit); e != nil {
-		return "", storeChanged, nil
+	return path, storeOK, nil
+}
+
+func verifyCapturedStore(ctx context.Context, path, commit, tree string) (string, error) {
+	actual, err := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
+	if err != nil || tree != "" && tree != actual {
+		return storeChanged, ctx.Err()
 	}
-	state, e := gapStoreCheck(ctx, path, actual)
-	if state == storeMissing && e == nil {
-		return "", "", errors.New("private checkout disappeared during verification")
+	if _, err := gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit); err != nil {
+		return storeChanged, ctx.Err()
 	}
-	if e == nil && state == storeOK {
-		current, validation := gapCaptureEntries(ctx, src, nil, scratch, nil)
-		if validation == nil {
-			validation = validateCaptureEntries(ctx, src, entries)
-		}
-		if validation != nil && !errors.Is(validation, errCaptureChanged) {
-			return captureFailure(validation)
-		}
-		live, err := base.Lstat(rel)
-		if os.IsNotExist(err) {
-			return "", storeMissing, nil
-		}
-		if err != nil {
-			return "", "", err
-		}
-		if validation != nil || !os.SameFile(opened, live) || !bytes.Equal(captured, current) {
-			return "", storeChanged, nil
-		}
-	}
-	return path, state, e
+	return gapStoreCheck(ctx, path, actual)
 }
 
 var errCaptureChanged = errors.New("checkout changed during capture")
