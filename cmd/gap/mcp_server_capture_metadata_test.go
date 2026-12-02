@@ -29,7 +29,7 @@ func TestMCPServerCapturePreservesIOErrors(t *testing.T) {
 }
 
 func TestMCPServerCaptureFinalMetadata(t *testing.T) {
-	for _, change := range []string{"mtime", "size", "identity", "missing"} {
+	for _, change := range []string{"mtime", "size", "identity", "ctime", "missing"} {
 		t.Run(change, func(t *testing.T) {
 			dir := t.TempDir()
 			a := filepath.Join(dir, "a")
@@ -62,6 +62,14 @@ func TestMCPServerCaptureFinalMetadata(t *testing.T) {
 					if err = os.Chtimes(other, info.ModTime(), info.ModTime()); err == nil {
 						err = os.Rename(other, a)
 					}
+				case "ctime":
+					if _, ok := statPrint(info); !ok {
+						t.Skip("no change time")
+					}
+					err = os.Chmod(a, info.Mode().Perm()^0100)
+					if err == nil {
+						err = os.Chmod(a, info.Mode().Perm())
+					}
 				case "missing":
 					err = os.Remove(a)
 				}
@@ -69,7 +77,14 @@ func TestMCPServerCaptureFinalMetadata(t *testing.T) {
 					t.Fatal(err)
 				}
 			}}
-			_, err = gapCaptureEntries(ctx, root, nil, t.TempDir())
+			var entries []captureEntry
+			_, err = gapCaptureEntries(t.Context(), root, nil, t.TempDir(), &entries)
+			if err == nil {
+				_, err = gapCaptureEntries(ctx, root, nil, t.TempDir(), nil)
+			}
+			if err == nil {
+				err = validateCaptureEntries(ctx, root, entries)
+			}
 			_, state, readErr := captureFailure(err)
 			want := storeChanged
 			if change == "missing" {

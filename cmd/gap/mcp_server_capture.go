@@ -39,16 +39,25 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	}
 	src, e := base.OpenRoot(rel)
 	if e != nil {
-		return "", "", e
+		return captureFailure(captureReadError(e))
 	}
 	defer src.Close()
 	opened, e := src.Stat(".")
-	if e != nil || !os.SameFile(st, opened) {
+	if e != nil {
+		return captureFailure(captureReadError(e))
+	}
+	if !os.SameFile(st, opened) {
 		return "", storeChanged, nil
 	}
 	for _, name := range []string{".git", ".git/objects"} {
 		st, e := src.Lstat(name)
+		if e != nil && !errors.Is(e, fs.ErrNotExist) {
+			return "", "", e
+		}
 		if e != nil || !st.IsDir() {
+			if _, err := base.Lstat(rel); err != nil {
+				return captureFailure(captureReadError(err))
+			}
 			return "", storeChanged, nil
 		}
 	}
@@ -64,7 +73,8 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		return "", "", e
 	}
 	defer dst.Close()
-	captured, e := gapCaptureEntries(ctx, src, dst, scratch)
+	var entries []captureEntry
+	captured, e := gapCaptureEntries(ctx, src, dst, scratch, &entries)
 	if e != nil {
 		return captureFailure(e)
 	}
@@ -76,9 +86,15 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		return "", storeChanged, nil
 	}
 	state, e := gapStoreCheck(ctx, path, actual)
+	if state == storeMissing && e == nil {
+		return "", "", errors.New("private checkout disappeared during verification")
+	}
 	if e == nil && state == storeOK {
-		current, err := gapCaptureEntries(ctx, src, nil, scratch)
+		current, err := gapCaptureEntries(ctx, src, nil, scratch, nil)
 		if err != nil {
+			return captureFailure(err)
+		}
+		if err := validateCaptureEntries(ctx, src, entries); err != nil {
 			return captureFailure(err)
 		}
 		live, err := base.Lstat(rel)
@@ -122,18 +138,20 @@ type captureEntry struct {
 }
 
 func sameEntryMetadata(a, b os.FileInfo) bool {
-	return os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+	left, leftOK := statPrint(a)
+	right, rightOK := statPrint(b)
+	return leftOK == rightOK && left == right && os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
 }
 
-func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) ([]byte, error) {
+func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string, checked *[]captureEntry) ([]byte, error) {
 	digest := sha256.New()
 	var size int64
 	entries := 0
-	var checked []captureEntry
+
 	entryInfo := func(name string, d fs.DirEntry) (os.FileInfo, error) {
 		info, err := d.Info()
-		if err == nil && dst == nil {
-			checked = append(checked, captureEntry{name, info})
+		if err == nil && checked != nil {
+			*checked = append(*checked, captureEntry{name, info})
 		}
 		return info, captureReadError(err)
 	}
@@ -292,18 +310,22 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string) (
 	if e != nil {
 		return nil, e
 	}
-	for i := len(checked) - 1; i >= 0; i-- {
+	return digest.Sum(nil), nil
+}
+
+func validateCaptureEntries(ctx context.Context, src *os.Root, entries []captureEntry) error {
+	var changed error
+	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
-		entry := checked[i]
 		info, err := src.Lstat(entry.name)
 		if err != nil {
-			return nil, captureReadError(err)
+			return captureReadError(err)
 		}
 		if !sameEntryMetadata(entry.info, info) {
-			return nil, errCaptureChanged
+			changed = errCaptureChanged
 		}
 	}
-	return digest.Sum(nil), nil
+	return changed
 }
