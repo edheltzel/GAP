@@ -17,32 +17,77 @@ type refSave struct {
 }
 
 func refSavePath(home string) string {
-	return filepath.Join(userConfigDir(home), ".ref-save.json")
+	return filepath.Join(userConfigDir(home), ".ref-save")
 }
 
-func (j refSave) prepare(home string) error {
-	path := refSavePath(home)
-	f, err := os.CreateTemp(filepath.Dir(path), ".ref-save-*")
+func (j refSave) prepare(home, config, lock string) error {
+	dir := refSavePath(home)
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	data, err := json.Marshal(j)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, "original.part"), data, 0600)
+	}
+	if err == nil {
+		err = os.Rename(filepath.Join(dir, "original.part"), filepath.Join(dir, "original.json"))
+	}
+	if err == nil {
+		err = stageText(userConfigFile(home), filepath.Join(dir, "gap.toml"), config)
+	}
+	if err == nil {
+		err = stageText(filepath.Join(userConfigDir(home), "gap.lock"), filepath.Join(dir, "gap.lock"), lock)
+	}
 	if err != nil {
-		return err
+		return errors.Join(err, finishRefSave(dir))
 	}
-	defer os.Remove(f.Name())
-	err = json.NewEncoder(f).Encode(j)
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
+	return nil
+}
+
+func finishRefSave(dir string) error {
+	for _, name := range []string{"gap.lock", "gap.toml", "original.json", "original.part"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 	}
-	return os.Link(f.Name(), path)
+	return os.Remove(dir)
 }
 
 func recoverRefSave(home string) error {
-	path := refSavePath(home)
+	dir := refSavePath(home)
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 || !gapOwnedFile(info) {
+		return fmt.Errorf("invalid ref save directory: %s", dir)
+	}
+	_, cfgErr := os.Lstat(filepath.Join(dir, "gap.toml"))
+	_, lockErr := os.Lstat(filepath.Join(dir, "gap.lock"))
+	for _, e := range []error{cfgErr, lockErr} {
+		if e != nil && !os.IsNotExist(e) {
+			return e
+		}
+	}
+	path := filepath.Join(dir, "original.json")
 	data, err := readRefFile(path)
-	if err != nil || data == nil {
+	if err != nil {
 		return err
 	}
 	var j refSave
-	if err := json.Unmarshal(data, &j); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	if data != nil || cfgErr == nil || lockErr == nil {
+		if err := json.Unmarshal(data, &j); err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		if !validID(j.ID) || j.Ref == "" || len(j.Config) == 0 {
+			return fmt.Errorf("invalid ref save: %s", path)
+		}
+	}
+	if cfgErr == nil || os.IsNotExist(lockErr) {
+		return finishRefSave(dir)
 	}
 	return j.abort(home, nil)
 }
@@ -51,7 +96,7 @@ func (j refSave) abort(home string, held *os.File) error {
 	if err := j.rollback(home, held); err != nil {
 		return fmt.Errorf("recover ref save %s: %w", refSavePath(home), err)
 	}
-	return os.Remove(refSavePath(home))
+	return finishRefSave(refSavePath(home))
 }
 
 func (j refSave) rollback(home string, held *os.File) error {

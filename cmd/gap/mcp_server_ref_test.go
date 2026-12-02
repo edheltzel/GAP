@@ -111,7 +111,7 @@ func TestMCPServerTUIRefEditChecksOverridesAfterStaging(t *testing.T) {
 	next := pin
 	next.Ref = "next"
 	err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
-		if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("gap.lock.%d.tmp", os.Getpid()))); err == nil {
+		if _, err := os.Stat(filepath.Join(refSavePath(home), "gap.lock")); err == nil {
 			write(t, override, "[components.demo]\nref = \"manual\"\n")
 		}
 		return checkSharedRef(home, a.Project.Source, a.Project.Root, "demo", "next")

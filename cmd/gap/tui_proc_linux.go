@@ -9,14 +9,15 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 func init() {
 	observeGroup = func(pgid int) groupObservation { return linuxObserveGroup(os.DirFS("/proc"), pgid) }
 	foregroundStopped = func(pid int) bool {
-		name := strconv.Itoa(pid)
-		state, err := linuxTaskState(os.DirFS("/proc"), name, name)
-		return err == nil && (state == "T" || state == "t")
+		var info unix.Siginfo
+		return unix.Waitid(unix.P_PID, pid, &info, unix.WSTOPPED|unix.WNOHANG, nil) == nil && info.Signo != 0
 	}
 }
 

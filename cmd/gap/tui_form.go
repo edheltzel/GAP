@@ -471,31 +471,30 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		return e
 	}
 	j := refSave{ID: id, Ref: ref, Config: originalConfig, Previous: prev}
-	if err := j.prepare(home); err != nil {
+	if err := j.prepare(home, next, lockText); err != nil {
 		return err
 	}
-	if e = writeRefFile(path, originalConfig, next, sigs, nil); e != nil {
-		return errors.Join(e, os.Remove(refSavePath(home)))
+	dir := refSavePath(home)
+	if e = commitRefFile(filepath.Join(dir, "gap.toml"), path, originalConfig, sigs, nil); e != nil {
+		return errors.Join(e, finishRefSave(dir))
 	}
-	written := []byte(next)
-	e = writeStaged(lockPath, lockText, func(tmp string) error {
-		if beforeLock != nil {
-			if err := beforeLock(); err != nil {
-				return err
-			}
-		}
-		return commitRefFile(tmp, lockPath, originalLock, sigs, func() error {
-			cfg, err := compareRefFile(path, written)
+	markMutated()
+	if beforeLock != nil {
+		e = beforeLock()
+	}
+	if e == nil {
+		e = commitRefFile(filepath.Join(dir, "gap.lock"), lockPath, originalLock, sigs, func() error {
+			cfg, err := compareRefFile(path, []byte(next))
 			if err != nil {
 				return err
 			}
 			return cfg.unchanged()
 		})
-	})
+	}
 	if e != nil {
 		return errors.Join(e, j.abort(home, held))
 	}
-	if err := os.Remove(refSavePath(home)); err != nil {
+	if err := finishRefSave(dir); err != nil {
 		return err
 	}
 	select {

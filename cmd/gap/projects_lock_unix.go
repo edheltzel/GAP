@@ -54,18 +54,6 @@ func takeTUILock(home string) (func(), bool) {
 }
 
 func tryLockGapMutations(home string) (func(), error) {
-	release, err := lockMutationDirectories(home)
-	if err != nil {
-		return nil, err
-	}
-	if err := recoverRefSave(home); err != nil {
-		release()
-		return nil, err
-	}
-	return release, nil
-}
-
-func lockMutationDirectories(home string) (func(), error) {
 	if real, err := filepath.EvalSymlinks(home); err == nil {
 		home = real
 	}

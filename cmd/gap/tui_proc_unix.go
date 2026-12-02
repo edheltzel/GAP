@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -47,6 +48,56 @@ func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
 		}
 		return unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, pg)
 	}, nil
+}
+
+const tuiCancelFD = "GAP_TUI_CANCEL_FD"
+
+func init() {
+	raw, ok := os.LookupEnv(tuiCancelFD)
+	if !ok {
+		return
+	}
+	os.Unsetenv(tuiCancelFD)
+	fd, err := strconv.Atoi(raw)
+	var stat unix.Stat_t
+	if err != nil || fd < 3 || unix.Fstat(fd, &stat) != nil || stat.Mode&unix.S_IFMT != unix.S_IFIFO {
+		return
+	}
+	unix.CloseOnExec(fd)
+	w := os.NewFile(uintptr(fd), "terminal cancellation")
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, terminationSignals...)
+	go func() {
+		<-sigs
+		signal.Stop(sigs)
+		w.Write([]byte{1})
+		w.Close()
+	}()
+}
+
+func (c *childCmd) startForegroundProcess() error {
+	if !isRefHandoff(c.Cmd) || c.SysProcAttr == nil || !c.SysProcAttr.Foreground {
+		return c.Start()
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer w.Close()
+	c.Env = append(c.Environ(), tuiCancelFD+"="+strconv.Itoa(3+len(c.ExtraFiles)))
+	c.ExtraFiles = append(c.ExtraFiles, w)
+	if err := c.Start(); err != nil {
+		r.Close()
+		return err
+	}
+	go func() {
+		defer r.Close()
+		var b [1]byte
+		if _, err := io.ReadFull(r, b[:]); err == nil {
+			c.interrupt()
+		}
+	}()
+	return nil
 }
 
 var foregroundStopped func(int) bool

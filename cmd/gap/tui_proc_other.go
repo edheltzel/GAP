@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+func (c *childCmd) startForegroundProcess() error { return c.Start() }
+
 func foregroundGroup(*exec.Cmd) (func() error, error) { return func() error { return nil }, nil }
 
 func waitForeground(ctx context.Context, cmd *childCmd) error {

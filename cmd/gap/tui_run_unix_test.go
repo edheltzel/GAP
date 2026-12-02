@@ -267,6 +267,121 @@ func TestTUIHandoffInterruptsLockWait(t *testing.T) {
 	}
 }
 
+func TestTUIRefRecoveryUsesPublicationState(t *testing.T) {
+	for _, completed := range []bool{false, true} {
+		t.Run(strconv.FormatBool(completed), func(t *testing.T) {
+			home := refWriterFixture(t)
+			dir := userConfigDir(home)
+			pin, next := refWriterPins()
+			if completed {
+				pin = next
+			}
+			if err := writeLock(dir, lockFile{Components: map[string]lockEntryM1{"demo": pin}}); err != nil {
+				t.Fatal(err)
+			}
+			cfg := strings.Replace(refWriterConfig, "master", "next", 1)
+			lock := writeLockTOML(map[string]lockEntryM1{"demo": next})
+			j := refSave{ID: "demo", Ref: "next", Config: []byte(refWriterConfig), Previous: pin}
+			if err := j.prepare(home, cfg, lock); err != nil {
+				t.Fatal(err)
+			}
+			if completed {
+				for _, name := range []string{"gap.toml", "gap.lock"} {
+					if err := os.Rename(filepath.Join(refSavePath(home), name), filepath.Join(dir, name)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			} else {
+				write(t, userConfigFile(home), cfg)
+			}
+			req := gapMutationRequest{Home: home, Allowed: true, Confirm: true, Operation: "update", ID: "interrupted-ref-save"}
+			r := executeGapMutation(t.Context(), req, nil)
+			if r.Code != "MUTATION_CONFLICT" || r.Mutated {
+				t.Fatalf("MCP did not defer recovery to the local writer: %+v", r)
+			}
+			if err := runForeground(t.Context(), exec.Command("true", "update")); err != nil {
+				t.Fatal(err)
+			}
+			lk, err := readLock(dir)
+			if err != nil || lk.Components["demo"] != pin || readString(t, userConfigFile(home)) != cfg {
+				t.Fatalf("overwrote external or committed pair: lock=%+v %v", lk, err)
+			}
+			if _, err := os.Stat(refSavePath(home)); !os.IsNotExist(err) {
+				t.Fatalf("transaction staging not retired: %v", err)
+			}
+		})
+	}
+}
+
+func TestTUIRefTerminalCancellation(t *testing.T) {
+	const mode = "GAP_TEST_REF_TERMINAL"
+	if m := os.Getenv(mode); m != "" {
+		if m == "driver" {
+			tuiStopGrace = 200 * time.Millisecond
+			cmd := exec.Command("sh", "update", "--tui-from-ref=master", "--tui-to-ref=next")
+			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+			cmd.Env = append(os.Environ(), mode+"=saver")
+			var exit *exec.ExitError
+			if err := runForeground(t.Context(), cmd); !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+				t.Fatalf("stuck foreground saver: %v", err)
+			}
+			return
+		}
+		pin, next := refWriterPins()
+		err := saveSelectedPin(os.Getenv("HOME"), "demo", "example/demo", "master", "next", pin, next, func() error {
+			fmt.Println(os.Getpid())
+			select {}
+		})
+		t.Fatal(err)
+	}
+	for _, key := range []byte{3, 26} {
+		t.Run(strconv.Itoa(int(key)), func(t *testing.T) {
+			home := refWriterFixture(t)
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "update"), "exec "+shellQuote(os.Args[0])+" -test.run='^TestTUIRefTerminalCancellation$'\n")
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			driver := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestTUIRefTerminalCancellation$")
+			driver.Env = append(os.Environ(), mode+"=driver")
+			driver.Dir = dir
+			out, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer out.Close()
+			driver.Stdout, driver.Stderr = w, w
+			tty, err := pty.Start(driver)
+			w.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tty.Close()
+			go io.Copy(io.Discard, tty)
+			if err := out.SetReadDeadline(time.Now().Add(6 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			r := bufio.NewReader(out)
+			line, err := r.ReadString('\n')
+			pid, parseErr := strconv.Atoi(strings.TrimSpace(line))
+			if err != nil || parseErr != nil || pid <= 0 {
+				t.Fatalf("foreground saver: %q %v", line, err)
+			}
+			if _, err := tty.Write([]byte{key}); err != nil {
+				t.Fatal(err)
+			}
+			if err := driver.Wait(); err != nil {
+				_ = syscall.Kill(-pid, syscall.SIGKILL)
+				out, _ := io.ReadAll(r)
+				t.Fatalf("terminal cancellation: %v: %s", err, out)
+			}
+			lk, err := readLock(userConfigDir(home))
+			if err != nil || lk.Components["demo"].Ref != "master" || readString(t, userConfigFile(home)) != refWriterConfig {
+				t.Fatalf("terminal left a partial save: %+v %v", lk, err)
+			}
+		})
+	}
+}
+
 func TestMCPServerForegroundStoppedChild(t *testing.T) {
 	_, base := mcpReadFixture(t)
 	script := filepath.Join(base, "gap")

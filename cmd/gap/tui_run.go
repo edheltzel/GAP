@@ -149,7 +149,7 @@ func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := c.Start(); err != nil {
+	if err := c.startForegroundProcess(); err != nil {
 		return nil, err
 	}
 	done := make(chan struct{})
