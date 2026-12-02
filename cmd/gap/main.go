@@ -844,7 +844,10 @@ func writeAtomic(path, text string) error {
 }
 
 func writeStaged(path, text string, commit func(string) error) error {
-	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
+	return writeStagedAt(path, fmt.Sprintf("%s.%d.tmp", path, os.Getpid()), text, commit)
+}
+
+func writeStagedAt(path, tmp, text string, commit func(string) error) error {
 	if err := stageText(path, tmp, text); err != nil {
 		return err
 	}

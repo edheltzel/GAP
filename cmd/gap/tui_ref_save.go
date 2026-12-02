@@ -45,7 +45,7 @@ func (j refSave) prepare(home, config, lock string) error {
 }
 
 func finishRefSave(dir string) error {
-	for _, name := range []string{"gap.lock", "gap.toml", "original.json", "original.part"} {
+	for _, name := range []string{"rollback.toml", "gap.lock", "gap.toml", "original.json", "original.part"} {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -142,5 +142,11 @@ func (j refSave) rollback(home string, held *os.File) error {
 			return lock.unchanged()
 		}
 	}
-	return writeRefFile(path, live, restore, nil, lock.unchanged)
+	tmp := filepath.Join(refSavePath(home), "rollback.toml")
+	if err := os.Remove(tmp); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return writeStagedAt(path, tmp, restore, func(stage string) error {
+		return commitRefFile(stage, path, live, nil, lock.unchanged)
+	})
 }

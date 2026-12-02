@@ -398,9 +398,42 @@ func writeRefFile(path string, expected []byte, replacement string, sigs <-chan 
 	})
 }
 
+func (s refSnapshot) matchStageMode(tmp string) error {
+	if s.info == nil {
+		return nil
+	}
+	stage, err := os.Lstat(tmp)
+	if err != nil {
+		return err
+	}
+	if !stage.Mode().IsRegular() {
+		return refConflict(tmp)
+	}
+	mode := s.info.Mode().Perm()
+	if stage.Mode().Perm() == mode {
+		return nil
+	}
+	f, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(stage, opened) {
+		return refConflict(tmp)
+	}
+	return f.Chmod(mode)
+}
+
 func commitRefFile(tmp, path string, expected []byte, sigs <-chan os.Signal, validate func() error) error {
 	s, err := compareRefFile(path, expected)
 	if err != nil {
+		return err
+	}
+	if err := s.matchStageMode(tmp); err != nil {
 		return err
 	}
 	if validate != nil {
