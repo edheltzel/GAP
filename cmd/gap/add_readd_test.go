@@ -296,11 +296,11 @@ func TestGlobalReaddManifestOnlyHomeOwner(t *testing.T) {
 }
 
 func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
-	for _, mode := range []string{"current", "retired", "move-own-copy", "identical-without-records"} {
+	for _, mode := range []string{"current", "retired", "move-own-copy", "keep-edited-copy", "identical-without-records"} {
 		t.Run(mode, func(t *testing.T) {
 			e := newUtilityEnv(t, readdManifest)
 			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code"}
-			if mode == "move-own-copy" {
+			if mode == "move-own-copy" || mode == "keep-edited-copy" {
 				args = append(args, "--copy")
 			}
 			expectAddExit(t, 0, args)
@@ -317,14 +317,24 @@ func TestGlobalReaddPreservesDormantOwnerWithStaleLedger(t *testing.T) {
 			commit, tree := commitAll(t, dist)
 			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"claude-code\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
 			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
-			if mode == "move-own-copy" {
+			if mode == "move-own-copy" || mode == "keep-edited-copy" {
 				old := filepath.Join(e.home, ".claude", "skills", "util-skill")
 				before := readString(t, filepath.Join(old, "SKILL.md"))
+				if mode == "keep-edited-copy" {
+					write(t, filepath.Join(old, "SKILL.md"), "manual edits\n")
+				}
 				newAgent := filepath.Join(e.home, "new-claude")
 				t.Setenv("CLAUDE_CONFIG_DIR", newAgent)
 				expectAddExit(t, 0, args)
-				if _, err := os.Lstat(old); !os.IsNotExist(err) || readString(t, filepath.Join(newAgent, "skills", "util-skill", "SKILL.md")) != before {
-					t.Fatalf("unchanged copy was not moved: old path: %v", err)
+				if got := readString(t, filepath.Join(newAgent, "skills", "util-skill", "SKILL.md")); got != before {
+					t.Fatalf("new Claude copy differs: %q", got)
+				}
+				if mode == "keep-edited-copy" {
+					if got := readString(t, filepath.Join(old, "SKILL.md")); got != "manual edits\n" {
+						t.Fatalf("retired edits changed: %q", got)
+					}
+				} else if _, err := os.Lstat(old); !os.IsNotExist(err) {
+					t.Fatalf("unchanged old copy was not retired: %v", err)
 				}
 				return
 			}
@@ -415,6 +425,28 @@ func TestGlobalReaddPreservesSkillCategory(t *testing.T) {
 		t.Fatal("nested skill changed")
 	}
 	check()
+}
+
+func TestGlobalReaddKeepsCategoryAtFormerAgentDir(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+	expectAddExit(t, 0, args)
+	old := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	original := readString(t, filepath.Join(old, "SKILL.md"))
+	if err := os.Remove(filepath.Join(old, "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(old, "nested", "SKILL.md")
+	write(t, nested, "manual nested skill\n")
+	newAgent := filepath.Join(e.home, "new-claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", newAgent)
+	expectAddExit(t, 0, args)
+	if got := readString(t, filepath.Join(newAgent, "skills", "util-skill", "SKILL.md")); got != original {
+		t.Fatalf("new Claude copy differs: %q", got)
+	}
+	if got := readString(t, nested); got != "manual nested skill\n" {
+		t.Fatalf("old nested skill changed: %q", got)
+	}
 }
 
 func TestGlobalReaddMoveAsideKeepsRelativeLink(t *testing.T) {

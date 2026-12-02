@@ -1164,7 +1164,7 @@ type skillOwners struct {
 	home          string
 	installed     map[string]string
 	declared      map[string]homeSkillClaim
-	recordedHome  map[string][]string
+	recorded      stateEntry
 	matchesLocked func(manifestEntry, string, string) bool
 }
 
@@ -1193,20 +1193,30 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 	if !filepath.IsLocal(name) || name == "." {
 		return fmt.Errorf("invalid home skill name %q", name)
 	}
-	dirs := destDirs(entryDests(owners.home, *merged, name))
-	dirs = appendMissing(dirs, owners.recordedHome[name]...)
+	proposed := destDirs(entryDests(owners.home, *merged, name))
+	recordedDirs := owners.recorded.Dests[owners.home][name]
 	claim, contested := owners.declared[name]
-	for _, dir := range dirs {
+	for i, dir := range appendMissing(proposed, recordedDirs...) {
 		info, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
 		}
-		if skills := categoryConflict(dir); len(skills) > 0 {
-			return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
+		if i < len(proposed) {
+			if skills := categoryConflict(dir); len(skills) > 0 {
+				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
+			}
+		} else if contested && info.IsDir() {
+			matches, err := matchesRecordedTree(dir, owners.recorded.DestTrees[realOr(dir)])
+			if err != nil {
+				return err
+			}
+			if !matches {
+				continue
+			}
 		}
-		recorded := slices.ContainsFunc(owners.recordedHome[name], func(path string) bool { return sameDestPath(path, dir) })
+		recorded := slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) })
 		if recorded && !contested {
 			continue
 		}
@@ -1420,7 +1430,7 @@ func (r *addRun) guard() error {
 		maps.Copy(baseOwners.installed, r.owners.installed)
 		maps.Copy(baseOwners.declared, r.owners.declared)
 		if r.readd {
-			baseOwners.recordedHome = r.state.Components[r.id].Dests[r.home]
+			baseOwners.recorded = r.state.Components[r.id]
 			baseOwners.matchesLocked = r.homeDestVerifier(stores)
 		}
 		r.owners = baseOwners
