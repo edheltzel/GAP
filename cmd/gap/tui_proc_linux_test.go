@@ -107,6 +107,9 @@ func TestTUIRunProcGroupNeedsCompleteListing(t *testing.T) {
 		{mount + "rw,hidepid=unknown", groupUnobserved},
 		{"28 1 0:6 / /other rw - proc proc rw", groupUnobserved},
 		{mount + "rw,hidepid=ptraceable\n28 1 0:6 / /other rw - proc proc rw", groupUnobserved},
+		{mount + "rw\n28 27 0:6 / /proc/8 rw - tmpfs tmpfs rw", groupUnobserved},
+		{mount + "rw\n28 27 0:6 / /proc/8/stat rw - tmpfs tmpfs rw", groupUnobserved},
+		{mount + "rw\n28 27 0:6 / /proc/sys ro - proc proc rw", groupZombies},
 		{"", groupUnobserved},
 	} {
 		proc := zombieProcFixture(7)

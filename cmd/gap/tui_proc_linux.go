@@ -42,7 +42,16 @@ func procListsAllPIDs(proc fs.FS) bool {
 	for line := range strings.SplitSeq(string(info), "\n") {
 		mount, super, _ := strings.Cut(line, " - ")
 		fields := strings.Fields(mount)
-		if len(fields) < 5 || fields[4] != "/proc" {
+		if len(fields) < 5 {
+			continue
+		}
+		if path, ok := strings.CutPrefix(fields[4], "/proc/"); ok {
+			name, _, _ := strings.Cut(path, "/")
+			if pid, err := strconv.Atoi(name); err == nil && pid > 0 {
+				return false
+			}
+		}
+		if fields[4] != "/proc" {
 			continue
 		}
 		fsys := strings.Fields(super)
