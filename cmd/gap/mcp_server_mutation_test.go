@@ -12,6 +12,22 @@ import (
 	"testing"
 )
 
+func TestMCPServerUnreadableJournalDuringRefSave(t *testing.T) {
+	home := refWriterFixture(t)
+	if err := os.Mkdir(refSavePath(home), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(home, ".gap", "mcp", "operations"), "not a directory")
+	req := gapMutationRequest{Home: home, Operation: "update", ID: "blocked-receipt-lookup", Allowed: true, Confirm: true}
+	r := executeGapMutation(t.Context(), req, func(context.Context) (gapMutationPlan, error) {
+		t.Fatal("preflight ran without checking the receipt")
+		return gapMutationPlan{}, nil
+	})
+	if r.State != "unknown" || !r.Manual || r.RetrySafe || !strings.Contains(r.Message, "Reopen gap tui") {
+		t.Fatalf("lost recovery guidance: %+v", r)
+	}
+}
+
 func TestMCPServerMutationLifecycle(t *testing.T) {
 	for _, action := range []string{"sync", "update", "add", "restore", "doctor"} {
 		for _, fault := range []string{"preflight", "before", "after", "during", "success"} {
