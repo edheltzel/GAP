@@ -59,6 +59,7 @@ type childCmd struct {
 	releaseMutation func()
 	mu              sync.Mutex
 	kill            *time.Timer
+	stopDeadline    time.Time
 	out             io.Closer
 	in              io.Closer
 	killSent        bool
@@ -134,7 +135,7 @@ func (c *childCmd) releaseAfterGroup(gone bool) {
 		return
 	}
 	go func() {
-		for !groupGone(c.Process.Pid, time.Second) {
+		for !groupSettled(c.Process.Pid, time.Second) {
 		}
 		c.releaseMutation()
 	}()
@@ -202,7 +203,8 @@ func (c *childCmd) interrupt() error {
 		return nil
 	}
 	pgid := c.Process.Pid
-	c.kill = time.AfterFunc(tuiStopGrace, func() {
+	c.stopDeadline = time.Now().Add(tuiStopGrace)
+	c.kill = time.AfterFunc(time.Until(c.stopDeadline), func() {
 		c.escalate(pgid)
 	})
 	err := interruptGroup(pgid)
@@ -225,11 +227,12 @@ func (c *childCmd) settle() error {
 		return nil
 	}
 	pgid := c.Process.Pid
+	zombies := confirmedZombieGroup(pgid)
 	c.interrupt()
-	gone := groupGone(pgid, tuiStopGrace)
+	gone := groupGone(pgid, max(0, time.Until(c.stopDeadline)))
 	if !gone {
 		c.escalate(pgid)
-		gone = groupGone(pgid, 2*time.Second)
+		gone = groupSettled(pgid, 2*time.Second)
 	}
 	killSent, signalled := c.disarm()
 	c.releaseAfterGroup(gone)
@@ -242,6 +245,8 @@ func (c *childCmd) settle() error {
 		}
 	case !gone:
 		why = "could not be killed"
+	case zombies:
+		return nil
 	case signalled:
 		why = "its process group was sent an interrupt"
 	default:

@@ -33,6 +33,41 @@ func localProcNamespace(proc fs.FS) bool {
 	return false
 }
 
+func procListsAllPIDs(proc fs.FS) bool {
+	info, err := fs.ReadFile(proc, "self/mountinfo")
+	if err != nil {
+		return false
+	}
+	found := false
+	for line := range strings.SplitSeq(string(info), "\n") {
+		mount, super, _ := strings.Cut(line, " - ")
+		fields := strings.Fields(mount)
+		if len(fields) < 5 {
+			continue
+		}
+		if path, ok := strings.CutPrefix(fields[4], "/proc/"); ok {
+			name, _, _ := strings.Cut(path, "/")
+			if pid, err := strconv.Atoi(name); err == nil && pid > 0 {
+				return false
+			}
+		}
+		if fields[4] != "/proc" {
+			continue
+		}
+		fsys := strings.Fields(super)
+		if found || len(fields) < 6 || fields[3] != "/" || len(fsys) != 3 || fsys[0] != "proc" {
+			return false
+		}
+		for opt := range strings.SplitSeq(fsys[2], ",") {
+			if name, value, _ := strings.Cut(opt, "="); name == "hidepid" && value != "off" && value != "0" {
+				return false
+			}
+		}
+		found = true
+	}
+	return found
+}
+
 func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {
 	if !localProcNamespace(proc) {
 		return groupUnobserved
@@ -84,7 +119,7 @@ func linuxObserveGroup(proc fs.FS, pgid int) groupObservation {
 			}
 		}
 	}
-	if incomplete {
+	if incomplete || (result == groupZombies && !procListsAllPIDs(proc)) {
 		return groupUnobserved
 	}
 	return result
