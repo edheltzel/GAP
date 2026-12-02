@@ -78,6 +78,7 @@ type handedBackMsg struct {
 // handoff runs a gap command on the real terminal, so its picker, progress bar, and prompts work, then waits for enter.
 type handoff struct {
 	cmd      *exec.Cmd
+	locks    *retainedMutation
 	in       io.Reader
 	out, err io.Writer
 	after    func(error) string
@@ -98,12 +99,12 @@ func (h *handoff) Run() error {
 	if len(h.cmd.Args) > 1 {
 		fmt.Fprintf(h.out, "gap %s\n\n", h.cmd.Args[1])
 	}
-	runErr := terminalMutation.runForeground(ctx, h.cmd)
+	runErr := h.locks.runForeground(ctx, h.cmd)
 	stop()
 	if h.after != nil {
 		h.note = h.after(runErr)
 	}
-	if warning := terminalMutation.warning(); warning != "" {
+	if warning := h.locks.warning(); warning != "" {
 		fmt.Fprintln(h.out, warning)
 	}
 	fmt.Fprint(h.out, "\nPress enter to return to gap tui.")
@@ -134,8 +135,6 @@ func lockTUICommand(ctx context.Context, cmd *exec.Cmd) (func(), error) {
 	return nil, nil
 }
 
-var terminalMutation retainedMutation
-
 type retainedMutation struct {
 	mu      sync.Mutex
 	pgid    int
@@ -147,21 +146,27 @@ func (l *retainedMutation) hold(pgid int, release func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.pgid, l.release = pgid, release
+	quiet := false
 	l.timer = time.AfterFunc(time.Second, func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		if l.pgid != pgid {
 			return
 		}
-		if groupGone(pgid, 0) {
+		settled := groupSettled(pgid, 0)
+		if settled && (quiet || groupGone(pgid, 0)) {
 			l.clear()
 		} else {
+			quiet = settled
 			l.timer.Reset(time.Second)
 		}
 	})
 }
 
 func (l *retainedMutation) warning() string {
+	if l == nil {
+		return ""
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.pgid == 0 {
@@ -358,7 +363,6 @@ type execRunner struct {
 func (r *execRunner) wait() {
 	r.batch.Wait()
 	r.locks.close()
-	terminalMutation.close()
 }
 
 func (r *execRunner) cancel() {

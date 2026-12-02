@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/fstest"
@@ -22,6 +24,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 const exitedLeaderHook = "gap-test-exited-thread-leader"
@@ -240,6 +244,49 @@ func waitZombie(t *testing.T, pid, pgid int) {
 	}
 }
 
+func TestTUIRunReapsOnlyItsExitedLeader(t *testing.T) {
+	leader := &childCmd{Cmd: exec.Command("/bin/cat")}
+	in, err := leader.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := leader.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		if leader.ProcessState == nil {
+			leader.Wait()
+		}
+	})
+	other := exec.Command("/bin/sh", "-c", "exit 17")
+	ownGroup(other)
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if other.ProcessState == nil {
+			other.Wait()
+		}
+	})
+	waitZombie(t, other.Process.Pid, other.Process.Pid)
+	probed := make(chan struct{})
+	go func() { reapExitedLeader(leader); close(probed) }()
+	select {
+	case <-probed:
+	case <-time.After(time.Second):
+		in.Close()
+		<-probed
+		t.Fatal("another zombie made the probe wait on a live leader")
+	}
+	if leader.ProcessState != nil {
+		t.Fatal("live leader was reaped")
+	}
+	if err := other.Wait(); err == nil || other.ProcessState == nil || other.ProcessState.ExitCode() != 17 {
+		t.Fatalf("unrelated exit status lost: %v", err)
+	}
+}
+
 func TestTUIRunRetainedMutationLock(t *testing.T) {
 	const key = "GAP_TEST_ZOMBIE_GROUP"
 	if arg := os.Getenv(key); arg != "" {
@@ -261,8 +308,25 @@ func TestTUIRunRetainedMutationLock(t *testing.T) {
 		return
 	}
 	useFilteredProc(t)
-	for _, scenario := range []string{"reap", "quit", "handoff-quit"} {
+	for _, scenario := range []string{"reap", "visible", "quit", "handoff-quit"} {
 		t.Run(scenario, func(t *testing.T) {
+			const driver = "GAP_TEST_RETAINED_PTY"
+			terminal := scenario == "handoff-quit"
+			if terminal && os.Getenv(driver) != "1" {
+				checkRetainedTerminal(t, driver)
+				return
+			}
+			var visible atomic.Bool
+			if scenario == "visible" {
+				original := observeGroup
+				observeGroup = func(pgid int) groupObservation {
+					if visible.Load() {
+						return linuxObserveGroup(zombieProcFixture(pgid), pgid)
+					}
+					return original(pgid)
+				}
+				t.Cleanup(func() { observeGroup = original })
+			}
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			script := filepath.Join(home, "job")
@@ -276,12 +340,22 @@ func TestTUIRunRetainedMutationLock(t *testing.T) {
 			m := newTUIModel(home, t.TempDir(), "", darkPalette)
 			runner := m.runner.(*execRunner)
 			done := make(chan error, 1)
-			var terminal bytes.Buffer
-			if scenario == "handoff-quit" {
-				h := &handoff{cmd: exec.Command(script, "check"), in: strings.NewReader("\n"), out: &terminal, err: &terminal}
-				go func() { done <- h.Run() }()
+			finished := make(chan struct{})
+			ready := sync.OnceFunc(func() { write(t, filepath.Join(home, "ready"), "") })
+			t.Cleanup(func() {
+				ready()
+				runner.cancel()
+				<-finished
+				runner.wait()
+			})
+			if terminal {
+				h := &handoff{cmd: exec.Command(script, "check"), locks: m.retainedLock(), in: os.Stdin, out: os.Stdout, err: os.Stderr}
+				go func() { defer close(finished); done <- h.Run() }()
 			} else {
 				runner.start([]tuiJob{{args: []string{"check"}}}, func(msg tea.Msg) {
+					if _, ok := msg.(jobsFinishedMsg); ok {
+						close(finished)
+					}
 					if job, ok := msg.(jobDoneMsg); ok {
 						done <- job.err
 					}
@@ -296,8 +370,14 @@ func TestTUIRunRetainedMutationLock(t *testing.T) {
 				}
 				time.Sleep(time.Millisecond)
 			}
+			if terminal {
+				fg, err := unix.IoctlGetInt(0, unix.TIOCGPGRP)
+				if err != nil || strconv.Itoa(fg) != pgid {
+					t.Fatalf("terminal not handed to group %s: %d %v", pgid, fg, err)
+				}
+			}
 			finishParent := holdGroupZombie(t, key, pgid)
-			write(t, filepath.Join(home, "ready"), "")
+			ready()
 			select {
 			case err := <-done:
 				if err == nil || !strings.Contains(err.Error(), "SIGKILL") {
@@ -306,8 +386,11 @@ func TestTUIRunRetainedMutationLock(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("unconfirmed group blocked the TUI")
 			}
-			if scenario == "handoff-quit" && !strings.Contains(terminal.String(), "group "+pgid+" exit unconfirmed") {
-				t.Error(terminal.String())
+			if terminal {
+				fg, err := unix.IoctlGetInt(0, unix.TIOCGPGRP)
+				if err != nil || fg != unix.Getpgrp() {
+					t.Fatalf("terminal not restored: %d %v", fg, err)
+				}
 			}
 			for _, mode := range []tuiMode{modeSummary, modeBrowse} {
 				m.mode, m.width = mode, 42
@@ -324,7 +407,12 @@ func TestTUIRunRetainedMutationLock(t *testing.T) {
 				}
 				t.Fatal("lock not retained", err)
 			}
-			if scenario != "reap" {
+			m.mode = modeSummary
+			m.render()
+			height := m.vp.Height()
+			if scenario == "visible" {
+				visible.Store(true)
+			} else if scenario != "reap" {
 				runner.cancel()
 				runner.wait()
 				m.children.close()
@@ -342,10 +430,50 @@ func TestTUIRunRetainedMutationLock(t *testing.T) {
 				}
 				time.Sleep(20 * time.Millisecond)
 			}
-			if strings.Contains(m.render(), "Lock held") {
-				t.Error("stale lock status")
+			if strings.Contains(m.render(), "Lock held") || m.vp.Height() <= height {
+				t.Error("cleared warning did not return the rows to the summary")
 			}
 		})
+	}
+}
+
+func checkRetainedTerminal(t *testing.T, driver string) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestTUIRunRetainedMutationLock$/^handoff-quit$")
+	cmd.Env = append(os.Environ(), driver+"=1")
+	tty, err := pty.Start(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tty.Close()
+	defer func() {
+		if cmd.ProcessState == nil {
+			cancel()
+			cmd.Wait()
+		}
+	}()
+	r := bufio.NewReader(tty)
+	var text strings.Builder
+	for !strings.HasSuffix(text.String(), "Press enter to return to gap tui.") {
+		part, err := r.ReadString('.')
+		text.WriteString(part)
+		if err != nil {
+			t.Fatalf("no Enter prompt: %s %v", text.String(), err)
+		}
+	}
+	if !strings.Contains(text.String(), "exit unconfirmed. Quit and reopen gap to release it.") {
+		t.Error(text.String())
+	}
+	if _, err := io.WriteString(tty, "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(&text, r); err != nil && !errors.Is(err, syscall.EIO) {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(text.String(), err)
 	}
 }
 

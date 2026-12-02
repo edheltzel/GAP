@@ -34,11 +34,15 @@ func (m *tuiModel) bodyHeight() int {
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
 
-func (m *tuiModel) lockWarning() string {
-	text := terminalMutation.warning()
-	if r, ok := m.runner.(*execRunner); ok && text == "" {
-		text = r.locks.warning()
+func (m *tuiModel) retainedLock() *retainedMutation {
+	if r, ok := m.runner.(*execRunner); ok {
+		return &r.locks
 	}
+	return nil
+}
+
+func (m *tuiModel) lockWarning() string {
+	text := m.retainedLock().warning()
 	if text == "" {
 		return ""
 	}
@@ -85,19 +89,17 @@ func (m *tuiModel) listWidth() int {
 func (m *tuiModel) running() bool { return m.mode == modeRun || m.mode == modeAsk }
 
 func (m *tuiModel) refreshPane() {
-	inner := m.bodyHeight() - 3
+	m.sizePaneHeight()
 	switch {
 	case m.running() || m.mode == modeSummary:
 		if m.stacked() {
 			m.vp.SetWidth(max(m.width-4, 1))
-			m.vp.SetHeight(max(inner-1, 1))
 		} else {
 			w := m.runListWidth()
 			if m.mode == modeSummary {
 				w = m.listWidth()
 			}
 			m.vp.SetWidth(max(m.width-w-4, 1))
-			m.vp.SetHeight(inner)
 		}
 		if m.jobSel < len(m.jobs) {
 			j := m.jobs[m.jobSel]
@@ -112,11 +114,9 @@ func (m *tuiModel) refreshPane() {
 		}
 	case m.mode == modeDetail:
 		m.vp.SetWidth(max(m.width-4, 1))
-		m.vp.SetHeight(inner + 1)
 		m.vp.SetContentLines(m.wrapLines(m.detailLines()))
 	case m.tab == tabStatus:
 		m.vp.SetWidth(max(m.width-4, 1))
-		m.vp.SetHeight(inner + 1)
 		m.vp.SetContentLines(strings.Split(m.status, "\n"))
 	}
 }
@@ -194,7 +194,25 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", int(d.Minutes()), int(d.Seconds())%60)
 }
 
+func (m *tuiModel) sizePaneHeight() {
+	height := m.bodyHeight() - 3
+	switch {
+	case m.running() || m.mode == modeSummary:
+		if m.stacked() {
+			height = max(height-1, 1)
+		}
+	case m.mode == modeDetail || m.tab == tabStatus:
+		height++
+	default:
+		return
+	}
+	if m.vp.Height() != height {
+		m.vp.SetHeight(height)
+	}
+}
+
 func (m *tuiModel) render() string {
+	m.sizePaneHeight()
 	m.help.SetWidth(max(m.width-1, 1))
 	fit := func(s string) string { return ansi.Truncate(s, m.width, "\u2026") }
 	if m.running() || m.mode == modeSummary {
