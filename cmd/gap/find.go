@@ -237,10 +237,17 @@ func buildSegment(pkg, root, scope string, skills []indexSkill, emb find.Embedde
 	return seg, nil
 }
 
-// buildIndex rebuilds the home scope and projectRoot's scope from the packages in d.
-// A package in d without a verified store keeps its earlier segments, marked stale.
-// A package missing from d keeps its segments only when keep names it.
-func buildIndex(home, projectRoot string, d distro, pins map[string]lockEntryM1, emb find.Embedder, keep map[string]bool) (indexStats, error) {
+type indexView struct {
+	d    distro
+	pins map[string]lockEntryM1
+}
+
+// buildIndex rebuilds the home scope from the global view and projectRoot's scope from the project view.
+// The home scope never takes a project's overrides; the project scope hides each package whose home
+// placements differ in its view and carries that view's segments instead.
+// A package without a verified store keeps its earlier segments, marked stale.
+// A package missing from a view keeps its segments only when keep names it.
+func buildIndex(home, projectRoot string, global, local indexView, emb find.Embedder, keep map[string]bool) (indexStats, error) {
 	var stats indexStats
 	scope, err := readFindScope(home)
 	if err != nil {
@@ -265,75 +272,134 @@ func buildIndex(home, projectRoot string, d distro, pins map[string]lockEntryM1,
 		scopes = append(scopes, find.ProjectScope(projectRoot))
 	}
 	next := map[string][]string{}
-	for _, s := range scopes {
+	placed := map[string]bool{}
+	packages := map[string]bool{}
+	stale := map[string]bool{}
+	retain := func(s, id string) bool {
+		kept := false
 		for _, key := range m.Scopes[s] {
-			pkg := m.Segments[key].Pkg
-			if _, listed := d.Components[pkg]; !listed && keep[pkg] {
-				next[s] = append(next[s], key)
-			}
-		}
-	}
-	for _, id := range sortedIDs(d.Components) {
-		c := d.Components[id]
-		if c.Disabled {
-			continue
-		}
-		pin, pinned := pins[id]
-		if c.Store == "" || !pinned {
-			kept := false
-			for _, s := range scopes {
-				for _, key := range m.Scopes[s] {
-					if info := m.Segments[key]; info.Pkg == id {
-						info.Stale = true
-						m.Segments[key] = info
-						next[s] = append(next[s], key)
-						kept = true
-					}
-				}
-			}
-			if kept {
-				stats.Stale++
-			}
-			continue
-		}
-		stats.Packages++
-		for _, e := range selectedEntries(c, c.Store, projectRoot) {
-			s := find.HomeScope
-			if e.Project != "" {
-				s = find.ProjectScope(e.Project)
-			}
-			skills := resolveIndexSkills(e)
-			refs := make([]find.SkillRef, len(skills))
-			for i, sk := range skills {
-				refs[i] = sk.ref
-			}
-			key := find.Key(find.KeyInput{Pkg: id, Commit: pin.Commit, Tree: pin.Tree, SkillPath: e.SkillPath, Discover: e.discovery != nil, From: e.From, Skills: refs, Scope: scope, Model: model})
-			if info, ok := m.Segments[key]; ok && info.Pkg == id && find.HasSegment(dir, key) {
-				info.Stale = false
+			if info := m.Segments[key]; info.Pkg == id {
+				info.Stale = true
 				m.Segments[key] = info
 				next[s] = append(next[s], key)
-				stats.Reused++
-				continue
+				kept = true
 			}
-			seg, err := buildSegment(id, e.Path, scope, skills, emb)
-			if err != nil {
-				return stats, fmt.Errorf("%s: %w", id, err)
-			}
-			if len(seg.Chunks) == 0 {
-				continue
-			}
-			if err := find.WriteSegment(dir, key, seg); err != nil {
-				return stats, err
-			}
-			vectors := find.NoVectors
-			if seg.Vectors != nil {
-				vectors = model
-			}
-			m.Segments[key] = find.SegmentInfo{Pkg: id, Commit: pin.Commit, Skills: slices.Clone(e.Skills), Vectors: vectors, Chunks: len(seg.Chunks)}
-			next[s] = append(next[s], key)
-			stats.Rebuilt++
 		}
+		return kept
 	}
+	place := func(id string, pin lockEntryM1, e manifestEntry) (string, error) {
+		skills := resolveIndexSkills(e)
+		refs := make([]find.SkillRef, len(skills))
+		for i, sk := range skills {
+			refs[i] = sk.ref
+		}
+		key := find.Key(find.KeyInput{Pkg: id, Commit: pin.Commit, Tree: pin.Tree, SkillPath: e.SkillPath, Discover: e.discovery != nil, From: e.From, Skills: refs, Scope: scope, Model: model})
+		if placed[key] {
+			return key, nil
+		}
+		if info, ok := m.Segments[key]; ok && info.Pkg == id && find.HasSegment(dir, key) {
+			info.Stale = false
+			m.Segments[key] = info
+			placed[key] = true
+			stats.Reused++
+			return key, nil
+		}
+		seg, err := buildSegment(id, e.Path, scope, skills, emb)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", id, err)
+		}
+		if len(seg.Chunks) == 0 {
+			return "", nil
+		}
+		if err := find.WriteSegment(dir, key, seg); err != nil {
+			return "", err
+		}
+		vectors := find.NoVectors
+		if seg.Vectors != nil {
+			vectors = model
+		}
+		m.Segments[key] = find.SegmentInfo{Pkg: id, Commit: pin.Commit, Skills: slices.Clone(e.Skills), Vectors: vectors, Chunks: len(seg.Chunks)}
+		placed[key] = true
+		stats.Rebuilt++
+		return key, nil
+	}
+	homeKeys := func(v indexView, root, s string) (map[string][]string, map[string]bool, error) {
+		keys := map[string][]string{}
+		staleIDs := map[string]bool{}
+		for _, key := range m.Scopes[s] {
+			pkg := m.Segments[key].Pkg
+			if _, listed := v.d.Components[pkg]; !listed && keep[pkg] {
+				next[s] = append(next[s], key)
+			}
+		}
+		for _, id := range sortedIDs(v.d.Components) {
+			c := v.d.Components[id]
+			if c.Disabled {
+				continue
+			}
+			pin, pinned := v.pins[id]
+			if c.Store == "" || !pinned {
+				staleIDs[id] = true
+				if retain(s, id) && !stale[id] {
+					stale[id] = true
+					stats.Stale++
+				}
+				continue
+			}
+			packages[id] = true
+			keys[id] = []string{}
+			for _, e := range selectedEntries(c, c.Store, root) {
+				if root == "" && e.Project != "" {
+					continue
+				}
+				key, err := place(id, pin, e)
+				if err != nil {
+					return nil, nil, err
+				}
+				if key == "" {
+					continue
+				}
+				if e.Project != "" {
+					next[s] = append(next[s], key)
+				} else {
+					keys[id] = append(keys[id], key)
+				}
+			}
+			slices.Sort(keys[id])
+		}
+		return keys, staleIDs, nil
+	}
+	globalKeys, globalStale, err := homeKeys(global, "", find.HomeScope)
+	if err != nil {
+		return stats, err
+	}
+	for _, keys := range globalKeys {
+		next[find.HomeScope] = append(next[find.HomeScope], keys...)
+	}
+	var hidden []string
+	if projectRoot != "" {
+		ps := find.ProjectScope(projectRoot)
+		localKeys, localStale, err := homeKeys(local, projectRoot, ps)
+		if err != nil {
+			return stats, err
+		}
+		ids := map[string]bool{}
+		for id := range globalKeys {
+			ids[id] = true
+		}
+		for id := range localKeys {
+			ids[id] = true
+		}
+		for id := range ids {
+			if globalStale[id] || localStale[id] || slices.Equal(globalKeys[id], localKeys[id]) {
+				continue
+			}
+			hidden = append(hidden, id)
+			next[ps] = append(next[ps], localKeys[id]...)
+		}
+		m.SetHidden(ps, hidden)
+	}
+	stats.Packages = len(packages)
 	for _, s := range scopes {
 		m.SetScope(s, next[s])
 	}
@@ -357,8 +423,36 @@ func buildIndex(home, projectRoot string, d distro, pins map[string]lockEntryM1,
 	return stats, nil
 }
 
+// dropFromIndex removes a package's segments from every scope after it is removed.
+func dropFromIndex(home, id string) error {
+	dir := indexDir(home)
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	unlock, err := find.Lock(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := find.ReadManifest(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !m.DropPackage(id) {
+		return nil
+	}
+	if err := find.WriteManifest(dir, m); err != nil {
+		return err
+	}
+	_, err = find.GC(dir, m)
+	return err
+}
+
 // indexAfterSync refreshes the search index for the packages this sync selected. It never
-// downloads the model and never fails the sync: an error is one line, or an issue in agent mode.
+// downloads the model and never fails the sync: an error is a warning line plus a reindex next step.
 func indexAfterSync(home, projectRoot string, d distro, pins map[string]lockEntryM1) bool {
 	err := func() error {
 		repoRoot, err := sourceRoot()
@@ -375,17 +469,20 @@ func indexAfterSync(home, projectRoot string, d distro, pins map[string]lockEntr
 				keep[id] = true
 			}
 		}
+		global, glk, err := effectivePinsWith(repoRoot, home, "", "", newStoreCache())
+		if err != nil {
+			return err
+		}
 		emb, _ := newEmbedder(modelsDir(home))
-		_, err = buildIndex(home, projectRoot, d, pins, emb, keep)
+		_, err = buildIndex(home, projectRoot, indexView{global, glk.Components}, indexView{d, pins}, emb, keep)
 		return err
 	}()
 	if err == nil {
 		return true
 	}
 	msg := "search index: " + err.Error()
-	if agentMode() {
-		raise(&axiError{Code: codeIO, Message: msg, Hint: "gap reindex rebuilds the search index", RetryCmd: retryCmd("reindex")})
-	} else if !activeProgress.println(msg) {
+	noteNext([]string{"gap reindex    " + msg})
+	if !activeProgress.println(msg) {
 		fmt.Fprintln(os.Stderr, msg)
 	}
 	return false
@@ -405,7 +502,13 @@ func runReindex(ctx context.Context, noModel bool) error {
 		return err
 	}
 	stop := beginWorking("Reading packages")
-	d, lk, err := effectivePinsWith(repoRoot, home, projectRoot, "", newStoreCache())
+	stores := newStoreCache()
+	d, lk, err := effectivePinsWith(repoRoot, home, projectRoot, "", stores)
+	var global distro
+	var glk lockFile
+	if err == nil {
+		global, glk, err = effectivePinsWith(repoRoot, home, "", "", stores)
+	}
 	stop.end()
 	if err != nil {
 		return err
@@ -424,7 +527,7 @@ func runReindex(ctx context.Context, noModel bool) error {
 	}
 	emb, reason := newEmbedder(models)
 	stats, err := spin("Building the search index", func() (indexStats, error) {
-		return buildIndex(home, projectRoot, d, lk.Components, emb, nil)
+		return buildIndex(home, projectRoot, indexView{global, glk.Components}, indexView{d, lk.Components}, emb, nil)
 	})
 	if err != nil {
 		return err
@@ -508,6 +611,18 @@ func rankText(r *int) string {
 	return strconv.Itoa(*r)
 }
 
+func findCell(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch r {
+		case '\t':
+			return ' '
+		case '\x1b':
+			return -1
+		}
+		return r
+	}, sanitizeMetadata(s))
+}
+
 func printFind(out *report, res findResult) {
 	out.title("gap find", strconv.Quote(res.Query))
 	if res.Vector == find.VectorOff {
@@ -519,7 +634,7 @@ func printFind(out *report, res findResult) {
 		if h.Stale {
 			skill += " (stale)"
 		}
-		rows = append(rows, []string{strconv.Itoa(h.Rank), h.Package, skill, h.Path, h.Heading, fmt.Sprintf("%.4f", h.RRF), rankText(h.BM25), rankText(h.Vector)})
+		rows = append(rows, []string{strconv.Itoa(h.Rank), findCell(h.Package), findCell(skill), findCell(h.Path), findCell(h.Heading), fmt.Sprintf("%.4f", h.RRF), rankText(h.BM25), rankText(h.Vector)})
 	}
 	if !out.tty {
 		for _, row := range rows {

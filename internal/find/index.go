@@ -101,6 +101,7 @@ type Manifest struct {
 	BuiltAt  time.Time              `json:"built_at"`
 	Scopes   map[string][]string    `json:"scopes"`
 	Segments map[string]SegmentInfo `json:"segments"`
+	Hidden   map[string][]string    `json:"hidden,omitempty"`
 }
 
 func NewManifest() *Manifest {
@@ -116,6 +117,41 @@ func (m *Manifest) SetScope(scope string, keys []string) {
 	} else {
 		m.Scopes[scope] = keys
 	}
+}
+
+// SetHidden names the packages whose home segments the scope's view replaces or leaves out.
+func (m *Manifest) SetHidden(scope string, pkgs []string) {
+	pkgs = slices.Clone(pkgs)
+	slices.Sort(pkgs)
+	pkgs = slices.Compact(pkgs)
+	if len(pkgs) == 0 {
+		delete(m.Hidden, scope)
+		return
+	}
+	if m.Hidden == nil {
+		m.Hidden = map[string][]string{}
+	}
+	m.Hidden[scope] = pkgs
+}
+
+// DropPackage removes every segment of pkg from every scope.
+func (m *Manifest) DropPackage(pkg string) bool {
+	dropped := false
+	for scope, keys := range m.Scopes {
+		kept := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return m.Segments[k].Pkg == pkg })
+		if len(kept) != len(keys) {
+			dropped = true
+			m.SetScope(scope, kept)
+		}
+	}
+	for scope, pkgs := range m.Hidden {
+		if slices.Contains(pkgs, pkg) {
+			dropped = true
+			m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return p == pkg }))
+		}
+	}
+	m.prune()
+	return dropped
 }
 
 func (m *Manifest) referenced() map[string]bool {
@@ -257,13 +293,21 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 	var notes []string
 	idx := &Loaded{}
 	seen := map[string]bool{}
+	hidden := map[string]bool{}
+	for _, scope := range scopes {
+		if scope != HomeScope {
+			for _, pkg := range m.Hidden[scope] {
+				hidden[pkg] = true
+			}
+		}
+	}
 	for _, scope := range scopes {
 		for _, key := range m.Scopes[scope] {
-			if seen[key] {
+			info := m.Segments[key]
+			if seen[key] || (scope == HomeScope && hidden[info.Pkg]) {
 				continue
 			}
 			seen[key] = true
-			info := m.Segments[key]
 			seg, err := readSegment(dir, key)
 			if err != nil {
 				notes = append(notes, fmt.Sprintf("skipped segment %s (%s): %v", key, info.Pkg, err))
