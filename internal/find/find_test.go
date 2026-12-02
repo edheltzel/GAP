@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -491,6 +492,41 @@ func TestLoadSkipsCorruptSegment(t *testing.T) {
 	}
 	if len(notes) != 1 || !strings.Contains(notes[0], keys["broken"]) || !strings.Contains(notes[0], "broken") {
 		t.Fatalf("notes = %v", notes)
+	}
+}
+
+func TestIndexIsOwnerOnly(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX modes")
+	}
+	dir := filepath.Join(t.TempDir(), "index")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := writeIndex(t, dir, map[string]Segment{
+		"private": {Chunks: []Chunk{{Pkg: "private", Skill: "p", Text: "secret"}}},
+	}, map[string]string{"private": NoVectors})
+	unlock()
+	want := map[string]os.FileMode{
+		dir:                               0o700,
+		filepath.Join(dir, "lock"):        0o600,
+		layout(dir):                       0o700,
+		segmentsDir(dir):                  0o700,
+		manifestPath(dir):                 0o600,
+		segmentPath(dir, keys["private"]): 0o600,
+	}
+	for path, mode := range want {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != mode {
+			t.Errorf("%s: mode %o, want %o", path, got, mode)
+		}
 	}
 }
 
