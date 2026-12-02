@@ -20,7 +20,7 @@ func init() {
 				return true
 			}
 		}
-		return false
+		return observedNormalizationSensitivity(root, f)
 	}
 	commandDirCaseSensitive = func(root *os.Root) bool {
 		f, err := root.Open(".")

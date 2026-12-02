@@ -24,11 +24,11 @@ func TestMCPServerUnknownCommandDirectory(t *testing.T) {
 }
 
 func TestMCPServerCommandDestinationEquivalence(t *testing.T) {
-	for _, pair := range [][2]string{{"Guide.md", "guide.md"}, {"Σ.md", "ς.md"}} {
+	for _, pair := range [][2]string{{"Guide.md", "guide.md"}, {"Σ.md", "ς.md"}, {"Café.md", "Cafe\u0301.md"}} {
 		t.Run(pair[0], func(t *testing.T) {
 			a, base := mcpReadFixture(t)
 			home := a.Project.Home
-			for _, probe := range commandDests(home, "CaseProbe") {
+			for _, probe := range commandDests(home, "CaséProbe") {
 				write(t, probe, "probe")
 			}
 			dests := commandDests(home, pair[0])

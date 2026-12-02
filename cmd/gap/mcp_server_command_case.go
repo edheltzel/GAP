@@ -13,12 +13,27 @@ var commandDirCaseSensitive = func(*os.Root) bool { return false }
 var commandDirNormalizationSensitive = func(*os.Root) bool { return false }
 
 func observedCaseSensitivity(root *os.Root, f *os.File) bool {
+	return observedCommandSpelling(root, f, func(name string) string {
+		if other := strings.ToUpper(name); other != name {
+			return other
+		}
+		return strings.ToLower(name)
+	})
+}
+
+func observedNormalizationSensitivity(root *os.Root, f *os.File) bool {
+	return observedCommandSpelling(root, f, func(name string) string {
+		if other := norm.NFD.String(name); other != name {
+			return other
+		}
+		return norm.NFC.String(name)
+	})
+}
+
+func observedCommandSpelling(root *os.Root, f *os.File, alternate func(string) string) bool {
 	names, _ := f.Readdirnames(64)
 	for _, name := range names {
-		other := strings.ToUpper(name)
-		if other == name {
-			other = strings.ToLower(name)
-		}
+		other := alternate(name)
 		if other == name {
 			continue
 		}
