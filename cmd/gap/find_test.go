@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"hash/fnv"
@@ -171,7 +172,7 @@ func (e *findEnv) segmentFiles(t *testing.T) int {
 
 func (e *findEnv) build(t *testing.T, d distro, pins map[string]lockEntryM1, emb find.Embedder) indexStats {
 	t.Helper()
-	stats, err := buildIndex(e.home, e.project, d, pins, emb, nil)
+	stats, err := buildIndex(e.home, e.project, indexView{d, pins}, indexView{d, pins}, emb, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -478,5 +479,112 @@ func TestFindRealModel(t *testing.T) {
 	res, raw := decodeData[findResult](t, env)
 	if code != 0 || res.Vector != find.VectorOn || len(res.Results) == 0 || res.Results[0].Skill != "do-review" || res.Results[0].Vector == nil {
 		t.Fatalf("real model find: code %d data %s", code, raw)
+	}
+}
+
+func TestSyncIndexWarningKeepsAgentSyncOK(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	write(t, findConfig(e.home), "scope = \"bogus\"\n")
+	var env axiEnvelope
+	var code int
+	captureStd(t, func() { env, _, code = agentRun(t, rootCmd(), "sync", "--yes", "--format", "json") })
+	if code != 0 || !env.OK || env.Error != nil {
+		t.Fatalf("index warning failed the sync: exit %d ok %v error %+v", code, env.OK, env.Error)
+	}
+	if !slices.ContainsFunc(env.NextSteps, func(n nextStep) bool {
+		return strings.HasPrefix(n.Cmd, "gap reindex") && strings.Contains(n.Why, "search index")
+	}) {
+		t.Fatalf("no reindex hint in next steps: %+v", env.NextSteps)
+	}
+}
+
+func TestPrintFindNeutralizesPackageText(t *testing.T) {
+	hit := findHit{Rank: 1, Package: "tools", Skill: "do-todo", Path: "notes\t.md", Heading: "Plan\x1b]0;owned\x07\tnext\x1b[2J\nend\x1b", RRF: 0.5}
+	for _, tty := range []bool{false, true} {
+		var buf bytes.Buffer
+		printFind(&report{out: &buf, tty: tty, plain: true}, findResult{Query: "plan", Vector: find.VectorOn, Results: []findHit{hit}})
+		got := buf.String()
+		if strings.ContainsAny(got, "\x1b\x07") || strings.Contains(got, "owned") {
+			t.Fatalf("tty=%v: terminal control reached output: %q", tty, got)
+		}
+		if !tty {
+			line := strings.TrimSuffix(got, "\n")
+			if strings.Contains(line, "\n") || len(strings.Split(line, "\t")) != 8 {
+				t.Fatalf("tab-separated row has the wrong shape: %q", got)
+			}
+		}
+	}
+}
+
+func indexedSkills(t *testing.T, home, root string) []string {
+	t.Helper()
+	idx, notes := find.Load(indexDir(home), []string{find.HomeScope, find.ProjectScope(root)})
+	if len(notes) != 0 {
+		t.Fatal(notes)
+	}
+	var names []string
+	if idx != nil {
+		for _, c := range idx.Chunks {
+			names = append(names, c.Skill)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+func TestProjectOverrideStaysInItsProject(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	a := e.project
+	b := gitProject(t, t.TempDir())
+	write(t, projectConfigFile(b), "[components.tools]\nenabled = false\n")
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json"); code != 0 {
+		t.Fatalf("reindex in b: exit %d", code)
+	}
+	if got := indexedSkills(t, e.home, b); !slices.Equal(got, []string{"do-review"}) {
+		t.Fatalf("b disabled tools but sees %v", got)
+	}
+	if got := indexedSkills(t, e.home, a); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("a reindex in b hid a global skill from a: %v", got)
+	}
+	t.Chdir(a)
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json"); code != 0 {
+		t.Fatalf("reindex in a: exit %d", code)
+	}
+	if got := indexedSkills(t, e.home, b); !slices.Equal(got, []string{"do-review"}) {
+		t.Fatalf("reindex in a undid b's override: %v", got)
+	}
+}
+
+func TestDropFromIndexClearsEveryScope(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"a.marker\"]\n")
+	e.sync(t)
+	a := e.project
+	write(t, filepath.Join(a, "a.marker"), "\n")
+	bdir := t.TempDir()
+	write(t, filepath.Join(bdir, "a.marker"), "\n")
+	b := gitProject(t, bdir)
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json"); code != 0 {
+		t.Fatalf("reindex in b: exit %d", code)
+	}
+	t.Chdir(a)
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json"); code != 0 {
+		t.Fatalf("reindex in a: exit %d", code)
+	}
+	for _, root := range []string{a, b} {
+		if got := indexedSkills(t, e.home, root); !slices.Contains(got, "do-extra") {
+			t.Fatalf("%s should see its project skill: %v", root, got)
+		}
+	}
+	if err := dropFromIndex(e.home, "tools"); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{a, b} {
+		if got := indexedSkills(t, e.home, root); !slices.Equal(got, []string{"do-review"}) {
+			t.Fatalf("%s still sees a removed package: %v", root, got)
+		}
+	}
+	if got := e.segmentFiles(t); got != 1 {
+		t.Fatalf("%d segment files after drop, want 1", got)
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/edheltzel/gap/internal/find"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,8 +153,26 @@ func TestUtilityLifecycle(t *testing.T) {
 		t.Fatal("trusted update did not run the hook")
 	}
 
+	indexed := func() bool {
+		m, err := find.ReadManifest(indexDir(home))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, info := range m.Segments {
+			if info.Pkg == "util" {
+				return true
+			}
+		}
+		return false
+	}
+	if !indexed() {
+		t.Fatal("sync did not index util")
+	}
 	write(t, filepath.Join(home, ".claude", "skills", "util-skill", "SKILL.md"), "my edit\n")
 	gap(0, "remove", "util")
+	if indexed() {
+		t.Fatal("remove left util in the search index")
+	}
 	if !took("uninstalled") {
 		t.Fatal("uninstall hook did not run")
 	}

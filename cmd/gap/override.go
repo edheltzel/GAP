@@ -40,7 +40,10 @@ func mergeOverrides(d distro, home, distroRoot, projectRoot, profile string, fil
 }
 
 func mergeProjectOverrides(d distro, distroRoot, projectRoot, profile string, files map[string]string) (distro, error) {
-	paths := []string{projectConfigFile(projectRoot)}
+	var paths []string
+	if projectRoot != "" {
+		paths = append(paths, projectConfigFile(projectRoot))
+	}
 	if profile != "" {
 		if filepath.Base(profile) != profile || profile == "." || profile == ".." {
 			return distro{}, fmt.Errorf("invalid profile %q", profile)
