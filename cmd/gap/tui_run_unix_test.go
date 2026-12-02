@@ -24,6 +24,13 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func testTUILocks(t *testing.T) *retainedMutation {
+	t.Helper()
+	locks := &retainedMutation{}
+	t.Cleanup(locks.close)
+	return locks
+}
+
 func TestTUIForegroundCancellationAtStart(t *testing.T) {
 	for _, before := range []bool{true, false} {
 		ctx, cancel := context.WithCancel(t.Context())
@@ -45,7 +52,7 @@ func TestTUIForegroundCancellationAtStart(t *testing.T) {
 		}
 		wait := c.Wait()
 		stop()
-		if err := c.settle(); err != nil || wait == nil || c.ProcessState == nil {
+		if err := c.settle(testTUILocks(t)); err != nil || wait == nil || c.ProcessState == nil {
 			t.Fatalf("cancel after start: state=%v wait=%v settle=%v", c.ProcessState, wait, err)
 		}
 	}
@@ -125,7 +132,7 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 				if when == "crash" {
 					err = cmd.Run()
 				} else {
-					err = runForeground(ctx, cmd)
+					err = testTUILocks(t).runForeground(ctx, cmd)
 				}
 				w.Close()
 				done <- err
@@ -171,7 +178,7 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 					}
 				}
 				if when == "crash" {
-					if err := runForeground(ctx, exec.Command("true", "update")); err != nil {
+					if err := testTUILocks(t).runForeground(ctx, exec.Command("true", "update")); err != nil {
 						t.Fatal(err)
 					}
 				} else if !errors.Is(err, context.Canceled) {
@@ -299,7 +306,7 @@ func TestTUIRefRecoveryUsesPublicationState(t *testing.T) {
 			if r.Code != "MUTATION_CONFLICT" || r.Mutated {
 				t.Fatalf("MCP did not defer recovery to the local writer: %+v", r)
 			}
-			if err := runForeground(t.Context(), exec.Command("true", "update")); err != nil {
+			if err := testTUILocks(t).runForeground(t.Context(), exec.Command("true", "update")); err != nil {
 				t.Fatal(err)
 			}
 			lk, err := readLock(dir)
@@ -322,7 +329,7 @@ func TestTUIRefTerminalCancellation(t *testing.T) {
 			cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 			cmd.Env = append(os.Environ(), mode+"=saver")
 			var exit *exec.ExitError
-			if err := runForeground(t.Context(), cmd); !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+			if err := testTUILocks(t).runForeground(t.Context(), cmd); !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 				t.Fatalf("stuck foreground saver: %v", err)
 			}
 			return
@@ -392,7 +399,7 @@ func TestMCPServerForegroundStoppedChild(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, script, "update", "--tui-from-ref=old", "--tui-to-ref=new")
-	if e := runForeground(ctx, cmd); e == nil || ctx.Err() != nil {
+	if e := testTUILocks(t).runForeground(ctx, cmd); e == nil || ctx.Err() != nil {
 		t.Fatal("handoff did not cancel a stopped child", e, ctx.Err())
 	}
 	if _, e := os.Stat(filepath.Join(os.Getenv("HOME"), "finished-save")); e != nil {
@@ -424,7 +431,7 @@ func TestMCPServerForegroundTerminalSettlement(t *testing.T) {
 		}
 		defer r.Close()
 		cmd.ExtraFiles = []*os.File{w}
-		e := runForeground(t.Context(), cmd)
+		e := testTUILocks(t).runForeground(t.Context(), cmd)
 		w.Close()
 		if err := r.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 			t.Fatal(err)

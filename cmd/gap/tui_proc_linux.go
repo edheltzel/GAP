@@ -15,6 +15,15 @@ import (
 
 func init() {
 	observeGroup = func(pgid int) groupObservation { return linuxObserveGroup(os.DirFS("/proc"), pgid) }
+	reapExitedLeader = func(c *childCmd) {
+		if c.ProcessState != nil || c.Process == nil {
+			return
+		}
+		var info unix.Siginfo
+		if unix.Waitid(unix.P_PID, c.Process.Pid, &info, unix.WEXITED|unix.WNOHANG|unix.WNOWAIT, nil) == nil && info.Signo != 0 {
+			c.Wait()
+		}
+	}
 	foregroundStopped = func(pid int) bool {
 		var info unix.Siginfo
 		return unix.Waitid(unix.P_PID, pid, &info, unix.WSTOPPED|unix.WNOHANG, nil) == nil && info.Signo != 0
