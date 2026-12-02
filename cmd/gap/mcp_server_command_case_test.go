@@ -9,7 +9,7 @@ import (
 )
 
 func TestMCPServerHistoricalCommandDirectory(t *testing.T) {
-	for _, location := range []string{"former", "active"} {
+	for _, location := range []string{"former", "active", "linked-home"} {
 		t.Run(location, func(t *testing.T) {
 			a, base := mcpReadFixture(t)
 			p := a.Project
@@ -17,6 +17,13 @@ func TestMCPServerHistoricalCommandDirectory(t *testing.T) {
 			historical := filepath.Join(p.Home, "former", "guide.md")
 			if location == "active" {
 				historical = commandDests(p.Home, "guide.md")[0]
+			} else if location == "linked-home" {
+				alias := filepath.Join(base, "home-alias")
+				if err := os.Symlink(p.Home, alias); err != nil {
+					t.Fatal(err)
+				}
+				historical = commandDests(alias, "guide.md")[0]
+				write(t, historical, "previous")
 			}
 			if err := recordOwnership(p.Home, "previous", nil, []string{historical}, ""); err != nil {
 				t.Fatal(err)
@@ -32,7 +39,7 @@ func TestMCPServerHistoricalCommandDirectory(t *testing.T) {
 			if plan.Cleanup != nil {
 				defer plan.Cleanup()
 			}
-			if location == "former" && err != nil || location == "active" && (err == nil || !strings.Contains(err.Error(), "published by both")) {
+			if location == "former" && err != nil || location != "former" && (err == nil || !strings.Contains(err.Error(), "published by both")) {
 				t.Fatalf("%s copy: %v", location, err)
 			}
 		})

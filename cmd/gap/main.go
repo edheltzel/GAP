@@ -483,7 +483,7 @@ func checkCommandClaims(globals []string, d distro, state stateFile, dir string,
 	}
 	for id, entry := range state.Components {
 		for _, path := range entry.Commands {
-			if dir != "" && filepath.Dir(path) != dir {
+			if recorded := filepath.Dir(path); dir != "" && recorded != dir && !sameFile(recorded, dir) {
 				continue
 			}
 			if err := claim(filepath.Base(path), id); err != nil {

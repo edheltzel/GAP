@@ -83,10 +83,13 @@ func (c *gapChanges) commandName(home, dest, name string) string {
 	return p.key(name)
 }
 
-func (c *gapChanges) closeCommandProbes() {
+func (c *gapChanges) closeCommandProbes() error {
+	var err error
 	for _, p := range c.commandProbes {
-		p.close()
+		err = errors.Join(err, p.close())
 	}
+	clear(c.commandProbes)
+	return err
 }
 
 func gapRelative(base, path string) (string, error) {

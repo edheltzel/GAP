@@ -14,11 +14,15 @@ import (
 	"strings"
 )
 
-func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) error {
+func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scratch string, sel gapManageSelection, in gapManageInput) (err error) {
 	ctx = gapRenderContext(ctx)
 	p := a.Project
 	changes := gapChanges{plan: plan, scratch: scratch, targets: map[string]bool{}, approved: map[string]string{}, restore: in.Operation == "restore"}
-	defer changes.closeCommandProbes()
+	defer func() {
+		if e := changes.closeCommandProbes(); e != nil {
+			err = errors.Join(err, fmt.Errorf("clean up command probes: %w", e))
+		}
+	}()
 	previous := map[string]string{}
 	state, err := p.state()
 	if err != nil {

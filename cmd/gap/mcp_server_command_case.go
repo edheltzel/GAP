@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -76,10 +77,11 @@ func (p *commandProbe) key(name string) string {
 	return key
 }
 
-func (p *commandProbe) close() {
+func (p *commandProbe) close() error {
 	if p == nil {
-		return
+		return nil
 	}
+	defer p.parent.Close()
 	for name, original := range p.files {
 		if info, err := p.dir.Lstat(name); err == nil && os.SameFile(info, original) {
 			p.dir.Remove(name)
@@ -87,8 +89,15 @@ func (p *commandProbe) close() {
 	}
 	original, err := p.dir.Stat(".")
 	p.dir.Close()
-	if info, e := p.parent.Lstat(p.name); err == nil && e == nil && os.SameFile(info, original) {
-		p.parent.Remove(p.name)
+	if err != nil {
+		return err
 	}
-	p.parent.Close()
+	info, err := p.parent.Lstat(p.name)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(info, original) {
+		return errors.New("command probe directory changed before cleanup")
+	}
+	return p.parent.Remove(p.name)
 }

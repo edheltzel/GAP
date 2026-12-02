@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestMCPServerCommandProbeCleanupRefusal(t *testing.T) {
+	home := t.TempDir()
+	probe := openCommandProbe(home, ".")
+	if probe == nil {
+		t.Fatal("probe unavailable")
+	}
+	probe.key("guide.md")
+	write(t, filepath.Join(home, probe.name, "unrelated"), "keep")
+	changes := gapChanges{commandProbes: map[string]*commandProbe{home: probe}}
+	if err := changes.closeCommandProbes(); err == nil {
+		t.Fatal("cleanup failure must stop planning")
+	}
+	if readString(t, filepath.Join(home, probe.name, "unrelated")) != "keep" {
+		t.Fatal("cleanup removed an unrelated file")
+	}
+}
+
 func TestMCPServerUnknownCommandDirectory(t *testing.T) {
 	home := t.TempDir()
 	write(t, filepath.Join(home, "blocked"), "not a directory")
