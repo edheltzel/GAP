@@ -60,6 +60,8 @@ func tighten(dir string) error {
 			return err
 		}
 		switch {
+		case d.Type()&fs.ModeSymlink != 0:
+			return fmt.Errorf("%s is a link; remove it and run gap reindex", path)
 		case d.IsDir():
 			return os.Chmod(path, 0o700)
 		case d.Type().IsRegular():

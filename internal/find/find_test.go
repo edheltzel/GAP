@@ -507,6 +507,9 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 	if err := os.WriteFile(old, []byte("cached"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(old, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	for _, d := range []string{dir, layout(dir), segmentsDir(dir)} {
 		if err := os.Chmod(d, 0o755); err != nil {
 			t.Fatal(err)
@@ -549,6 +552,9 @@ func TestLockRefusesLinks(t *testing.T) {
 	if err := os.Mkdir(shared, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	linked := filepath.Join(root, "linked")
 	if err := os.Symlink(shared, linked); err != nil {
 		t.Fatal(err)
@@ -564,19 +570,32 @@ func TestLockRefusesLinks(t *testing.T) {
 	if err := os.WriteFile(target, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Chmod(target, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(target, filepath.Join(dir, "lock")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Lock(dir); err == nil {
 		t.Fatal("Lock followed a linked lock file")
 	}
-	for _, p := range []string{shared, target} {
+	nested := filepath.Join(root, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(shared, layout(nested)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock(nested); err == nil {
+		t.Fatal("Lock accepted a linked layout dir")
+	}
+	for p, mode := range map[string]os.FileMode{shared: 0o755, target: 0o644} {
 		info, err := os.Stat(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if info.Mode().Perm() == 0o700 || info.Mode().Perm() == 0o600 {
-			t.Errorf("%s: mode changed to %o", p, info.Mode().Perm())
+		if got := info.Mode().Perm(); got != mode {
+			t.Errorf("%s: mode %o, want %o", p, got, mode)
 		}
 	}
 }
