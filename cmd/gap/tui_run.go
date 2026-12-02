@@ -50,8 +50,9 @@ type statusTextMsg struct {
 }
 
 var (
-	tuiExecutable = os.Executable
-	tuiStopGrace  = 5 * time.Second
+	tuiExecutable    = os.Executable
+	tuiStopGrace     = 5 * time.Second
+	reapExitedLeader = func(*childCmd) {}
 )
 
 type childCmd struct {
@@ -77,6 +78,7 @@ type handedBackMsg struct {
 // handoff runs a gap command on the real terminal, so its picker, progress bar, and prompts work, then waits for enter.
 type handoff struct {
 	cmd      *exec.Cmd
+	locks    *retainedMutation
 	in       io.Reader
 	out, err io.Writer
 	after    func(error) string
@@ -97,10 +99,13 @@ func (h *handoff) Run() error {
 	if len(h.cmd.Args) > 1 {
 		fmt.Fprintf(h.out, "gap %s\n\n", h.cmd.Args[1])
 	}
-	runErr := runForeground(ctx, h.cmd)
+	runErr := h.locks.runForeground(ctx, h.cmd)
 	stop()
 	if h.after != nil {
 		h.note = h.after(runErr)
+	}
+	if warning := h.locks.warning(); warning != "" {
+		fmt.Fprintln(h.out, warning)
 	}
 	fmt.Fprint(h.out, "\nPress enter to return to gap tui.")
 	buf := make([]byte, 1)
@@ -130,19 +135,58 @@ func lockTUICommand(ctx context.Context, cmd *exec.Cmd) (func(), error) {
 	return nil, nil
 }
 
-func (c *childCmd) releaseAfterGroup(gone bool) {
-	if c.releaseMutation == nil {
-		return
-	}
-	if gone || c.Process == nil {
-		c.releaseMutation()
-		return
-	}
-	go func() {
-		for !groupSettled(c.Process.Pid, time.Second) {
+type retainedMutation struct {
+	mu      sync.Mutex
+	pgid    int
+	release func()
+	timer   *time.Timer
+}
+
+func (l *retainedMutation) hold(pgid int, release func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pgid, l.release = pgid, release
+	quiet := false
+	l.timer = time.AfterFunc(time.Second, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.pgid != pgid {
+			return
 		}
-		c.releaseMutation()
-	}()
+		settled := groupSettled(pgid, 0)
+		if settled && (quiet || groupGone(pgid, 0)) {
+			l.clear()
+		} else {
+			quiet = settled
+			l.timer.Reset(time.Second)
+		}
+	})
+}
+
+func (l *retainedMutation) warning() string {
+	if l == nil {
+		return ""
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.pgid == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Lock held: group %d exit unconfirmed. Quit and reopen gap to release it.", l.pgid)
+}
+
+func (l *retainedMutation) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.clear()
+}
+
+func (l *retainedMutation) clear() {
+	if l.release != nil {
+		l.timer.Stop()
+		l.release()
+		l.pgid, l.release, l.timer = 0, nil, nil
+	}
 }
 
 func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
@@ -164,7 +208,7 @@ func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
 	}, nil
 }
 
-func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
+func (locks *retainedMutation) runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
 	release, e := lockTUICommand(ctx, cmd)
 	if e != nil {
 		return e
@@ -190,7 +234,7 @@ func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
 			repair = recoverRefSave(home)
 		}
 	}
-	return errors.Join(err, ctx.Err(), repair, c.settle(), restore())
+	return errors.Join(err, ctx.Err(), repair, c.settle(locks), restore())
 }
 
 func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
@@ -236,10 +280,13 @@ func (c *childCmd) escalate(pgid int) {
 	}
 }
 
-func (c *childCmd) settle() error {
+func (c *childCmd) settle(locks *retainedMutation) error {
+	reapExitedLeader(c)
 	if c.Process == nil || groupGone(c.Process.Pid, 0) {
 		c.disarm()
-		c.releaseAfterGroup(true)
+		if c.releaseMutation != nil {
+			c.releaseMutation()
+		}
 		return nil
 	}
 	pgid := c.Process.Pid
@@ -249,9 +296,17 @@ func (c *childCmd) settle() error {
 	if !gone {
 		c.escalate(pgid)
 		gone = groupSettled(pgid, 2*time.Second)
+		reapExitedLeader(c)
+		gone = gone || groupGone(pgid, 0)
 	}
 	killSent, signalled := c.disarm()
-	c.releaseAfterGroup(gone)
+	if c.releaseMutation != nil {
+		if gone {
+			c.releaseMutation()
+		} else {
+			locks.hold(pgid, c.releaseMutation)
+		}
+	}
 	var why string
 	switch {
 	case killSent:
@@ -302,10 +357,12 @@ type execRunner struct {
 	child   *childCmd
 	stopped bool
 	batch   sync.WaitGroup
+	locks   retainedMutation
 }
 
 func (r *execRunner) wait() {
 	r.batch.Wait()
+	r.locks.close()
 }
 
 func (r *execRunner) cancel() {
@@ -356,7 +413,7 @@ func (r *execRunner) start(jobs []tuiJob, send func(tea.Msg)) {
 			r.stop, r.child = nil, nil
 			r.mu.Unlock()
 			if child != nil {
-				if cleanup := child.settle(); cleanup != nil && !cancelled {
+				if cleanup := child.settle(&r.locks); cleanup != nil && !cancelled {
 					if code == 0 {
 						code, err = 1, cleanup
 					} else {
@@ -488,7 +545,7 @@ func statusText(g *childGroup, req context.Context, cols int) tea.Cmd {
 		}
 		cmd.Env = append(cmd.Env, "TMPDIR="+tmp)
 		out, err := runStatus(cmd, cols)
-		cmd.settle()
+		cmd.settle(nil)
 		if req.Err() != nil {
 			return nil
 		}

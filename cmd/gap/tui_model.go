@@ -893,7 +893,7 @@ func (m *tuiModel) handOverThen(dir string, args []string, after func(error) str
 	}
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = dir
-	h := &handoff{cmd: cmd, after: after}
+	h := &handoff{cmd: cmd, after: after, locks: m.retainedLock()}
 	return tea.Exec(h, func(err error) tea.Msg {
 		msg := handedBackMsg{err: err, note: h.note}
 		if !h.ran {
