@@ -40,6 +40,8 @@ var safetyTable = map[string]commandSafety{
 	"pin":         {MutatesLock: true},
 	"remove":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted uninstall hook is UNTRUSTED_HOOK in agent mode"},
 	"restore":     {Note: "reinstalls drifted skills from the lock without asking"},
+	"find":        {ReadOnly: true, Note: "never uses the network; reads ~/.gap/index and ~/.gap/models only"},
+	"reindex":     {Note: "writes ~/.gap/index; downloads the pinned embedding model into ~/.gap/models unless --no-model; changes no lock"},
 	"search":      {Note: "queries the network"},
 	"self-update": {Note: "replaces the gap program; moves no package"},
 	"source":      {},

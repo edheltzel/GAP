@@ -177,7 +177,7 @@ New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help
 	for _, g := range commandGroups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
 	}
-	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
+	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), findCmd(), reindexCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
 	root.SetHelpCommandGroupID("inspect")
 	root.AddCommand(manCmd(), tldrCmd(), newGapMCPCommand())
 	root.InitDefaultHelpCmd()
@@ -205,7 +205,7 @@ var commandGroups = []struct {
 }{
 	{"start", "get started", []string{"sync", "status", "tui", "add"}},
 	{"manage", "manage", []string{"update", "remove", "check", "pin", "restore"}},
-	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "axi", "describe"}},
+	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "find", "axi", "describe"}},
 	{"setup", "setup", []string{"init", "completion", "self-update", "uninstall"}},
 }
 
@@ -576,8 +576,8 @@ recorded MCP servers and commands (including any an interrupted uninstall kept),
 with no markers is deleted only when it matches ~/.gap/published.json), the GAP Codex
 hooks, published global commands that match the ledger, and the skills GAP recorded
 installing. Anything GAP did not write is left and listed. It previews first and asks
-on a terminal. ~/.gap/store, state.json, and published.json are removed only after
-every step succeeds; a failure exits 1 and keeps them so the command can run again.
+on a terminal. ~/.gap/store, state.json, published.json, and the search index and model in
+~/.gap/index and ~/.gap/models are removed only after every step succeeds; a failure exits 1 and keeps them so the command can run again.
 ~/.gap/backups, ~/.gap/recovery, your ~/.config/gap settings, and the gap binary stay.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return finish(uninstallAll(opts)) },

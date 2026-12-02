@@ -29,6 +29,19 @@ func writeTldrPackage(t *testing.T, repo string) {
 	}
 }
 
+func writeFindPackage(t *testing.T, repo string) {
+	t.Helper()
+	sources, err := filepath.Glob(filepath.Join("..", "..", "internal", "find", "*.go"))
+	if err != nil || len(sources) == 0 {
+		t.Fatalf("internal/find sources: %v", err)
+	}
+	for _, src := range sources {
+		if !strings.HasSuffix(src, "_test.go") {
+			write(t, filepath.Join(repo, "internal", "find", filepath.Base(src)), readString(t, src))
+		}
+	}
+}
+
 func TestMain(m *testing.M) {
 	home, err := isolateHome()
 	if err != nil {
@@ -760,6 +773,7 @@ func TestSyncEndToEnd(t *testing.T) {
 		write(t, filepath.Join(clone, "cmd", "gap", rel), readString(t, src))
 	}
 	writeTldrPackage(t, clone)
+	writeFindPackage(t, clone)
 	bin := filepath.Join(tmp, "gap")
 	build := exec.Command("go", "build", "-o", bin, "./cmd/gap")
 	build.Dir = clone

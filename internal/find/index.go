@@ -1,0 +1,351 @@
+package find
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/gob"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	HomeScope = "home"
+	NoVectors = "none"
+	layoutDir = "v1"
+)
+
+var keyFormat = IndexFormat
+
+var keyPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func ProjectScope(root string) string {
+	return "project:" + root
+}
+
+type SkillRef struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+type KeyInput struct {
+	Pkg       string
+	Commit    string
+	Tree      string
+	SkillPath string
+	Discover  bool
+	From      map[string]string
+	Skills    []SkillRef
+	Scope     string
+	Model     string
+}
+
+func Key(in KeyInput) string {
+	skills := slices.Clone(in.Skills)
+	slices.SortFunc(skills, func(a, b SkillRef) int {
+		if c := strings.Compare(a.Name, b.Name); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	from := in.From
+	if from == nil {
+		from = map[string]string{}
+	}
+	if skills == nil {
+		skills = []SkillRef{}
+	}
+	model := in.Model
+	if model == "" {
+		model = NoVectors
+	}
+	data, err := json.Marshal(struct {
+		Format    int               `json:"format"`
+		Pkg       string            `json:"pkg"`
+		Commit    string            `json:"commit"`
+		Tree      string            `json:"tree"`
+		SkillPath string            `json:"skill_path"`
+		Discover  bool              `json:"discover"`
+		From      map[string]string `json:"from"`
+		Skills    []SkillRef        `json:"skills"`
+		Scope     string            `json:"scope"`
+		Model     string            `json:"model"`
+	}{keyFormat, in.Pkg, in.Commit, in.Tree, in.SkillPath, in.Discover, from, skills, in.Scope, model})
+	if err != nil {
+		panic(err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+type SegmentInfo struct {
+	Pkg     string   `json:"pkg"`
+	Commit  string   `json:"commit"`
+	Skills  []string `json:"skills"`
+	Vectors string   `json:"vectors"`
+	Chunks  int      `json:"chunks"`
+	Stale   bool     `json:"stale,omitempty"`
+}
+
+type Manifest struct {
+	Format   int                    `json:"format"`
+	BuiltAt  time.Time              `json:"built_at"`
+	Scopes   map[string][]string    `json:"scopes"`
+	Segments map[string]SegmentInfo `json:"segments"`
+}
+
+func NewManifest() *Manifest {
+	return &Manifest{Format: IndexFormat, Scopes: map[string][]string{}, Segments: map[string]SegmentInfo{}}
+}
+
+func (m *Manifest) SetScope(scope string, keys []string) {
+	keys = slices.Clone(keys)
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	if len(keys) == 0 {
+		delete(m.Scopes, scope)
+	} else {
+		m.Scopes[scope] = keys
+	}
+}
+
+func (m *Manifest) referenced() map[string]bool {
+	refs := map[string]bool{}
+	for _, keys := range m.Scopes {
+		for _, k := range keys {
+			refs[k] = true
+		}
+	}
+	return refs
+}
+
+func (m *Manifest) prune() {
+	refs := m.referenced()
+	for k := range m.Segments {
+		if !refs[k] {
+			delete(m.Segments, k)
+		}
+	}
+}
+
+type Segment struct {
+	Chunks  []Chunk
+	Vectors [][]float32
+}
+
+func layout(dir string) string {
+	return filepath.Join(dir, layoutDir)
+}
+
+func manifestPath(dir string) string {
+	return filepath.Join(layout(dir), "manifest.json")
+}
+
+func segmentsDir(dir string) string {
+	return filepath.Join(layout(dir), "segments")
+}
+
+func segmentPath(dir, key string) string {
+	return filepath.Join(segmentsDir(dir), key+".gob")
+}
+
+func ReadManifest(dir string) (*Manifest, error) {
+	data, err := os.ReadFile(manifestPath(dir))
+	if err != nil {
+		return nil, err
+	}
+	m := NewManifest()
+	if err := json.Unmarshal(data, m); err != nil {
+		return nil, fmt.Errorf("read %s: %w", manifestPath(dir), err)
+	}
+	if m.Format != IndexFormat {
+		return nil, fmt.Errorf("read %s: format %d, want %d", manifestPath(dir), m.Format, IndexFormat)
+	}
+	if m.Scopes == nil {
+		m.Scopes = map[string][]string{}
+	}
+	if m.Segments == nil {
+		m.Segments = map[string]SegmentInfo{}
+	}
+	for scope, keys := range m.Scopes {
+		for _, k := range keys {
+			if !keyPattern.MatchString(k) {
+				return nil, fmt.Errorf("read %s: scope %q has invalid key %q", manifestPath(dir), scope, k)
+			}
+		}
+	}
+	return m, nil
+}
+
+func WriteManifest(dir string, m *Manifest) error {
+	m.Format = IndexFormat
+	m.prune()
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(manifestPath(dir), 0o600, func(w io.Writer) error {
+		_, err := w.Write(append(data, '\n'))
+		return err
+	})
+}
+
+func HasSegment(dir, key string) bool {
+	if !keyPattern.MatchString(key) {
+		return false
+	}
+	info, err := os.Stat(segmentPath(dir, key))
+	return err == nil && info.Mode().IsRegular()
+}
+
+func WriteSegment(dir, key string, seg Segment) error {
+	if !keyPattern.MatchString(key) {
+		return fmt.Errorf("invalid segment key %q", key)
+	}
+	if seg.Vectors != nil && len(seg.Vectors) != len(seg.Chunks) {
+		return fmt.Errorf("segment %s: %d vectors for %d chunks", key, len(seg.Vectors), len(seg.Chunks))
+	}
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(seg); err != nil {
+		return err
+	}
+	return writeAtomic(segmentPath(dir, key), 0o600, func(w io.Writer) error {
+		_, err := w.Write(buf.Bytes())
+		return err
+	})
+}
+
+func readSegment(dir, key string) (Segment, error) {
+	var seg Segment
+	f, err := os.Open(segmentPath(dir, key))
+	if err != nil {
+		return seg, err
+	}
+	defer f.Close()
+	if err := gob.NewDecoder(f).Decode(&seg); err != nil {
+		return seg, err
+	}
+	if seg.Vectors != nil && len(seg.Vectors) != len(seg.Chunks) {
+		return seg, fmt.Errorf("%d vectors for %d chunks", len(seg.Vectors), len(seg.Chunks))
+	}
+	return seg, nil
+}
+
+type Loaded struct {
+	Chunks    []Chunk
+	Vectors   [][]float32
+	Revisions []string
+}
+
+func Load(dir string, scopes []string) (*Loaded, []string) {
+	m, err := ReadManifest(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, []string{err.Error()}
+	}
+	var notes []string
+	idx := &Loaded{}
+	seen := map[string]bool{}
+	for _, scope := range scopes {
+		for _, key := range m.Scopes[scope] {
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			info := m.Segments[key]
+			seg, err := readSegment(dir, key)
+			if err != nil {
+				notes = append(notes, fmt.Sprintf("skipped segment %s (%s): %v", key, info.Pkg, err))
+				continue
+			}
+			rev := info.Vectors
+			if rev == "" || seg.Vectors == nil {
+				rev = NoVectors
+			}
+			for i, c := range seg.Chunks {
+				c.Stale = info.Stale
+				idx.Chunks = append(idx.Chunks, c)
+				var v []float32
+				if seg.Vectors != nil {
+					v = seg.Vectors[i]
+				}
+				idx.Vectors = append(idx.Vectors, v)
+			}
+			idx.Revisions = append(idx.Revisions, rev)
+		}
+	}
+	return idx, notes
+}
+
+func GC(dir string, m *Manifest) (int, error) {
+	refs := m.referenced()
+	entries, err := os.ReadDir(segmentsDir(dir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	var errs []error
+	for _, e := range entries {
+		name := e.Name()
+		key, isSeg := strings.CutSuffix(name, ".gob")
+		leftover := strings.HasPrefix(name, ".") && strings.Contains(name, ".tmp-")
+		if (isSeg && keyPattern.MatchString(key) && !refs[key]) || leftover {
+			if err := os.Remove(filepath.Join(segmentsDir(dir), name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+				continue
+			}
+			removed++
+		}
+	}
+	return removed, errors.Join(errs...)
+}
+
+func writeAtomic(path string, mode os.FileMode, write func(io.Writer) error) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			f.Close()
+			os.Remove(tmp)
+		}
+	}()
+	if err := write(f); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Chmod(mode); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	ok = true
+	return nil
+}

@@ -339,7 +339,7 @@ func (p *uninstallPlan) preview(out *report) {
 		}
 	}
 	out.println(out.bold("Records", colorAccent))
-	for _, rel := range []string{"store", "state", "state.json", "published.json"} {
+	for _, rel := range []string{"store", "state", "state.json", "published.json", "index", "models"} {
 		item(tildePath(filepath.Join(p.home, ".gap", rel)))
 	}
 	out.heading("Left in place")
@@ -593,7 +593,7 @@ func uninstallAll(opts uninstallOptions) error {
 	if failed {
 		return fmt.Errorf("gap uninstall did not finish; %s and %s were kept so you can fix the errors above and run gap uninstall again", statePath(home), filepath.Join(home, ".gap", "published.json"))
 	}
-	for _, path := range []string{filepath.Join(home, ".gap", "store"), filepath.Join(home, ".gap", "state"), statePath(home), filepath.Join(home, ".gap", "published.json")} {
+	for _, path := range []string{filepath.Join(home, ".gap", "store"), filepath.Join(home, ".gap", "state"), statePath(home), filepath.Join(home, ".gap", "published.json"), filepath.Join(home, ".gap", "index"), filepath.Join(home, ".gap", "models")} {
 		if err := os.RemoveAll(path); err != nil {
 			return err
 		}

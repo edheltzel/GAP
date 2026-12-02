@@ -495,7 +495,7 @@ func TestAXIDashboard(t *testing.T) {
 		}
 	})
 	_, text, code := agentRun(t, rootCmd(), "axi")
-	if code != 0 || !strings.HasPrefix(text, "command: gap axi\nok: true\n") || !strings.Contains(text, "inspect: axi describe doctor list mcp search source") || !strings.Contains(text, "gap describe <command> --axi,") {
+	if code != 0 || !strings.HasPrefix(text, "command: gap axi\nok: true\n") || !strings.Contains(text, "inspect: axi describe doctor find list mcp search source") || !strings.Contains(text, "gap describe <command> --axi,") {
 		t.Fatalf("default toon dashboard (%d):\n%s", code, text)
 	}
 	type dash struct {

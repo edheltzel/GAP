@@ -106,6 +106,7 @@ func TestCommandSync(t *testing.T) {
 			write(t, filepath.Join(repo, "go.mod"), readString(t, "../../go.mod"))
 			write(t, filepath.Join(repo, "go.sum"), readString(t, "../../go.sum"))
 			writeTldrPackage(t, repo)
+			writeFindPackage(t, repo)
 			write(t, filepath.Join(repo, "global", "AGENTS.md"), source)
 			write(t, filepath.Join(repo, ".gitignore"), "*.local.md\n*.local.txt\n")
 			commands := filepath.Join(repo, "global", "commands")

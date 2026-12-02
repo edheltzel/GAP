@@ -33,6 +33,7 @@ func TestInstallerRetainsSourcesAndHonorsLocalInvocation(t *testing.T) {
 	for _, name := range []string{"go.mod", "go.sum", "scripts/install.sh", "docs/tldr/gap.md", "docs/tldr/tldr.go"} {
 		write(t, filepath.Join(repo, name), readString(t, filepath.Join("../..", name)))
 	}
+	writeFindPackage(t, repo)
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
 	const config = "schema = \"2\"\n[components.%s]\nrepo = \"github.com/example/component\"\nref = \"master\"\nnames = []\n"
 	write(t, filepath.Join(repo, "gap.toml"), strings.Replace(config, "%s", "remote", 1))
