@@ -1164,7 +1164,7 @@ type skillOwners struct {
 	home          string
 	installed     map[string]string
 	declared      map[string]homeSkillClaim
-	recordedHome  map[string][]string
+	recorded      stateEntry
 	matchesLocked func(manifestEntry, string, string) bool
 }
 
@@ -1193,25 +1193,49 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 	if !filepath.IsLocal(name) || name == "." {
 		return fmt.Errorf("invalid home skill name %q", name)
 	}
-	dirs := destDirs(entryDests(owners.home, *merged, name))
-	dirs = appendMissing(dirs, owners.recordedHome[name]...)
+	proposed := destDirs(entryDests(owners.home, *merged, name))
+	recordedDirs := owners.recorded.Dests[owners.home][name]
 	claim, contested := owners.declared[name]
-	for _, dir := range dirs {
-		if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+	for i, dir := range appendMissing(proposed, recordedDirs...) {
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
 			continue
 		} else if err != nil {
 			return err
 		}
-		recorded := slices.ContainsFunc(owners.recordedHome[name], func(path string) bool { return sameDestPath(path, dir) })
-		if recorded && !contested || owners.matchesLocked(*merged, name, dir) {
+		if i < len(proposed) {
+			if skills := categoryConflict(dir); len(skills) > 0 {
+				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
+			}
+		} else if contested && info.IsDir() {
+			matches, err := matchesRecordedTree(dir, owners.recorded.DestTrees[realOr(dir)])
+			if err != nil {
+				return err
+			}
+			if !matches {
+				continue
+			}
+		}
+		recorded := slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) })
+		if recorded && !contested {
+			continue
+		}
+		if (recorded || !contested) && owners.matchesLocked(*merged, name, dir) {
 			continue
 		}
 		if claim.repair != "" {
 			return fmt.Errorf("%s; run %s before re-adding", claim.reason, claim.repair)
 		}
-		reason := claim.reason
-		if reason == "" {
-			reason = fmt.Sprintf("cannot verify ownership of existing home skill %s at %s", name, dir)
+		if contested {
+			return errors.New(claim.reason)
+		}
+		reason := fmt.Sprintf("cannot verify ownership of existing home skill %s at %s", name, dir)
+		if skill, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil || !skill.Mode().IsRegular() {
+			return fmt.Errorf("%s; exclude %s from the re-add", reason, name)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			saved := filepath.Join(filepath.Dir(dir), ".saved-skill.XXXXXXXX")
+			return fmt.Errorf("%s; move it aside before re-adding: mv %s \"$(mktemp %s)\"", reason, quoteRepairWord(dir), quoteRepairWord(saved))
 		}
 		saved := filepath.Join(owners.home, ".gap", "saved-skill.XXXXXXXX")
 		return fmt.Errorf("%s; move it aside before re-adding: mv %s \"$(mktemp -d %s)\"", reason, quoteRepairWord(dir), quoteRepairWord(saved))
@@ -1406,7 +1430,7 @@ func (r *addRun) guard() error {
 		maps.Copy(baseOwners.installed, r.owners.installed)
 		maps.Copy(baseOwners.declared, r.owners.declared)
 		if r.readd {
-			baseOwners.recordedHome = r.state.Components[r.id].Dests[r.home]
+			baseOwners.recorded = r.state.Components[r.id]
 			baseOwners.matchesLocked = r.homeDestVerifier(stores)
 		}
 		r.owners = baseOwners

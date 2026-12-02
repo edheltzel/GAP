@@ -1077,7 +1077,7 @@ func retireStaleDests(root string, e manifestEntry, name string) error {
 		}
 		key := realOr(dir)
 		if info.Mode()&os.ModeSymlink == 0 {
-			if tree, err := treeHash(dir); err != nil || entry.DestTrees[key] == "" || tree != entry.DestTrees[key] {
+			if matches, err := matchesRecordedTree(dir, entry.DestTrees[key]); err != nil || !matches {
 				keep = append(keep, dir)
 				continue
 			}
@@ -1100,6 +1100,14 @@ func retireStaleDests(root string, e manifestEntry, name string) error {
 	entry.Dests[root][name] = keep
 	state.Components[e.ID] = entry
 	return writeState(home, state)
+}
+
+func matchesRecordedTree(dir, recorded string) (bool, error) {
+	if recorded == "" {
+		return false, nil
+	}
+	tree, err := treeHash(dir)
+	return tree == recorded, err
 }
 
 func noteTrees(entry *stateEntry, dirs []string) {
