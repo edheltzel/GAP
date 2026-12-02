@@ -12,6 +12,22 @@ import (
 	"testing"
 )
 
+func TestMCPServerUnreadableJournalDuringRefSave(t *testing.T) {
+	home := refWriterFixture(t)
+	if err := os.Mkdir(refSavePath(home), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(home, ".gap", "mcp", "operations"), "not a directory")
+	req := gapMutationRequest{Home: home, Operation: "update", ID: "blocked-receipt-lookup", Allowed: true, Confirm: true}
+	r := executeGapMutation(t.Context(), req, func(context.Context) (gapMutationPlan, error) {
+		t.Fatal("preflight ran without checking the receipt")
+		return gapMutationPlan{}, nil
+	})
+	if r.State != "unknown" || !r.Manual || r.RetrySafe || !strings.Contains(r.Message, "Reopen gap tui") {
+		t.Fatalf("lost recovery guidance: %+v", r)
+	}
+}
+
 func TestMCPServerMutationLifecycle(t *testing.T) {
 	for _, action := range []string{"sync", "update", "add", "restore", "doctor"} {
 		for _, fault := range []string{"preflight", "before", "after", "during", "success"} {
@@ -67,8 +83,11 @@ func TestMCPServerMutationLifecycle(t *testing.T) {
 					t.Fatal("duplicate executed")
 					return gapMutationPlan{}, nil
 				}
+				if err := os.MkdirAll(refSavePath(home), 0700); err != nil {
+					t.Fatal(err)
+				}
 				replay := executeGapMutation(t.Context(), req, denyPlan)
-				if replay.State != state || replay.Mutated != got.Mutated {
+				if replay.State != state || replay.Mutated != got.Mutated || replay.Code != got.Code || replay.RetrySafe != got.RetrySafe || replay.Manual != got.Manual || !slices.Equal(replay.Completed, got.Completed) || !slices.Equal(replay.Remaining, got.Remaining) {
 					t.Fatal(replay)
 				}
 				req.Args = map[string]any{"package_id": "other"}

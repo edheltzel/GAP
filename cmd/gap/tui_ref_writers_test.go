@@ -46,6 +46,53 @@ func TestTUIRefRollbackInvalidColorAndUnreadableLock(t *testing.T) {
 	}
 }
 
+func TestTUIRefRecoveryRestagesRollback(t *testing.T) {
+	home := refWriterFixture(t)
+	cfg := userConfigFile(home)
+	dir := refSavePath(home)
+	pin, next := refWriterPins()
+	j := refSave{ID: "demo", Ref: "next", Config: []byte(refWriterConfig), Previous: pin}
+	if err := j.prepare(home, strings.Replace(refWriterConfig, "master", "next", 1), writeLockTOML(map[string]lockEntryM1{"demo": next})); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "gap.toml"), cfg); err != nil {
+		t.Fatal(err)
+	}
+	outside := fmt.Sprintf("%s.%d.tmp", cfg, os.Getpid())
+	write(t, outside, "unrelated")
+	write(t, filepath.Join(dir, "rollback.toml"), "incomplete")
+	concurrent := "\n# new setting\n"
+	write(t, cfg, readString(t, cfg)+concurrent)
+	for range 2 {
+		if err := recoverRefSave(home); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lk, err := readLock(userConfigDir(home))
+	if err != nil || lk.Components["demo"] != pin || readString(t, cfg) != refWriterConfig+concurrent || readString(t, outside) != "unrelated" {
+		t.Fatal("recovery changed unrelated data", err)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatal("rollback stage was not cleaned up", err)
+	}
+}
+
+func TestTUIRefPublishesCurrentLockMode(t *testing.T) {
+	home := refWriterFixture(t)
+	path := filepath.Join(userConfigDir(home), "gap.lock")
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	pin, next := refWriterPins()
+	if err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error { return os.Chmod(path, 0600) }); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("lock publication reversed a chmod", info, err)
+	}
+}
+
 const refWriterConfig = "[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n"
 
 func refWriterPins() (lockEntryM1, lockEntryM1) {
