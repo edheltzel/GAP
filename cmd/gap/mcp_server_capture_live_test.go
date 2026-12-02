@@ -16,7 +16,7 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, which := range []string{"live entry", "private checkout", "unreadable metadata"} {
+	for _, which := range []string{"live entry", "live root", "private checkout", "unreadable metadata"} {
 		t.Run(which, func(t *testing.T) {
 			a, scratch := mcpReadFixture(t)
 			dir := filepath.Join(a.Project.Home, "checkout")
@@ -34,6 +34,9 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 				}
 			} else {
 				move := "mv " + shellQuote(file) + " " + shellQuote(filepath.Join(scratch, "moved-entry"))
+				if which == "live root" {
+					move = "mv " + shellQuote(dir) + " " + shellQuote(filepath.Join(scratch, "moved-root"))
+				}
 				if which == "private checkout" {
 					move = "mv \"$PWD\" " + shellQuote(filepath.Join(scratch, "moved-checkout"))
 				}
@@ -49,6 +52,10 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 			case "live entry":
 				if err != nil || state != storeMissing || readString(t, filepath.Join(scratch, "moved-entry")) != "tracked" {
 					t.Fatalf("missing live entry: %s, %v", state, err)
+				}
+			case "live root":
+				if err != nil || state != storeMissing || readString(t, filepath.Join(scratch, "moved-root", "file")) != "tracked" {
+					t.Fatalf("missing live root: %s, %v", state, err)
 				}
 			case "private checkout":
 				if err == nil || state != "" || readString(t, filepath.Join(scratch, "moved-checkout", "file")) != "tracked" {

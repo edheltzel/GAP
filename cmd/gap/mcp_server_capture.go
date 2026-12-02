@@ -94,8 +94,9 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		if err != nil {
 			return captureFailure(err)
 		}
-		if err := validateCaptureEntries(ctx, src, entries); err != nil {
-			return captureFailure(err)
+		validation := validateCaptureEntries(ctx, src, entries)
+		if validation != nil && !errors.Is(validation, errCaptureChanged) {
+			return captureFailure(validation)
 		}
 		live, err := base.Lstat(rel)
 		if os.IsNotExist(err) {
@@ -104,7 +105,7 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 		if err != nil {
 			return "", "", err
 		}
-		if !os.SameFile(opened, live) || !bytes.Equal(captured, current) {
+		if validation != nil || !os.SameFile(opened, live) || !bytes.Equal(captured, current) {
 			return "", storeChanged, nil
 		}
 	}
