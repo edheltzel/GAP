@@ -9,6 +9,15 @@ import (
 const fsCasefold = 0x40000000
 
 func init() {
+	commandDirExFAT = func(root *os.Root) bool {
+		f, err := root.Open(".")
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		var fs unix.Statfs_t
+		return unix.Fstatfs(int(f.Fd()), &fs) == nil && uint32(fs.Type) == unix.EXFAT_SUPER_MAGIC
+	}
 	commandDirNormalizationSensitive = func(root *os.Root) bool {
 		f, err := root.Open(".")
 		if err != nil {

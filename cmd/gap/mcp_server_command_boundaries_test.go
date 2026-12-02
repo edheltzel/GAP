@@ -7,8 +7,9 @@ import (
 )
 
 func TestMCPServerUnknownCommandDirectory(t *testing.T) {
-	prev := commandDirCaseSensitive
-	t.Cleanup(func() { commandDirCaseSensitive = prev })
+	prevCase, prevNorm := commandDirCaseSensitive, commandDirNormalizationSensitive
+	t.Cleanup(func() { commandDirCaseSensitive, commandDirNormalizationSensitive = prevCase, prevNorm })
+	commandDirNormalizationSensitive = func(*os.Root) bool { return false }
 	commandDirCaseSensitive = func(root *os.Root) bool {
 		dir, err := root.Open(".")
 		if err != nil {
@@ -44,7 +45,7 @@ func TestMCPServerCommandDestinationEquivalence(t *testing.T) {
 			if err := os.Remove(first); err != nil {
 				t.Fatal(err)
 			}
-			key := commandNameKey(home)
+			key := commandNameKey(dir)
 			if (key(pair[0]) == key(pair[1])) != aliases {
 				t.Errorf("%q and %q alias = %t", pair[0], pair[1], aliases)
 			}

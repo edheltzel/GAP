@@ -332,8 +332,10 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		} else if globals, e = globalCommandNames(p.Source); e != nil {
 			return e
 		}
-		if e = checkCommandClaims(globals, distro{Components: selected}, state, changes.commandNames(p.Home)); e != nil {
-			return e
+		for _, dest := range commandDests(p.Home, "command.md") {
+			if e = checkCommandClaims(globals, distro{Components: selected}, state, changes.commandNames(p.Home, dest)); e != nil {
+				return e
+			}
 		}
 	}
 	if touchLedger {

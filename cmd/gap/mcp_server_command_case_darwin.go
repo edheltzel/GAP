@@ -7,6 +7,15 @@ import (
 )
 
 func init() {
+	commandDirExFAT = func(root *os.Root) bool {
+		f, err := root.Open(".")
+		if err != nil {
+			return false
+		}
+		defer f.Close()
+		var fs unix.Statfs_t
+		return unix.Fstatfs(int(f.Fd()), &fs) == nil && unix.ByteSliceToString(fs.Fstypename[:]) == "exfat"
+	}
 	commandDirNormalizationSensitive = func(root *os.Root) bool {
 		f, err := root.Open(".")
 		if err != nil {
