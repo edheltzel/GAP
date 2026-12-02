@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -240,14 +241,25 @@ func buildSegment(pkg, root, scope string, skills []indexSkill, emb find.Embedde
 type indexView struct {
 	d    distro
 	pins map[string]lockEntryM1
+	ids  map[string]bool
+}
+
+func (v indexView) has(id string) bool {
+	if v.ids != nil {
+		return v.ids[id]
+	}
+	_, ok := v.d.Components[id]
+	return ok
 }
 
 // buildIndex rebuilds the home scope from the global view and projectRoot's scope from the project view.
 // The home scope never takes a project's overrides; the project scope hides each package whose home
 // placements differ in its view and carries that view's segments instead.
 // A package without a verified store keeps its earlier segments, marked stale.
-// A package missing from a view keeps its segments only when keep names it.
-func buildIndex(home, projectRoot string, global, local indexView, emb find.Embedder, keep map[string]bool) (indexStats, error) {
+// A package missing from a view keeps its segments only when keep names it. A nil global view
+// leaves the home scope as it is and lets the project scope carry every package it places.
+// When known is set, segments of any package it does not name are dropped from every scope.
+func buildIndex(home, projectRoot string, global *indexView, local indexView, emb find.Embedder, keep, known map[string]bool) (indexStats, error) {
 	var stats indexStats
 	scope, err := readFindScope(home)
 	if err != nil {
@@ -266,6 +278,13 @@ func buildIndex(home, projectRoot string, global, local indexView, emb find.Embe
 	m, err := find.ReadManifest(dir)
 	if err != nil {
 		m = find.NewManifest()
+	}
+	if known != nil {
+		for _, info := range m.Segments {
+			if !known[info.Pkg] {
+				m.DropPackage(info.Pkg)
+			}
+		}
 	}
 	scopes := []string{find.HomeScope}
 	if projectRoot != "" {
@@ -328,7 +347,7 @@ func buildIndex(home, projectRoot string, global, local indexView, emb find.Embe
 		staleIDs := map[string]bool{}
 		for _, key := range m.Scopes[s] {
 			pkg := m.Segments[key].Pkg
-			if _, listed := v.d.Components[pkg]; !listed && keep[pkg] {
+			if _, listed := v.d.Components[pkg]; !listed && keep[pkg] && v.has(pkg) {
 				next[s] = append(next[s], key)
 			}
 		}
@@ -369,33 +388,64 @@ func buildIndex(home, projectRoot string, global, local indexView, emb find.Embe
 		}
 		return keys, staleIDs, nil
 	}
-	globalKeys, globalStale, err := homeKeys(global, "", find.HomeScope)
-	if err != nil {
-		return stats, err
+	globalKeys, globalStale := map[string][]string{}, map[string]bool{}
+	if global != nil {
+		globalKeys, globalStale, err = homeKeys(*global, "", find.HomeScope)
+		if err != nil {
+			return stats, err
+		}
+		for _, keys := range globalKeys {
+			next[find.HomeScope] = append(next[find.HomeScope], keys...)
+		}
+	} else {
+		next[find.HomeScope] = slices.Clone(m.Scopes[find.HomeScope])
+		for _, key := range m.Scopes[find.HomeScope] {
+			globalKeys[m.Segments[key].Pkg] = nil
+		}
 	}
-	for _, keys := range globalKeys {
-		next[find.HomeScope] = append(next[find.HomeScope], keys...)
-	}
-	var hidden []string
 	if projectRoot != "" {
 		ps := find.ProjectScope(projectRoot)
+		wasHidden := map[string]bool{}
+		for _, id := range m.Hidden[ps] {
+			wasHidden[id] = true
+		}
 		localKeys, localStale, err := homeKeys(local, projectRoot, ps)
 		if err != nil {
 			return stats, err
 		}
-		ids := map[string]bool{}
+		ids := maps.Clone(wasHidden)
 		for id := range globalKeys {
 			ids[id] = true
 		}
 		for id := range localKeys {
 			ids[id] = true
 		}
-		for id := range ids {
-			if globalStale[id] || localStale[id] || slices.Equal(globalKeys[id], localKeys[id]) {
+		if global != nil {
+			for id := range global.d.Components {
+				ids[id] = true
+			}
+		}
+		var hidden []string
+		for _, id := range slices.Sorted(maps.Keys(ids)) {
+			_, placed := local.d.Components[id]
+			hide := wasHidden[id]
+			switch {
+			case !local.has(id):
+				hide = true
+			case !placed:
+			case global == nil:
+				hide = true
+			case globalStale[id] || localStale[id]:
+			default:
+				hide = !slices.Equal(globalKeys[id], localKeys[id])
+			}
+			if !hide {
 				continue
 			}
 			hidden = append(hidden, id)
-			next[ps] = append(next[ps], localKeys[id]...)
+			if placed {
+				next[ps] = append(next[ps], localKeys[id]...)
+			}
 		}
 		m.SetHidden(ps, hidden)
 	}
@@ -453,7 +503,7 @@ func dropFromIndex(home, id string) error {
 
 // indexAfterSync refreshes the search index for the packages this sync selected. It never
 // downloads the model and never fails the sync: an error is a warning line plus a reindex next step.
-func indexAfterSync(home, projectRoot string, d distro, pins map[string]lockEntryM1) bool {
+func indexAfterSync(home, projectRoot, profile string, d distro, pins map[string]lockEntryM1) bool {
 	err := func() error {
 		repoRoot, err := sourceRoot()
 		if err != nil {
@@ -463,18 +513,24 @@ func indexAfterSync(home, projectRoot string, d distro, pins map[string]lockEntr
 		if err != nil {
 			return err
 		}
-		keep := map[string]bool{}
+		keep, known := map[string]bool{}, map[string]bool{}
 		for id, c := range registered.Components {
+			known[id] = true
 			if !c.Disabled {
 				keep[id] = true
 			}
 		}
-		global, glk, err := effectivePinsWith(repoRoot, home, "", "", newStoreCache())
+		stores := newStoreCache()
+		full, _, err := effectivePinsWith(repoRoot, home, projectRoot, profile, stores)
 		if err != nil {
 			return err
 		}
+		local := indexView{d: d, pins: pins, ids: map[string]bool{}}
+		for id := range full.Components {
+			local.ids[id] = true
+		}
 		emb, _ := newEmbedder(modelsDir(home))
-		_, err = buildIndex(home, projectRoot, indexView{global, glk.Components}, indexView{d, pins}, emb, keep)
+		_, err = buildIndex(home, projectRoot, globalView(repoRoot, home, stores), local, emb, keep, known)
 		return err
 	}()
 	if err == nil {
@@ -486,6 +542,16 @@ func indexAfterSync(home, projectRoot string, d distro, pins map[string]lockEntr
 		fmt.Fprintln(os.Stderr, msg)
 	}
 	return false
+}
+
+// globalView resolves the packages with no project overrides. It returns nil when that view
+// cannot be resolved, for example a project ref pin the user lock now holds.
+func globalView(repoRoot, home string, stores *storeCache) *indexView {
+	d, lk, err := effectivePinsWith(repoRoot, home, "", "", stores)
+	if err != nil {
+		return nil
+	}
+	return &indexView{d: d, pins: lk.Components}
 }
 
 func runReindex(ctx context.Context, noModel bool) error {
@@ -504,10 +570,15 @@ func runReindex(ctx context.Context, noModel bool) error {
 	stop := beginWorking("Reading packages")
 	stores := newStoreCache()
 	d, lk, err := effectivePinsWith(repoRoot, home, projectRoot, "", stores)
-	var global distro
-	var glk lockFile
+	var global *indexView
+	known := map[string]bool{}
 	if err == nil {
-		global, glk, err = effectivePinsWith(repoRoot, home, "", "", stores)
+		global = globalView(repoRoot, home, stores)
+		var registered distro
+		registered, _, err = registeredPins(repoRoot, home)
+		for id := range registered.Components {
+			known[id] = true
+		}
 	}
 	stop.end()
 	if err != nil {
@@ -527,7 +598,7 @@ func runReindex(ctx context.Context, noModel bool) error {
 	}
 	emb, reason := newEmbedder(models)
 	stats, err := spin("Building the search index", func() (indexStats, error) {
-		return buildIndex(home, projectRoot, indexView{global, glk.Components}, indexView{d, lk.Components}, emb, nil)
+		return buildIndex(home, projectRoot, global, indexView{d: d, pins: lk.Components}, emb, nil, known)
 	})
 	if err != nil {
 		return err
