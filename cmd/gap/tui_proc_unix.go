@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -49,6 +50,80 @@ func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
 	}, nil
 }
 
+const tuiRefSocket = "GAP_TUI_REF_SOCKET_FD"
+
+var refSocket, refSocketErr = inheritedRefSocket()
+
+func inheritedRefSocket() (*os.File, error) {
+	raw, ok := os.LookupEnv(tuiRefSocket)
+	if !ok {
+		return nil, nil
+	}
+	os.Unsetenv(tuiRefSocket)
+	fd, err := strconv.Atoi(raw)
+	if err != nil || fd < 3 {
+		return nil, errors.New("invalid ref handoff descriptor")
+	}
+	addr, err := unix.Getsockname(fd)
+	if _, ok := addr.(*unix.SockaddrUnix); !ok || err != nil {
+		return nil, errors.New("invalid ref handoff socket")
+	}
+	unix.CloseOnExec(fd)
+	return os.NewFile(uintptr(fd), "ref handoff"), nil
+}
+
+func guardRefSave() (func(), error) {
+	if refSocket == nil {
+		return nil, refSocketErr
+	}
+	var token [1]byte
+	if _, err := refSocket.Write(token[:]); err != nil {
+		return nil, err
+	}
+	if _, err := io.ReadFull(refSocket, token[:]); err != nil {
+		return nil, err
+	}
+	return func() { refSocket.Close() }, nil
+}
+
+func (c *childCmd) startRefHandoff() error {
+	if len(c.Args) < 4 || c.Args[1] != "update" || !strings.HasPrefix(c.Args[2], "--tui-from-ref=") || !strings.HasPrefix(c.Args[3], "--tui-to-ref=") {
+		return c.Start()
+	}
+	syscall.ForkLock.RLock()
+	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
+	if err == nil {
+		unix.CloseOnExec(fds[0])
+		unix.CloseOnExec(fds[1])
+	}
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		return err
+	}
+	parent := os.NewFile(uintptr(fds[0]), "ref handoff parent")
+	child := os.NewFile(uintptr(fds[1]), "ref handoff child")
+	defer child.Close()
+	c.Env = append(c.Environ(), tuiRefSocket+"="+strconv.Itoa(3+len(c.ExtraFiles)))
+	c.ExtraFiles = append(c.ExtraFiles, child)
+	if err := c.Start(); err != nil {
+		parent.Close()
+		return err
+	}
+	go func() {
+		defer parent.Close()
+		var token [1]byte
+		if _, err := io.ReadFull(parent, token[:]); err != nil {
+			return
+		}
+		c.refGuard.Lock()
+		defer c.refGuard.Unlock()
+		if _, err := parent.Write(token[:]); err == nil {
+			_, _ = parent.Read(token[:])
+		}
+	}()
+	return nil
+}
+
 var foregroundStopped func(int) bool
 
 func waitForeground(ctx context.Context, cmd *childCmd) error {
@@ -68,10 +143,11 @@ func waitForeground(ctx context.Context, cmd *childCmd) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	var stopped error
 	for {
 		select {
 		case e := <-done:
-			return e
+			return errors.Join(stopped, e)
 		case <-events:
 			if foregroundStopped(cmd.Process.Pid) {
 				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); e != nil {
@@ -80,19 +156,11 @@ func waitForeground(ctx context.Context, cmd *childCmd) error {
 				if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGCONT); e != nil {
 					continue
 				}
-				stop := errors.New("stopped foreground command cancelled")
-				if len(cmd.Args) > 2 && cmd.Args[1] == "update" && strings.HasPrefix(cmd.Args[2], "--tui-from-ref=") {
-					return errors.Join(stop, <-done)
-				}
-				timer := time.NewTimer(tuiStopGrace)
-				defer timer.Stop()
-				select {
-				case err := <-done:
-					return errors.Join(stop, err)
-				case <-timer.C:
-					_ = cmd.Process.Kill()
-					return errors.Join(stop, <-done)
-				}
+				stopped = errors.New("stopped foreground command cancelled")
+				cmd.mu.Lock()
+				cmd.armEscalation()
+				cmd.signalled = true
+				cmd.mu.Unlock()
 			}
 		}
 	}

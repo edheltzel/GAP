@@ -49,6 +49,78 @@ func TestTUIForegroundCancellationAtStart(t *testing.T) {
 	}
 }
 
+func TestTUIRefSaveCancellation(t *testing.T) {
+	const phase = "GAP_TEST_CANCEL_REF_PHASE"
+	if when := os.Getenv(phase); when != "" {
+		home := os.Getenv("HOME")
+		pin, next := refWriterPins()
+		err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
+			if when == "saving" {
+				os.Stdout.WriteString("ready\n")
+				time.Sleep(500 * time.Millisecond)
+			}
+			return nil
+		})
+		if when == "saving" {
+			if err == nil {
+				t.Fatal("cancelled save did not roll back")
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		hook := exec.Command("sh", "-c", `trap '' INT TERM; echo ready; exec sleep 10`)
+		hook.Stdout = os.Stdout
+		_ = hook.Run()
+		return
+	}
+	old := tuiStopGrace
+	tuiStopGrace = 100 * time.Millisecond
+	t.Cleanup(func() { tuiStopGrace = old })
+	for _, when := range []string{"saving", "hook"} {
+		t.Run(when, func(t *testing.T) {
+			home := refWriterFixture(t)
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, "update"), "exec "+shellQuote(os.Args[0])+" -test.run='^TestTUIRefSaveCancellation$'\n")
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			cmd := exec.Command("sh", "update", "--tui-from-ref=master", "--tui-to-ref=next")
+			cmd.Env = append(os.Environ(), phase+"="+when)
+			cmd.Dir = dir
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			cmd.Stdout, cmd.Stderr = w, os.Stderr
+			done := make(chan error, 1)
+			go func() { err := runForeground(ctx, cmd); w.Close(); done <- err }()
+			if line, err := bufio.NewReader(r).ReadString('\n'); err != nil || line != "ready\n" {
+				t.Fatalf("%s not ready: %q, %v", when, line, err)
+			}
+			cancel()
+			select {
+			case err := <-done:
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("handoff: %v", err)
+				}
+			case <-time.After(4 * time.Second):
+				t.Fatal("cancelled ref handoff did not clean up its group")
+			}
+			want := "master"
+			if when == "hook" {
+				want = "next"
+			}
+			cc, ok, err := readComponentConfig(readString(t, userConfigFile(home)), "demo")
+			lk, le := readLock(userConfigDir(home))
+			if !ok || err != nil || le != nil || cc.Ref != want || lk.Components["demo"].Ref != want {
+				t.Fatalf("want both refs %s: config=%s lock=%s (%v, %v)", want, cc.Ref, lk.Components["demo"].Ref, err, le)
+			}
+		})
+	}
+}
+
 func TestTUIHandoffInterruptsLockWait(t *testing.T) {
 	const helper = "GAP_TEST_HANDOFF_LOCK_WAIT"
 	if os.Getenv(helper) == "1" {

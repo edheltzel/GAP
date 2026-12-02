@@ -470,6 +470,13 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 	if e != nil {
 		return e
 	}
+	finish, e := guardRefSave()
+	if e != nil {
+		return e
+	}
+	if finish != nil {
+		defer finish()
+	}
 	if e = writeRefFile(path, originalConfig, next, sigs, nil); e != nil {
 		return e
 	}

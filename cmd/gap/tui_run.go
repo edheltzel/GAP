@@ -58,6 +58,7 @@ type childCmd struct {
 	*exec.Cmd
 	releaseMutation func()
 	mu              sync.Mutex
+	refGuard        sync.Mutex
 	kill            *time.Timer
 	stopDeadline    time.Time
 	out             io.Closer
@@ -145,7 +146,7 @@ func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := c.Start(); err != nil {
+	if err := c.startRefHandoff(); err != nil {
 		return nil, err
 	}
 	done := make(chan struct{})
@@ -196,23 +197,30 @@ func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
 	return c, nil
 }
 
-func (c *childCmd) interrupt() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+func (c *childCmd) armEscalation() bool {
 	if c.done || c.kill != nil || c.Process == nil {
-		return nil
+		return false
 	}
 	pgid := c.Process.Pid
 	c.stopDeadline = time.Now().Add(tuiStopGrace)
-	c.kill = time.AfterFunc(time.Until(c.stopDeadline), func() {
-		c.escalate(pgid)
-	})
-	err := interruptGroup(pgid)
+	c.kill = time.AfterFunc(time.Until(c.stopDeadline), func() { c.escalate(pgid) })
+	return true
+}
+
+func (c *childCmd) interrupt() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.armEscalation() {
+		return nil
+	}
+	err := interruptGroup(c.Process.Pid)
 	c.signalled = err == nil
 	return err
 }
 
 func (c *childCmd) escalate(pgid int) {
+	c.refGuard.Lock()
+	defer c.refGuard.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.done && killGroup(pgid) {
