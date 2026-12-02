@@ -976,6 +976,13 @@ func runTUI() error {
 	if err != nil {
 		return err
 	}
+	if _, err := os.Lstat(refSavePath(home)); !os.IsNotExist(err) {
+		release, err := lockGapMutations(home)
+		if err != nil {
+			return err
+		}
+		release()
+	}
 	projectRoot, err := invokingProjectRoot()
 	if err != nil {
 		return err

@@ -6,18 +6,17 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
+	"golang.org/x/sys/unix"
 )
 
 func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
@@ -48,100 +47,6 @@ func foregroundGroup(cmd *exec.Cmd) (func() error, error) {
 		}
 		return unix.IoctlSetPointerInt(fd, unix.TIOCSPGRP, pg)
 	}, nil
-}
-
-const tuiRefSocket = "GAP_TUI_REF_SOCKET_FD"
-
-var refSocket, refSocketErr = inheritedRefSocket()
-
-func inheritedRefSocket() (*os.File, error) {
-	raw, ok := os.LookupEnv(tuiRefSocket)
-	if !ok {
-		return nil, nil
-	}
-	os.Unsetenv(tuiRefSocket)
-	fd, err := strconv.Atoi(raw)
-	if err != nil || fd < 3 {
-		return nil, errors.New("invalid ref handoff descriptor")
-	}
-	addr, err := unix.Getsockname(fd)
-	if _, ok := addr.(*unix.SockaddrUnix); !ok || err != nil {
-		return nil, errors.New("invalid ref handoff socket")
-	}
-	unix.CloseOnExec(fd)
-	return os.NewFile(uintptr(fd), "ref handoff"), nil
-}
-
-func guardRefSave() (func(), error) {
-	if refSocket == nil {
-		return nil, refSocketErr
-	}
-	var token [1]byte
-	if _, err := refSocket.Write(token[:]); err != nil {
-		return nil, err
-	}
-	if _, err := io.ReadFull(refSocket, token[:]); err != nil {
-		return nil, err
-	}
-	return func() { refSocket.Close() }, nil
-}
-
-func (c *childCmd) startRefHandoff() error {
-	if len(c.Args) < 4 || c.Args[1] != "update" || !strings.HasPrefix(c.Args[2], "--tui-from-ref=") || !strings.HasPrefix(c.Args[3], "--tui-to-ref=") {
-		return c.Start()
-	}
-	syscall.ForkLock.RLock()
-	fds, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_STREAM, 0)
-	if err == nil {
-		unix.CloseOnExec(fds[0])
-		unix.CloseOnExec(fds[1])
-	}
-	syscall.ForkLock.RUnlock()
-	if err != nil {
-		return err
-	}
-	parent := os.NewFile(uintptr(fds[0]), "ref handoff parent")
-	child := os.NewFile(uintptr(fds[1]), "ref handoff child")
-	defer child.Close()
-	c.Env = append(c.Environ(), tuiRefSocket+"="+strconv.Itoa(3+len(c.ExtraFiles)))
-	c.ExtraFiles = append(c.ExtraFiles, child)
-	if err := c.Start(); err != nil {
-		parent.Close()
-		return err
-	}
-	c.refGuard = make(chan struct{}, 1)
-	go func() {
-		defer parent.Close()
-		var token [1]byte
-		if _, err := io.ReadFull(parent, token[:]); err != nil {
-			return
-		}
-		c.refGuard <- struct{}{}
-		defer func() { <-c.refGuard }()
-		if _, err := parent.Write(token[:]); err == nil {
-			_, _ = parent.Read(token[:])
-		}
-	}()
-	return nil
-}
-
-func (c *childCmd) waitForRefSave() {
-	select {
-	case c.refGuard <- struct{}{}:
-		return
-	default:
-	}
-	retry := time.NewTicker(time.Second)
-	defer retry.Stop()
-	for {
-		_ = c.Process.Signal(syscall.SIGCONT)
-		_ = c.Process.Signal(syscall.SIGTERM)
-		select {
-		case c.refGuard <- struct{}{}:
-			return
-		case <-retry.C:
-		}
-	}
 }
 
 var foregroundStopped func(int) bool

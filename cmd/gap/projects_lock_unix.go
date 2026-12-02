@@ -23,6 +23,10 @@ func giveTUILock(ctx context.Context, cmd *exec.Cmd, home string) (func(), error
 	if err != nil {
 		return nil, err
 	}
+	if err := recoverRefSave(home); err != nil {
+		p.Close()
+		return nil, err
+	}
 	fd := len(cmd.ExtraFiles) + 3
 	cmd.ExtraFiles = append(cmd.ExtraFiles, p)
 	cmd.Env = append(cmd.Environ(), tuiLockFD+"="+strconv.Itoa(fd))
@@ -50,6 +54,18 @@ func takeTUILock(home string) (func(), bool) {
 }
 
 func tryLockGapMutations(home string) (func(), error) {
+	release, err := lockMutationDirectories(home)
+	if err != nil {
+		return nil, err
+	}
+	if err := recoverRefSave(home); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+func lockMutationDirectories(home string) (func(), error) {
 	if real, err := filepath.EvalSymlinks(home); err == nil {
 		home = real
 	}

@@ -470,15 +470,12 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 	if e != nil {
 		return e
 	}
-	finish, e := guardRefSave()
-	if e != nil {
-		return e
-	}
-	if finish != nil {
-		defer finish()
+	j := refSave{ID: id, Ref: ref, Config: originalConfig, Previous: prev}
+	if err := j.prepare(home); err != nil {
+		return err
 	}
 	if e = writeRefFile(path, originalConfig, next, sigs, nil); e != nil {
-		return e
+		return errors.Join(e, os.Remove(refSavePath(home)))
 	}
 	written := []byte(next)
 	e = writeStaged(lockPath, lockText, func(tmp string) error {
@@ -496,39 +493,10 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		})
 	})
 	if e != nil {
-		liveConfig, err := readRefFile(path)
-		if err != nil {
-			return errors.Join(e, err)
-		}
-		restore := text
-		if !bytes.Equal(liveConfig, written) {
-			doc, err := parseTOML(string(liveConfig))
-			components, _ := doc["components"].(map[string]any)
-			table, _ := components[id].(map[string]any)
-			if err != nil || table["repo"] != repo || table["ref"] != ref {
-				return errors.Join(e, refConflict(path))
-			}
-			restore, err = withKey(string(liveConfig), id, "ref", tomlString(old))
-			if err != nil {
-				return errors.Join(e, err)
-			}
-		}
-		rollback := writeRefFile(path, liveConfig, restore, nil, func() error {
-			live, err := readRefSnapshot(lockPath)
-			if os.IsPermission(err) && held != nil {
-				err = live.readFrom(held)
-			}
-			if err != nil && (live.info == nil || live.info.Mode().IsRegular()) {
-				return err
-			}
-			if live.data != nil {
-				if current, err := parseLockBytes(live.data); err == nil && current.Components[id] != prev && current.Components[id].Ref == ref {
-					return fmt.Errorf("%s: kept the configured ref matching the newer locked version", id)
-				}
-			}
-			return live.unchanged()
-		})
-		return errors.Join(e, rollback)
+		return errors.Join(e, j.abort(home, held))
+	}
+	if err := os.Remove(refSavePath(home)); err != nil {
+		return err
 	}
 	select {
 	case <-sigs:

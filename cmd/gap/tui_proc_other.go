@@ -10,10 +10,6 @@ import (
 	"time"
 )
 
-func guardRefSave() (func(), error)        { return nil, nil }
-func (c *childCmd) startRefHandoff() error { return c.Start() }
-func (c *childCmd) waitForRefSave()        { c.refGuard <- struct{}{} }
-
 func foregroundGroup(*exec.Cmd) (func() error, error) { return func() error { return nil }, nil }
 
 func waitForeground(ctx context.Context, cmd *childCmd) error {

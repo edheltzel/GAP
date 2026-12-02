@@ -6,9 +6,11 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -54,16 +56,25 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 	if when := os.Getenv(phase); when != "" {
 		home := os.Getenv("HOME")
 		pin, next := refWriterPins()
+		ack := make(chan os.Signal, 1)
+		signal.Notify(ack, syscall.SIGTERM)
+		defer signal.Stop(ack)
 		err := saveSelectedPin(home, "demo", "example/demo", "master", "next", pin, next, func() error {
-			if when != "hook" {
-				os.Stdout.WriteString("ready\n")
-				if when == "stopped" {
-					if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
-						t.Fatal(err)
-					}
-				}
-				time.Sleep(500 * time.Millisecond)
+			if when == "hook" {
+				return nil
 			}
+			fmt.Println(os.Getpid())
+			switch when {
+			case "stopped":
+				if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
+					t.Fatal(err)
+				}
+			case "stuck", "crash":
+				select {}
+			}
+			<-ack
+			signal.Stop(ack)
+			fmt.Println("cancel received")
 			return nil
 		})
 		if when != "hook" {
@@ -75,7 +86,7 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		hook := exec.Command("sh", "-c", `trap '' INT TERM; echo ready; exec sleep 10`)
+		hook := exec.Command("sh", "-c", `trap '' INT TERM; echo $$; exec sleep 10`)
 		hook.Stdout = os.Stdout
 		_ = hook.Run()
 		return
@@ -83,8 +94,12 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 	old := tuiStopGrace
 	tuiStopGrace = 100 * time.Millisecond
 	t.Cleanup(func() { tuiStopGrace = old })
-	for _, when := range []string{"saving", "stopped", "hook"} {
+	for _, when := range []string{"saving", "stopped", "stuck", "crash", "hook"} {
 		t.Run(when, func(t *testing.T) {
+			if when == "saving" {
+				tuiStopGrace = old
+				t.Cleanup(func() { tuiStopGrace = 100 * time.Millisecond })
+			}
 			if when == "stopped" {
 				probe := foregroundStopped
 				foregroundStopped = func(int) bool { return false }
@@ -93,7 +108,7 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 			home := refWriterFixture(t)
 			dir := t.TempDir()
 			write(t, filepath.Join(dir, "update"), "exec "+shellQuote(os.Args[0])+" -test.run='^TestTUIRefSaveCancellation$'\n")
-			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			cmd := exec.Command("sh", "update", "--tui-from-ref=master", "--tui-to-ref=next")
 			cmd.Env = append(os.Environ(), phase+"="+when)
@@ -105,19 +120,65 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 			defer r.Close()
 			cmd.Stdout, cmd.Stderr = w, os.Stderr
 			done := make(chan error, 1)
-			go func() { err := runForeground(ctx, cmd); w.Close(); done <- err }()
-			if line, err := bufio.NewReader(r).ReadString('\n'); err != nil || line != "ready\n" {
+			go func() {
+				var err error
+				if when == "crash" {
+					err = cmd.Run()
+				} else {
+					err = runForeground(ctx, cmd)
+				}
+				w.Close()
+				done <- err
+			}()
+			if err := r.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			rd := bufio.NewReader(r)
+			line, err := rd.ReadString('\n')
+			pid, parseErr := strconv.Atoi(strings.TrimSpace(line))
+			if err != nil || parseErr != nil || pid <= 0 {
 				t.Fatalf("%s not ready: %q, %v", when, line, err)
 			}
-			cancel()
+			if when == "stopped" {
+				for end := time.Now().Add(2 * time.Second); ; {
+					state, err := exec.Command("ps", "-p", strconv.Itoa(pid), "-o", "stat=").Output()
+					if err == nil && strings.HasPrefix(strings.TrimSpace(string(state)), "T") {
+						break
+					}
+					if time.Now().After(end) {
+						t.Fatalf("child did not stop: %q %v", state, err)
+					}
+				}
+			}
+			if when == "crash" {
+				if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				cancel()
+			}
+			if when == "saving" {
+				if line, err := rd.ReadString('\n'); line != "cancel received\n" || err != nil {
+					t.Fatalf("missing cancellation acknowledgement: %q %v", line, err)
+				}
+			}
 			select {
 			case err := <-done:
-				if !errors.Is(err, context.Canceled) {
+				if when == "crash" || when == "stuck" || when == "stopped" {
+					var exit *exec.ExitError
+					if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+						t.Fatalf("no SIGKILL acknowledgement: %v", err)
+					}
+				}
+				if when == "crash" {
+					if err := runForeground(ctx, exec.Command("true", "update")); err != nil {
+						t.Fatal(err)
+					}
+				} else if !errors.Is(err, context.Canceled) {
 					t.Fatalf("handoff: %v", err)
 				}
 			case <-time.After(4 * time.Second):
-				_ = cmd.Process.Signal(syscall.SIGCONT)
-				<-done
+				_ = syscall.Kill(pid, syscall.SIGKILL)
 				t.Fatal("cancelled ref handoff did not clean up its group")
 			}
 			want := "master"
@@ -126,9 +187,12 @@ func TestTUIRefSaveCancellation(t *testing.T) {
 				if err := r.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := io.Copy(io.Discard, r); err != nil {
+				if _, err := io.Copy(io.Discard, rd); err != nil {
 					t.Fatalf("hook still holds its output pipe: %v", err)
 				}
+			}
+			if _, err := os.Lstat(refSavePath(home)); !os.IsNotExist(err) {
+				t.Fatalf("ref save journal not retired: %v", err)
 			}
 			cc, ok, err := readComponentConfig(readString(t, userConfigFile(home)), "demo")
 			lk, le := readLock(userConfigDir(home))

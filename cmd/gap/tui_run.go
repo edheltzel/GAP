@@ -58,7 +58,6 @@ type childCmd struct {
 	*exec.Cmd
 	releaseMutation func()
 	mu              sync.Mutex
-	refGuard        chan struct{}
 	kill            *time.Timer
 	stopDeadline    time.Time
 	out             io.Closer
@@ -113,6 +112,10 @@ func (h *handoff) Run() error {
 	return runErr
 }
 
+func isRefHandoff(cmd *exec.Cmd) bool {
+	return len(cmd.Args) >= 4 && cmd.Args[1] == "update" && strings.HasPrefix(cmd.Args[2], "--tui-from-ref=") && strings.HasPrefix(cmd.Args[3], "--tui-to-ref=")
+}
+
 func lockTUICommand(ctx context.Context, cmd *exec.Cmd) (func(), error) {
 	if len(cmd.Args) > 1 {
 		switch cmd.Args[1] {
@@ -146,7 +149,7 @@ func (c *childCmd) startForeground(ctx context.Context) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := c.startRefHandoff(); err != nil {
+	if err := c.Start(); err != nil {
 		return nil, err
 	}
 	done := make(chan struct{})
@@ -180,7 +183,14 @@ func runForeground(ctx context.Context, cmd *exec.Cmd) (err error) {
 	}
 	cmd.WaitDelay = tuiStopGrace
 	err = waitForeground(ctx, &c)
-	return errors.Join(err, ctx.Err(), c.settle(), restore())
+	var repair error
+	if isRefHandoff(cmd) {
+		var home string
+		if home, repair = os.UserHomeDir(); repair == nil {
+			repair = recoverRefSave(home)
+		}
+	}
+	return errors.Join(err, ctx.Err(), repair, c.settle(), restore())
 }
 
 func gapCommand(ctx context.Context, args ...string) (*childCmd, error) {
@@ -219,10 +229,6 @@ func (c *childCmd) interrupt() error {
 }
 
 func (c *childCmd) escalate(pgid int) {
-	if c.refGuard != nil {
-		c.waitForRefSave()
-		defer func() { <-c.refGuard }()
-	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.done && killGroup(pgid) {
