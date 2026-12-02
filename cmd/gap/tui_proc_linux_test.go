@@ -1,18 +1,27 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"testing/fstest"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const exitedLeaderHook = "gap-test-exited-thread-leader"
@@ -168,6 +177,208 @@ func TestTUIRunProcGroupRestrictedStat(t *testing.T) {
 	}
 }
 
+func TestTUIRunReapsOwnedZombie(t *testing.T) {
+	home := t.TempDir()
+	c := &childCmd{Cmd: exec.Command("/bin/true")}
+	ownGroup(c.Cmd)
+	var err error
+	c.releaseMutation, err = giveTUILock(t.Context(), c.Cmd, home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.releaseMutation)
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if c.ProcessState == nil {
+			c.Wait()
+		}
+	}()
+	waitZombie(t, c.Process.Pid, c.Process.Pid)
+	proc := os.DirFS("/proc")
+	wantReport := !localProcNamespace(proc) || !procListsAllPIDs(proc)
+	if reported := killGroup(c.Process.Pid); reported != wantReport {
+		t.Fatalf("SIGKILL reported for unreaped group: %t, want %t", reported, wantReport)
+	}
+	useFilteredProc(t)
+	if err := c.settle(testTUILocks(t)); err != nil || c.ProcessState == nil || !c.ProcessState.Success() {
+		t.Fatalf("direct child not reaped cleanly: status=%v err=%v", c.ProcessState, err)
+	}
+	release, err := tryLockGapMutations(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+}
+
+func useFilteredProc(t *testing.T) {
+	t.Helper()
+	oldGrace, oldObserve := tuiStopGrace, observeGroup
+	tuiStopGrace = 50 * time.Millisecond
+	if procListsAllPIDs(os.DirFS("/proc")) {
+		observeGroup = func(pgid int) groupObservation {
+			proc := zombieProcFixture(pgid)
+			proc["self/mountinfo"].Data = []byte("27 1 0:5 / /proc rw - proc proc rw,hidepid=ptraceable\n")
+			return linuxObserveGroup(proc, pgid)
+		}
+	}
+	t.Cleanup(func() { tuiStopGrace, observeGroup = oldGrace, oldObserve })
+}
+
+func waitZombie(t *testing.T, pid, pgid int) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		state, err := linuxTaskState(os.DirFS("/proc"), strconv.Itoa(pid), strconv.Itoa(pgid))
+		if state == "Z" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pid %d in group %d did not exit: state=%q err=%v", pid, pgid, state, err)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestTUIRunRetainedMutationLock(t *testing.T) {
+	const key = "GAP_TEST_ZOMBIE_GROUP"
+	if arg := os.Getenv(key); arg != "" {
+		pgid, err := strconv.Atoi(arg)
+		if err != nil || pgid <= 0 {
+			t.Fatal("invalid group", arg)
+		}
+		child := exec.Command("/bin/true")
+		child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: pgid}
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		waitZombie(t, child.Process.Pid, pgid)
+		fmt.Fprintln(os.Stdout, "zombie ready")
+		io.Copy(io.Discard, os.Stdin)
+		if err := child.Wait(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	useFilteredProc(t)
+	for _, scenario := range []string{"reap", "quit", "handoff-quit"} {
+		t.Run(scenario, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			script := filepath.Join(home, "job")
+			write(t, script, "#!/bin/sh\necho $$ > \"$HOME/group\"\nwhile [ ! -f \"$HOME/ready\" ]; do sleep .02; done\n")
+			if err := os.Chmod(script, 0700); err != nil {
+				t.Fatal(err)
+			}
+			old := tuiExecutable
+			t.Cleanup(func() { tuiExecutable = old })
+			tuiExecutable = func() (string, error) { return script, nil }
+			m := newTUIModel(home, t.TempDir(), "", darkPalette)
+			runner := m.runner.(*execRunner)
+			done := make(chan error, 1)
+			var terminal bytes.Buffer
+			if scenario == "handoff-quit" {
+				h := &handoff{cmd: exec.Command(script, "check"), in: strings.NewReader("\n"), out: &terminal, err: &terminal}
+				go func() { done <- h.Run() }()
+			} else {
+				runner.start([]tuiJob{{args: []string{"check"}}}, func(msg tea.Msg) {
+					if job, ok := msg.(jobDoneMsg); ok {
+						done <- job.err
+					}
+				})
+			}
+			var pgid string
+			for deadline := time.Now().Add(5 * time.Second); pgid == ""; {
+				b, _ := os.ReadFile(filepath.Join(home, "group"))
+				pgid = strings.TrimSpace(string(b))
+				if time.Now().After(deadline) {
+					t.Fatal("job did not start")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			finishParent := holdGroupZombie(t, key, pgid)
+			write(t, filepath.Join(home, "ready"), "")
+			select {
+			case err := <-done:
+				if err == nil || !strings.Contains(err.Error(), "SIGKILL") {
+					t.Fatalf("settlement: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("unconfirmed group blocked the TUI")
+			}
+			if scenario == "handoff-quit" && !strings.Contains(terminal.String(), "group "+pgid+" exit unconfirmed") {
+				t.Error(terminal.String())
+			}
+			for _, mode := range []tuiMode{modeSummary, modeBrowse} {
+				m.mode, m.width = mode, 42
+				view := strings.Join(strings.Fields(ansi.Strip(m.render())), " ")
+				for _, text := range []string{"Lock held", "group " + pgid, "exit unconfirmed", "Quit and reopen gap"} {
+					if !strings.Contains(view, text) {
+						t.Errorf("missing %q: %s", text, view)
+					}
+				}
+			}
+			if release, err := tryLockGapMutations(home); !errors.Is(err, errGapMutationBusy) {
+				if release != nil {
+					release()
+				}
+				t.Fatal("lock not retained", err)
+			}
+			if scenario != "reap" {
+				runner.cancel()
+				runner.wait()
+				m.children.close()
+			} else {
+				finishParent()
+			}
+			for deadline := time.Now().Add(3 * time.Second); ; {
+				release, err := tryLockGapMutations(home)
+				if err == nil {
+					release()
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("lock not released", err)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			if strings.Contains(m.render(), "Lock held") {
+				t.Error("stale lock status")
+			}
+		})
+	}
+}
+
+func holdGroupZombie(t *testing.T, key, pgid string) func() {
+	t.Helper()
+	parent := exec.Command(os.Args[0], "-test.run=^TestTUIRunRetainedMutationLock$", "-test.timeout=30s")
+	parent.Env = append(os.Environ(), key+"="+pgid)
+	in, err := parent.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := parent.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent.Stderr = os.Stderr
+	if err := parent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	finish := sync.OnceFunc(func() {
+		in.Close()
+		if err := parent.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(finish)
+	s := bufio.NewScanner(out)
+	if !s.Scan() || s.Text() != "zombie ready" {
+		t.Fatalf("parent: %s %v", s.Text(), s.Err())
+	}
+	return finish
+}
+
 func TestTUIRunEscalatesAfterThreadLeaderExits(t *testing.T) {
 	c := &childCmd{Cmd: exec.Command(os.Args[0], exitedLeaderHook)}
 	ownGroup(c.Cmd)
@@ -197,18 +408,14 @@ func TestTUIRunEscalatesAfterThreadLeaderExits(t *testing.T) {
 	old := tuiStopGrace
 	t.Cleanup(func() { tuiStopGrace = old })
 	tuiStopGrace = 100 * time.Millisecond
-	if err := c.settle(); err == nil || !strings.Contains(err.Error(), "group was sent SIGKILL") {
+	locks := testTUILocks(t)
+	if err := c.settle(locks); err == nil || !strings.Contains(err.Error(), "group was sent SIGKILL") {
 		t.Fatalf("cleanup with a surviving worker: %v", err)
 	}
-	proc := os.DirFS("/proc")
-	wantReport := !localProcNamespace(proc) || !procListsAllPIDs(proc)
-	if reported := killGroup(pid); reported != wantReport {
-		t.Fatalf("SIGKILL reported for unreaped group: %t, want %t", reported, wantReport)
+	if c.ProcessState == nil || c.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+		t.Fatalf("hook wait status = %v", c.ProcessState)
 	}
-	if err := c.Wait(); err == nil || c.ProcessState.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
-		t.Fatalf("hook wait status = %v, error = %v", c.ProcessState, err)
-	}
-	if err := c.settle(); err != nil {
+	if err := c.settle(locks); err != nil {
 		t.Fatalf("cleanup after reaping the hook: %v", err)
 	}
 }

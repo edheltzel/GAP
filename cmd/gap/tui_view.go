@@ -34,7 +34,21 @@ func (m *tuiModel) bodyHeight() int {
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
 
+func (m *tuiModel) lockWarning() string {
+	text := terminalMutation.warning()
+	if r, ok := m.runner.(*execRunner); ok && text == "" {
+		text = r.locks.warning()
+	}
+	if text == "" {
+		return ""
+	}
+	return m.st.bad.Render(ansi.Wrap(text, max(m.width, 1), ""))
+}
+
 func (m *tuiModel) headHeight() int {
+	if warning := m.lockWarning(); warning != "" {
+		return lipgloss.Height(warning)
+	}
 	if m.bannerOn() {
 		return bannerRows
 	}
@@ -133,6 +147,9 @@ func fitLabel(inner int, lead, label, suffix string) string {
 }
 
 func (m *tuiModel) header() string {
+	if warning := m.lockWarning(); warning != "" {
+		return warning
+	}
 	name := m.st.title.Render(" gap ")
 	title := name + " " + m.st.faint.Render("packages and projects")
 	stat := fmt.Sprintf("%d items  %d marked  %d projects", len(m.items), len(m.marked), len(m.projects))
@@ -159,6 +176,9 @@ func (m *tuiModel) panes(list, detail func() string) string {
 }
 
 func (m *tuiModel) runHeader() string {
+	if warning := m.lockWarning(); warning != "" {
+		return warning
+	}
 	tagline := m.st.faint.Render("global agent policy")
 	title := m.st.title.Render(" gap ") + " " + tagline
 	if m.bannerOn() {
