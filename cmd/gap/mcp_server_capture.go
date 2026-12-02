@@ -14,7 +14,7 @@ import (
 	"syscall"
 )
 
-func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree string) (string, string, error) {
+func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree string) (checkout, state string, err error) {
 	if e := gapKnownParent(home, dir); e != nil {
 		return "", "", e
 	}
@@ -78,19 +78,26 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	if e != nil {
 		return captureFailure(e)
 	}
-	state, e := verifyCapturedStore(ctx, path, commit, tree)
-	if e != nil {
-		return "", "", e
-	}
 	private, e := dst.Stat(".")
 	if e != nil {
 		return "", "", e
 	}
-	currentRoot, e := os.Lstat(path)
+	defer func() {
+		if err != nil {
+			return
+		}
+		current, e := os.Lstat(path)
+		if e != nil {
+			checkout, state, err = "", "", e
+		} else if !os.SameFile(private, current) {
+			checkout, state, err = "", "", errors.New("private checkout replaced during verification")
+		}
+	}()
+	state, e = verifyCapturedStore(ctx, path, commit, tree)
 	if e != nil {
 		return "", "", e
 	}
-	if state == storeMissing || !os.SameFile(private, currentRoot) {
+	if state == storeMissing {
 		return "", "", errors.New("private checkout changed during verification")
 	}
 	if state != storeOK {
