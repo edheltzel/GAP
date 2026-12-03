@@ -126,7 +126,7 @@ func TestListConfigProvenance(t *testing.T) {
 	t.Chdir(project)
 	write(t, filepath.Join(source, "global", "AGENTS.md"), "fixture")
 	write(t, filepath.Join(source, "gap.toml"), "schema = \"2\"\n\n[components.recall]\nrepo = \"github.com/example/recall\"\nref = \"master\"\n")
-	write(t, filepath.Join(source, "profiles", "crew.toml"), "[components.recall]\nenabled = false\n")
+	write(t, filepath.Join(source, "profiles", "crew.toml"), "[components.recall]\nenabled = false\n\n[components.util]\nref = \"\"\n")
 	write(t, userConfigFile(home), "[components.util]\nrepo = \"github.com/example/util\"\nref = \"master\"\n")
 	write(t, projectConfigFile(project), "profile = \"crew\"\n\n[components.util]\nenabled = false\n")
 	prior := sourceRootFor

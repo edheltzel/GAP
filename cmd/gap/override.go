@@ -131,7 +131,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if !found {
 			continue
 		}
-		if path != c.Config && !slices.Contains(c.Overrides, path) {
+		if path != c.Config && !slices.Contains(c.Overrides, path) && overrideApplies(table, c, user) {
 			c.Overrides = append(slices.Clone(c.Overrides), path)
 		}
 		if enabled, ok := table["enabled"].(bool); ok {
@@ -230,6 +230,35 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		d.Components[id] = c
 	}
 	return d, nil
+}
+
+func overrideApplies(table map[string]any, c component, user bool) bool {
+	for key, value := range table {
+		switch key {
+		case "enabled":
+			if _, ok := value.(bool); ok {
+				return true
+			}
+		case "ref":
+			if ref, ok := value.(string); ok && ref != "" {
+				return true
+			}
+		case "load", "pin", "color":
+			return true
+		case "names", "agents", "copy", "subagents":
+			if !user && c.User && c.ProjectOnly {
+				return true
+			}
+		case "skills":
+			skills, _ := value.(map[string]any)
+			for name, spec := range skills {
+				if _, ok := spec.(map[string]any); ok && (len(name) == 0 || name[0] != 0) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func validateUtilityLoads(c component) error {
