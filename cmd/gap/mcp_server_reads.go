@@ -197,7 +197,11 @@ func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 			repo = u.Hostname()
 		}
 		hooks := views[r.ID].hooks
-		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off, views[r.ID].state, r.Config, append([]string{}, r.Overrides...)})
+		config, overrides := r.Config, r.Overrides
+		if c := views[r.ID].component; c.Config != "" {
+			config, overrides = c.Config, c.Overrides
+		}
+		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off, views[r.ID].state, config, append([]string{}, overrides...)})
 		if r.Store == storeOK {
 			installed++
 		}

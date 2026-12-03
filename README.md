@@ -326,8 +326,6 @@ names = ["do-commit", "do-todo"]
 
 `gap pin` confirms the new locked version, shows the old and new commits when it moves, or reports that it is already current. A new or moved locked version includes a reminder to run `gap sync` to install it.
 
-<a id="update-components"></a>
-
 ### List packages
 
 `gap list` shows where each package is configured, so you know which file to edit.
@@ -347,6 +345,8 @@ A project's `.gap/gap.toml` and a profile only override a package; they never de
 Example: `~/.config/gap/gap.toml (+ ./.gap/gap.toml)` is a package you added that this project overrides.
 
 Piped output ends with a `CONFIG` column holding the full path of the declaring file, without overrides, so scripts that read the earlier columns keep working. Agent output (`--format json`) adds `config`, the full declaring path, and `overrides`, a list of full paths that is empty when nothing overrides the package.
+
+<a id="update-components"></a>
 
 ### Update packages
 
@@ -510,7 +510,7 @@ A repo with a manifest omits `names` while every manifest skill is selected, so 
 | Install from the lock | `gap sync` | Installs every package at its locked commit, like the default packages. Sync never moves a locked version |
 | Update | `gap update [id]` | Moves every requested locked version to the newest commit on its effective ref before installing enabled packages. A skill copy you did not edit moves to the new version; an edited copy is kept and `gap restore <id>` takes the new one. Hook timing follows the [manifest reference](#publish-a-package) |
 | See what is added | `gap list` | See [List packages](#list-packages) for the columns and which file to edit |
-t=>t hook, unregisters its [MCP servers](#publish-a-package), moves the skills and commands GAP placed for it into one `~/.gap/backups/<time>/` folder, and drops its config entry, locked version, and record. An edited copy is named in the output |
+| Remove | `gap remove <id>` | Runs the `uninstall` hook, unregisters its [MCP servers](#publish-a-package), moves the skills and commands GAP placed for it into one `~/.gap/backups/<time>/` folder, and drops its config entry, locked version, and record. An edited copy is named in the output |
 
 Update reports each package's lock change or that it is up to date, then totals the packages checked, updated, and up to date. Those counts describe locked versions; the summary also flags failed updates or skipped installation steps. Once packages are selected, failures still print the summary and name packages whose locked versions were not checked. Without an id, update first moves the locked versions of default packages as described in [Update packages](#update-packages). With no added packages, it then says so and shows `gap add owner/repo`.
 

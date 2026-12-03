@@ -145,3 +145,13 @@ func TestSpinnerOnlyOnTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintListQuotesConfigDelimiters(t *testing.T) {
+	var buf bytes.Buffer
+	if err := printList(newReport(&buf), [][]string{{"x", "user", "r", "m", "c", "ask", "/a\tb\nc/gap.toml", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(strings.TrimSpace(buf.String()), "\n"); len(lines) != 2 || !strings.HasSuffix(lines[1], `"/a\tb\nc/gap.toml"`) {
+		t.Fatalf("pipe rows = %q", buf.String())
+	}
+}

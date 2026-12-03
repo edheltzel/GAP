@@ -686,7 +686,7 @@ func listUtilities() error {
 	if err != nil {
 		return err
 	}
-	if err := addProjectOverrides(items, projectRoot); err != nil {
+	if err := addProjectOverrides(items, home, repoRoot, projectRoot); err != nil {
 		return err
 	}
 	noteList(items)
@@ -697,23 +697,17 @@ func listUtilities() error {
 	return printList(newReport(os.Stdout), rows)
 }
 
-func addProjectOverrides(items []itemRow, projectRoot string) error {
-	path := projectConfigFile(projectRoot)
-	b, err := readRegular(path)
-	if os.IsNotExist(err) {
-		return nil
-	}
+func addProjectOverrides(items []itemRow, home, repoRoot, projectRoot string) error {
+	d, _, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err
 	}
-	doc, err := parseTOML(string(b))
-	if err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+	if d, err = mergeProjectOverrides(d, repoRoot, projectRoot, "", nil); err != nil {
+		return err
 	}
-	tables, _ := doc["components"].(map[string]any)
 	for i := range items {
-		if _, ok := tables[items[i].ID]; ok && !slices.Contains(items[i].Overrides, path) {
-			items[i].Overrides = append(slices.Clone(items[i].Overrides), path)
+		if c, ok := d.Components[items[i].ID]; ok {
+			items[i].Overrides = c.Overrides
 		}
 	}
 	return nil
@@ -758,7 +752,11 @@ func printList(out *report, rows [][]string) error {
 	w := tabwriter.NewWriter(out.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tSOURCE\tREPO\tREF\tCOMMIT\tHOOKS\tCONFIG")
 	for _, row := range rows {
-		fmt.Fprintln(w, strings.Join(row[:7], "\t"))
+		cells := slices.Clone(row[:7])
+		if strings.ContainsAny(cells[6], "\t\n\r") {
+			cells[6] = strconv.Quote(cells[6])
+		}
+		fmt.Fprintln(w, strings.Join(cells, "\t"))
 	}
 	return w.Flush()
 }

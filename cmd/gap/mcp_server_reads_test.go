@@ -114,6 +114,62 @@ func TestMCPServerReadParity(t *testing.T) {
 	}
 }
 
+func TestListConfigProvenance(t *testing.T) {
+	base := canonicalRoot(t.TempDir())
+	home, source, project := filepath.Join(base, "home"), filepath.Join(base, "source"), filepath.Join(base, "project")
+	for _, p := range []string{home, source, project} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Chdir(project)
+	write(t, filepath.Join(source, "global", "AGENTS.md"), "fixture")
+	write(t, filepath.Join(source, "gap.toml"), "schema = \"2\"\n\n[components.recall]\nrepo = \"github.com/example/recall\"\nref = \"master\"\n")
+	write(t, filepath.Join(source, "profiles", "crew.toml"), "[components.recall]\nenabled = false\n")
+	write(t, userConfigFile(home), "[components.util]\nrepo = \"github.com/example/util\"\nref = \"master\"\n")
+	write(t, projectConfigFile(project), "profile = \"crew\"\n\n[components.util]\nenabled = false\n")
+	prior := sourceRootFor
+	sourceRootFor = source
+	t.Cleanup(func() { sourceRootFor = prior })
+	want := map[string][]any{
+		"recall": {filepath.Join(source, "gap.toml"), []any{filepath.Join(source, "profiles", "crew.toml")}},
+		"util":   {userConfigFile(home), []any{projectConfigFile(project)}},
+	}
+	check := func(who string, data any) {
+		t.Helper()
+		var out struct {
+			Packages []map[string]any `json:"packages"`
+		}
+		b, _ := json.Marshal(data)
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
+		}
+		got := map[string][]any{}
+		for _, p := range out.Packages {
+			got[p["id"].(string)] = []any{p["config"], p["overrides"]}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s provenance = %v, want %v", who, got, want)
+		}
+	}
+	env, _, _ := agentRun(t, rootCmd(), "list", "--format=json")
+	if env.Data == nil {
+		t.Fatalf("CLI: %+v", env)
+	}
+	check("CLI", env.Data)
+	p, err := newGapProject(home, source, project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &gapReadApp{Project: p}
+	result, err := a.read(t.Context(), "list", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("MCP", result)
+}
+
 func TestMCPServerReadsConcurrentAndFixed(t *testing.T) {
 	a, _ := mcpReadFixture(t)
 	var wg sync.WaitGroup
