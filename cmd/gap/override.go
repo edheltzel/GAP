@@ -251,8 +251,20 @@ func overrideApplies(table map[string]any, c component, user bool) bool {
 			}
 		case "skills":
 			skills, _ := value.(map[string]any)
-			for name, spec := range skills {
-				if _, ok := spec.(map[string]any); ok && (len(name) == 0 || name[0] != 0) {
+			for name, raw := range skills {
+				spec, ok := raw.(map[string]any)
+				if !ok || (len(name) > 0 && name[0] == 0) {
+					continue
+				}
+				if _, ok := spec["load"].(string); ok {
+					return true
+				}
+				if when, ok := spec["when"].(map[string]any); ok {
+					if _, ok := when["files"]; ok {
+						return true
+					}
+				}
+				if _, ok := spec["from"]; ok && !user && c.User && c.ProjectOnly {
 					return true
 				}
 			}
