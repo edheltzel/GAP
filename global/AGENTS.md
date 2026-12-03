@@ -21,6 +21,7 @@ Pi packaging, themes, and footers stay in `~/.pi/agent/AGENTS.md`. Do not paste 
 
 ## Style
 
+- Explain things in plain, concise language. Avoid unnecessary jargon, and write like one person talking clearly to another.
 - No em dashes. Use a plain hyphen.
 - Never auto-add an agent name as a commit co-author.
 - Never manually edit `CHANGELOG.md` or any file marked auto-generated.
