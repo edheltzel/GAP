@@ -547,15 +547,17 @@ type listData struct {
 }
 
 type listPackage struct {
-	ID       string `json:"id"`
-	Source   string `json:"source"`
-	Scope    string `json:"scope"`
-	Repo     string `json:"repo"`
-	Ref      string `json:"ref"`
-	Commit   string `json:"commit"`
-	Hooks    string `json:"hooks"`
-	Held     bool   `json:"held"`
-	Disabled bool   `json:"disabled"`
+	ID        string   `json:"id"`
+	Source    string   `json:"source"`
+	Scope     string   `json:"scope"`
+	Repo      string   `json:"repo"`
+	Ref       string   `json:"ref"`
+	Commit    string   `json:"commit"`
+	Hooks     string   `json:"hooks"`
+	Held      bool     `json:"held"`
+	Disabled  bool     `json:"disabled"`
+	Config    string   `json:"config"`
+	Overrides []string `json:"overrides"`
 }
 
 func noteList(items []itemRow) {
@@ -564,7 +566,7 @@ func noteList(items []itemRow) {
 	}
 	data := &listData{Packages: []listPackage{}}
 	for _, r := range items {
-		data.Packages = append(data.Packages, listPackage{ID: r.ID, Source: r.Source, Scope: r.Scope, Repo: r.Repo, Ref: r.Ref, Commit: r.Commit, Hooks: r.Hooks, Held: r.Held, Disabled: r.Disabled})
+		data.Packages = append(data.Packages, listPackage{ID: r.ID, Source: r.Source, Scope: r.Scope, Repo: r.Repo, Ref: r.Ref, Commit: r.Commit, Hooks: r.Hooks, Held: r.Held, Disabled: r.Disabled, Config: r.Config, Overrides: append([]string{}, r.Overrides...)})
 	}
 	setResult(data)
 }

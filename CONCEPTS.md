@@ -49,7 +49,7 @@ A skill selected by a package, through its `gap-utility.toml`, its `names` in `g
 <a id="component"></a>
 
 ### Package
-A git repository or local folder that GAP installs at a locked version, the way lazy.nvim installs a plugin. It can hold skills, commands, hooks, and MCP servers. Without a `gap-utility.toml`, `gap add` can read a repo's `.claude-plugin/plugin.json` to find the skills it offers. The distro lists its packages in `gap.toml`; a package you add with `gap add` is a user package with its own [lifecycle](README.md#add-a-package). Declarations: [Packages](README.md#packages).
+A git repository or local folder that GAP installs at a locked version, the way lazy.nvim installs a plugin. It can hold skills, commands, hooks, and MCP servers. Without a `gap-utility.toml`, `gap add` can read a repo's `.claude-plugin/plugin.json` to find the skills it offers. The default packages are listed in GAP's `gap.toml`; a package you add with `gap add` is a user package with its own [lifecycle](README.md#add-a-package). Declarations: [Packages](README.md#packages).
 *Avoid:* component, utility. The code and config still use those words: the `gap.toml` key is `[components.<id>]` and the manifest file is `gap-utility.toml`. They name a package.
 
 ### Manifest
@@ -59,7 +59,7 @@ The `gap-utility.toml` at a package's repo root that declares what it installs. 
 A shell command a package's manifest runs at install, update, uninstall, or doctor time. See [Publish a package](README.md#publish-a-package) for timing and checkout selection. A hook is not a skill and not a command.
 
 ### User lock
-`~/.config/gap/gap.lock`: the locked versions of packages added with `gap add`. It is the user's own, like `lazy-lock.json`. It is not the distro's `gap.lock`.
+`~/.config/gap/gap.lock`: the locked versions of packages added with `gap add`. It is the user's own, like `lazy-lock.json`. It is not GAP's `gap.lock`.
 
 ### Trust
 Permission for a user package to run hooks or register MCP servers without approval for each operation. See [Hooks and trust](README.md#hooks-and-trust) for configuration and approval rules.
@@ -72,14 +72,17 @@ Human in the loop. A person takes part before an automated step does something c
 GAP's [foreign-file confirmation](README.md#step-4-answer-if-gap-sync-asks-about-a-file) is one such step.
 *Avoid:* human-in-the-loop
 
-## Distro
+<a id="distro"></a>
 
-The distro is this repo's `gap.toml` and `gap.lock`. It names packages; overrides and profiles change what one machine or project takes from it.
+## Default packages
+
+Packages listed in a GAP checkout's own `gap.toml` and locked in its `gap.lock`. GAP itself ships none: its `gap.toml` holds only commented examples, and your packages live in `~/.config/gap/gap.toml`. A fork can list default packages there; `gap list` shows them with source `default`, and overrides and profiles change what one machine or project takes from them.
+*Avoid:* distro
 
 <a id="pin"></a>
 
 ### Lock
-The exact commit and tree a package installs, its locked version, recorded in the distro's `gap.lock` or the [user lock](#user-lock). A ref is a branch, tag, or commit used to resolve it. `gap pin` and `gap update` change a lock; `gap sync` only installs what it records. Commands: [Commands](README.md#commands).
+The exact commit and tree a package installs, its locked version, recorded in GAP's `gap.lock` or the [user lock](#user-lock). A ref is a branch, tag, or commit used to resolve it. `gap pin` and `gap update` change a lock; `gap sync` only installs what it records. Commands: [Commands](README.md#commands).
 *Avoid:* pin, except in the `gap pin` command and the `pin = true` key, which holds a package at its locked version.
 
 ### Store

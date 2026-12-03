@@ -105,7 +105,7 @@ type dashboardHarness struct {
 
 type dashboardPackages struct {
 	Total         int `json:"total"`
-	Distro        int `json:"distro"`
+	Default       int `json:"default"`
 	User          int `json:"user"`
 	Disabled      int `json:"disabled"`
 	Drifted       int `json:"drifted"`
@@ -394,7 +394,7 @@ func countPackages(rows []itemRow) *dashboardPackages {
 		if r.user() {
 			p.User++
 		} else {
-			p.Distro++
+			p.Default++
 		}
 		if r.Off {
 			p.Disabled++

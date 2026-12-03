@@ -46,6 +46,8 @@ type component struct {
 	Agents      []string
 	Copy        bool
 	Subagents   []string
+	Config      string
+	Overrides   []string
 }
 
 // skillSpec is one skill's load level. WhenFiles names the repo files that make a
@@ -73,7 +75,17 @@ func readDistro(repoRoot string) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
-	return parseDistroBytes(b)
+	return declaredIn(parseDistroBytes(b))(path)
+}
+
+func declaredIn(d distro, err error) func(string) (distro, error) {
+	return func(path string) (distro, error) {
+		for id, c := range d.Components {
+			c.Config = path
+			d.Components[id] = c
+		}
+		return d, err
+	}
 }
 
 func parseDistroBytes(b []byte) (distro, error) {

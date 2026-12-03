@@ -589,7 +589,7 @@ func (m *tuiModel) itemDetailLines() []string {
 	if r.user() {
 		lines = append(lines, m.st.faint.Render("u updates and installs it. d removes it, or every marked package."))
 	} else {
-		lines = append(lines, m.st.faint.Render("Distro package: it cannot be removed."), m.st.faint.Render("u moves its locked version. x disables or enables it."))
+		lines = append(lines, m.st.faint.Render("Default package: it cannot be removed."), m.st.faint.Render("u moves its locked version. x disables or enables it."))
 	}
 	return lines
 }

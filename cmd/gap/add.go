@@ -779,7 +779,7 @@ func (r *addRun) checkExisting() error {
 	}
 	e := r.d.Components[r.id]
 	if !e.User {
-		return fmt.Errorf("%s is already a distro package; pass --id to add this repo under another id", r.id)
+		return fmt.Errorf("%s is already a default package; pass --id to add this repo under another id", r.id)
 	}
 	existingScope := "global"
 	if e.ProjectOnly {

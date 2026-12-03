@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 )
@@ -114,7 +115,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		c, found := d.Components[id]
 		_, adds := table["repo"]
 		if adds && found && !c.User {
-			return distro{}, fmt.Errorf("%s: %s is already a distro package; pick another id, or change it with enabled, ref, or skills", path, id)
+			return distro{}, fmt.Errorf("%s: %s is already a default package; pick another id, or change it with enabled, ref, or skills", path, id)
 		}
 		if adds && !found {
 			if !user {
@@ -125,11 +126,13 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				return distro{}, fmt.Errorf("%s: %w", path, err)
 			}
 			c.User = true
+			c.Config = path
 			found = true
 		}
 		if !found {
 			continue
 		}
+		before := c
 		if enabled, ok := table["enabled"].(bool); ok {
 			c.Disabled = !enabled
 		}
@@ -222,6 +225,9 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		}
 		if err := validateUtilityLoads(c); err != nil {
 			return distro{}, fmt.Errorf("%s: %w", path, err)
+		}
+		if path != c.Config && !slices.Contains(c.Overrides, path) && !reflect.DeepEqual(before, c) {
+			c.Overrides = append(slices.Clone(c.Overrides), path)
 		}
 		d.Components[id] = c
 	}

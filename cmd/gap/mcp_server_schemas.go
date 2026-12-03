@@ -44,7 +44,7 @@ func gapDataDefs() schemaMap {
 	code := with(text(64), "pattern", "^[A-Z][A-Z0-9_]*$")
 	issue := optional(object("code", code, "message", text(2000), "retry_safe", boolean(), "manual_review_required", boolean()), "hint", text(2000))
 	h := optional(object("name", named(64), "state", named(64)), "path", reference("path"))
-	pkg := object("id", named(64), "source", text(4096), "scope", text(64), "repo", text(512), "ref", text(256), "commit", text(128), "hooks", integer(1000), "held", boolean(), "disabled", boolean(), "store", enumeration(storeUnpinned, storeMissing, storeChanged, storeOK))
+	pkg := object("id", named(64), "source", text(4096), "scope", text(64), "repo", text(512), "ref", text(256), "commit", text(128), "hooks", integer(1000), "held", boolean(), "disabled", boolean(), "store", enumeration(storeUnpinned, storeMissing, storeChanged, storeOK), "config", text(4096), "overrides", array(16, text(4096)))
 	pkgs := array(1000, reference("package"))
 	harnesses := array(100, reference("harness"))
 	counts := object("configured", integer(10000), "installed", integer(10000), "drifted", integer(10000), "disabled", integer(10000))

@@ -69,9 +69,9 @@ func TestTUIBatchRunsLikeAUP(t *testing.T) {
 	m.clock = func() time.Time { return now }
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.Update(loadedMsg{items: []itemRow{
-		{ID: "echo", Source: "distro", Color: "#FF79C6"},
-		{ID: "off", Source: "distro", Disabled: true},
-		{ID: "recall", Source: "distro"},
+		{ID: "echo", Source: "default", Color: "#FF79C6"},
+		{ID: "off", Source: "default", Disabled: true},
+		{ID: "recall", Source: "default"},
 	}})
 	if cmd := m.key(tea.KeyPressMsg{Code: 's', Text: "s"}); cmd == nil || len(f.started) != 0 || m.mode != modeBrowse {
 		t.Fatalf("s should hand the terminal to gap sync, got cmd=%v started=%d mode=%v", cmd != nil, len(f.started), m.mode)

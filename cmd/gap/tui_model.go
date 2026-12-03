@@ -762,7 +762,7 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, m.keys.Mark):
 		if !r.user() {
-			m.note = r.ID + " is a distro package: it cannot be removed, x disables it."
+			m.note = r.ID + " is a default package: it cannot be removed, x disables it."
 			return nil
 		}
 		m.marked[r.ID] = !m.marked[r.ID]
@@ -780,7 +780,7 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 		ids := m.markedIDs()
 		if len(ids) == 0 {
 			if !r.user() {
-				m.note = r.ID + " is a distro package: it cannot be removed, x disables it."
+				m.note = r.ID + " is a default package: it cannot be removed, x disables it."
 				return nil
 			}
 			ids = []string{r.ID}

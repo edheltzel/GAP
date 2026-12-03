@@ -34,7 +34,7 @@ func TestTUIUpdateAllListsWhatUpdateMoves(t *testing.T) {
 	m, handed := reviewModel(t, []itemRow{
 		{ID: "held", Source: "user", Held: true},
 		{ID: "off", Source: "user", Disabled: true},
-		{ID: "plain", Source: "distro"},
+		{ID: "plain", Source: "default"},
 	})
 	typeKeys(m, "U")
 	if !slices.Equal(m.confirmIDs, []string{"off", "plain"}) {
@@ -85,7 +85,7 @@ func TestTUIVersionEditKeepsWorkingRefOnFailure(t *testing.T) {
 }
 
 func TestTUIDistroEditHasNoVersion(t *testing.T) {
-	m, _ := reviewModel(t, []itemRow{{ID: "tools", Source: "distro", Scope: "global", Ref: "main"}})
+	m, _ := reviewModel(t, []itemRow{{ID: "tools", Source: "default", Scope: "global", Ref: "main"}})
 	typeKeys(m, "e")
 	if strings.Contains(ansi.Strip(m.render()), "Version") {
 		t.Fatal("distro components must change version through gap pin, not the form")

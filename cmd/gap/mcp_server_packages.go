@@ -58,7 +58,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				return e
 			}
 			if d.Components[id].Ref != c.Ref {
-				return &axiError{Code: "MUTATION_CONFLICT", Message: "Project ref cannot replace a shared distro lock."}
+				return &axiError{Code: "MUTATION_CONFLICT", Message: "Project ref cannot replace a lock of a default package."}
 			}
 		}
 
