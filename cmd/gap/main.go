@@ -256,7 +256,7 @@ func syncAll(opts syncOptions) error {
 	}
 	if len(d.Components) > 0 {
 		bar.step("search index", nil)
-		bar.mark(indexAfterSync(home, projectRoot, d, pins))
+		bar.mark(indexAfterSync(home, projectRoot, opts.Profile, d, pins))
 	}
 	if skillsOK {
 		if err := recordDeclarativeInstalls(home, projectRoot, d, ownedCommands, mcpFailures); err != nil {

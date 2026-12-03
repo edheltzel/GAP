@@ -1143,6 +1143,11 @@ func removeUtility(id string) error {
 	if err := writeState(home, state); err != nil {
 		return err
 	}
+	if err := dropFromIndex(home, id); err != nil {
+		msg := "search index: " + err.Error()
+		noteNext([]string{"gap reindex    " + msg})
+		fmt.Fprintln(os.Stderr, msg)
+	}
 	slices.Sort(edited)
 	for _, path := range edited {
 		fmt.Printf("Kept your edited copy at %s\n", path)
