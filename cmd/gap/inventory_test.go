@@ -67,7 +67,7 @@ func TestInventoryDisabledDistro(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := inventoryRow(t, rows, "dist")
-	if r.Source != "distro" || !r.Disabled || r.Pinned || r.Store != storeUnpinned {
+	if r.Source != "default" || !r.Disabled || r.Pinned || r.Store != storeUnpinned {
 		t.Fatalf("row = %+v", r)
 	}
 }

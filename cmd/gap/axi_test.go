@@ -269,7 +269,7 @@ func TestAXIStatusListAndDrift(t *testing.T) {
 		t.Fatalf("status: code %d env %+v data %s", code, env, data)
 	}
 	_, text, code := agentRun(t, rootCmd(), "list", "--axi")
-	if code != 0 || !strings.Contains(text, "packages[1]{id,source,scope,repo,ref,commit,hooks,held,disabled}:\n    util,user,global,") || !strings.Contains(text, ",trusted,false,false\n") {
+	if code != 0 || !strings.Contains(text, "packages[1]:\n    - id: util\n      source: user\n      scope: global\n") || !strings.Contains(text, "      hooks: trusted\n      held: false\n      disabled: false\n      config: "+userConfigFile(e.home)+"\n      overrides[0]:") {
 		t.Fatalf("list toon (%d):\n%s", code, text)
 	}
 	write(t, filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md"), "edited\n")
@@ -508,7 +508,7 @@ func TestAXIDashboard(t *testing.T) {
 	env, _, code := agentRun(t, rootCmd(), "axi", "--format", "json")
 	var d dash
 	dataAs(t, env, &d)
-	if code != 0 || !env.OK || d.Version == "" || d.Source == unknownSection || d.Project == unknownSection || d.Unknown != nil || d.Packages.User != 1 || d.Packages.Total != d.Packages.User+d.Packages.Distro || d.Packages.Drifted != 0 || !hasStep(env, "gap describe <command> --format json") {
+	if code != 0 || !env.OK || d.Version == "" || d.Source == unknownSection || d.Project == unknownSection || d.Unknown != nil || d.Packages.User != 1 || d.Packages.Total != d.Packages.User+d.Packages.Default || d.Packages.Drifted != 0 || !hasStep(env, "gap describe <command> --format json") {
 		t.Fatalf("dashboard: code %d env %+v data %+v", code, env, d)
 	}
 	write(t, filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md"), "edited\n")

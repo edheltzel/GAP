@@ -116,7 +116,7 @@ func TestTUIEditSavesToProject(t *testing.T) {
 	m.loadQuick = func() loadedMsg { return loadedMsg{} }
 	m.fetchStatus = func(context.Context) tea.Cmd { return nil }
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m.Update(loadedMsg{items: []itemRow{{ID: "echo", Source: "distro", Scope: "global", Ref: "main"}}})
+	m.Update(loadedMsg{items: []itemRow{{ID: "echo", Source: "default", Scope: "global", Ref: "main"}}})
 	typeKeys(m, "e")
 	if m.mode != modeForm || !strings.Contains(ansi.Strip(m.render()), "Edit echo") {
 		t.Fatalf("e did not open the edit form:\n%s", ansi.Strip(m.render()))

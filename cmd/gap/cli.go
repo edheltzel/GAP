@@ -221,11 +221,11 @@ Skill     a folder with a SKILL.md that a harness loads.
 Package   a git repo or local folder gap installs at a locked version. It can hold skills,
           commands, hooks, and MCP servers. Without a gap-utility.toml, gap add can read a
           repo's .claude-plugin/plugin.json to find the skills it offers. gap.toml lists the
-          distro's packages; gap add adds yours.
+          default packages; gap add adds yours.
 
-The distro is this GAP checkout: global/AGENTS.md, global/commands/*.md, and gap.toml.
+The default set is this GAP checkout: global/AGENTS.md, global/commands/*.md, and gap.toml.
 The lock records the exact commit each package installs, its locked version: gap.lock for
-distro packages, ~/.config/gap/gap.lock for packages you add. The store
+default packages, ~/.config/gap/gap.lock for packages you add. The store
 (~/.gap/store/<id>/<commit>) holds each locked commit; skills install from it without Node.
 A harness is a coding agent (Claude, Codex, Cursor, Pi, ...) whose files gap writes.
 
@@ -234,12 +234,12 @@ name, and gap update moves a package to the newest commit of its configured ref.
 gap self-update updates the gap program itself and moves no package.
 
 Global vs project:
-  global   ~/.config/gap/gap.toml. Distro skills go to ~/.agents/skills and ~/.claude/skills.
+  global   ~/.config/gap/gap.toml. Default skills go to ~/.agents/skills and ~/.claude/skills.
            gap add -g owner/repo adds a package here; its skills go to ~/.agents/skills,
            linked into each agent's own folder.
   project  <repo>/.gap/gap.toml. gap add owner/repo (the default, or -p) inside the repo
            adds it here; its skills go to <repo>/.agents/skills, linked into each agent's
-           project folder. A distro skill with load = "project" installs into
+           project folder. A default skill with load = "project" installs into
            <repo>/.agents/skills and <repo>/.claude/skills when the repo matches its
            when.files. enabled = false leaves a package out.
 Commands, hooks, and MCP servers are always machine-wide.
@@ -278,7 +278,7 @@ func tuiCmd() *cobra.Command {
 		Long: `tui lists every package with its locked version, store, drift, and new commits.
 u updates the selected package, c checks it, C checks all. space marks packages you added and
 d removes the marked ones (or the selected one) after one confirmation; files move to
-~/.gap/backups. Distro packages cannot be removed: x disables or enables one in
+~/.gap/backups. Default packages cannot be removed: x disables or enables one in
 ~/.config/gap/gap.toml.
 The Status view shows gap status. The Projects view lists each repo recorded in
 ~/.gap/projects.json by gap init, gap add --project, and gap sync; f forgets one.
@@ -317,7 +317,7 @@ flags picks the groups; with the crew profile it needs --yes.`,
 		},
 	}
 	cmd.Flags().BoolVar(&opts.RemoveLegacy, "remove-codex-legacy", false, "strip the old GAP text from Codex AGENTS.md once both hooks are trusted")
-	cmd.Flags().StringVar(&opts.Profile, "profile", "", "apply profiles/NAME.toml over the distro for this run (e.g. crew)")
+	cmd.Flags().StringVar(&opts.Profile, "profile", "", "apply profiles/NAME.toml over the default packages for this run (e.g. crew)")
 	cmd.Flags().StringSliceVar(&opts.Only, "only", nil, "sync only these groups: policy or package ids, comma-separated (e.g. policy,echo)")
 	cmd.Flags().StringSliceVar(&opts.Skip, "skip", nil, "leave these groups out of this run, comma-separated (e.g. recall,echo)")
 	_ = cmd.RegisterFlagCompletionFunc("only", completeSyncGroups)
@@ -424,7 +424,7 @@ func pinCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "pin <id>@<ref>",
 		Example:           "  gap pin do-skills@master\n  gap pin echo@v0.14.0",
-		Short:             "Lock a distro package to a ref you name: record its commit and tree in gap.lock",
+		Short:             "Lock a default package to a ref you name: record its commit and tree in gap.lock",
 		Args:              requireArg(argError{cmd: "gap pin", arg: "<id>@<ref>", usage: "<id>@<ref>", example: "do-skills@master"}, validPinSpec),
 		ValidArgsFunction: completeIDs(false, "@"),
 		RunE:              func(cmd *cobra.Command, args []string) error { return pinComponent(args[0]) },
@@ -530,7 +530,7 @@ func updateCmd() *cobra.Command {
 		Short:   "Move packages to their newest commits (does not update gap itself)",
 		Long: `update moves each package to the newest commit on its ref, like lazy.nvim's :Lazy update.
 It never touches the gap program; gap self-update does that.
-A distro package's new locked version is written to gap.lock in the GAP checkout with the
+A default package's new locked version is written to gap.lock in the GAP checkout with the
 commits it brings in; commit and merge gap.lock, then gap sync installs it. A package added
 with gap add moves in ~/.config/gap/gap.lock and installs right away. A package with
 pin = true is skipped unless it is named.`,
@@ -620,7 +620,7 @@ func initCommand() *cobra.Command {
 		Example: "  gap init\n  gap init ../my-app\n  gap init --adopt",
 		Short:   "Write .gap/gap.toml and a policy pointer",
 		Long: `init creates <dir>/.gap/gap.toml, the project layer read after ~/.config/gap/gap.toml.
-It can set a package's enabled and ref, and a distro skill's load and when.files.
+It can set a package's enabled and ref, and a default skill's load and when.files.
 A skill with load = "project" installs into <repo>/.agents/skills and
 <repo>/.claude/skills when gap sync runs inside a repo that matches its when.files.
 gap add writes this file too when it adds a package to this repo.`,

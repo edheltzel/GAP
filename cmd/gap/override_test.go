@@ -126,7 +126,7 @@ func TestUserComponent(t *testing.T) {
 	}
 
 	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = [\"util-skill\"]\n")
-	if _, err := loadTestComponents(repo, home, project); err == nil || !strings.Contains(err.Error(), "already a distro package") {
+	if _, err := loadTestComponents(repo, home, project); err == nil || !strings.Contains(err.Error(), "already a default package") {
 		t.Fatalf("collision: %v", err)
 	}
 	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n")

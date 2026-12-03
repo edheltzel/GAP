@@ -49,7 +49,7 @@ function idsOf(file) {
 const publishedFragments = {
   '/': ['utilities', 'utilities-title'],
   '/docs/': ['components', 'update-components', 'add-a-utility', 'publish-a-utility'],
-  '/docs/concepts/': ['utility', 'component', 'pin'],
+  '/docs/concepts/': ['utility', 'component', 'pin', 'distro'],
 };
 
 const failures = [];

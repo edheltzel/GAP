@@ -682,26 +682,83 @@ func listUtilities() error {
 	if err != nil {
 		return err
 	}
+	projectRoot, err := invokingProjectRoot()
+	if err != nil {
+		return err
+	}
+	if err := addProjectOverrides(items, projectRoot); err != nil {
+		return err
+	}
 	noteList(items)
 	var rows [][]string
 	for _, r := range items {
-		rows = append(rows, []string{r.ID, r.Source, r.Repo, r.Ref, r.Commit, r.Hooks})
+		rows = append(rows, []string{r.ID, r.Source, r.Repo, r.Ref, r.Commit, r.Hooks, r.Config, configCell(r, home, projectRoot)})
 	}
 	return printList(newReport(os.Stdout), rows)
 }
 
-// printList writes gap list rows: tab-aligned columns when piped, a framed table with a total on a terminal.
+func addProjectOverrides(items []itemRow, projectRoot string) error {
+	path := projectConfigFile(projectRoot)
+	b, err := readRegular(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	doc, err := parseTOML(string(b))
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	tables, _ := doc["components"].(map[string]any)
+	for i := range items {
+		if _, ok := tables[items[i].ID]; ok && !slices.Contains(items[i].Overrides, path) {
+			items[i].Overrides = append(slices.Clone(items[i].Overrides), path)
+		}
+	}
+	return nil
+}
+
+func configCell(r itemRow, home, projectRoot string) string {
+	short := func(path string) string {
+		for _, base := range [][2]string{{projectRoot, "."}, {home, "~"}} {
+			if base[0] == "" {
+				continue
+			}
+			if rel, err := filepath.Rel(base[0], path); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return base[1] + string(filepath.Separator) + rel
+			}
+		}
+		return path
+	}
+	cell := short(r.Config)
+	if len(r.Overrides) > 0 {
+		var extra []string
+		for _, p := range r.Overrides {
+			extra = append(extra, short(p))
+		}
+		cell += " (+ " + strings.Join(extra, ", ") + ")"
+	}
+	return cell
+}
+
+// printList writes gap list rows of id, source, repo, ref, commit, hooks, config path, and config cell:
+// tab-aligned columns ending with the config path when piped, a framed table with a total on a terminal.
 func printList(out *report, rows [][]string) error {
 	if out.tty {
 		out.title("gap list", "packages")
-		out.framed([]string{"id", "source", "repo", "ref", "commit", "hooks"}, rows)
+		var cells [][]string
+		for _, row := range rows {
+			cells = append(cells, append([]string{row[0], row[7]}, row[1:6]...))
+		}
+		out.framed([]string{"id", "config", "source", "repo", "ref", "commit", "hooks"}, cells)
 		out.footer(fmt.Sprintf("%d total", len(rows)))
 		return nil
 	}
 	w := tabwriter.NewWriter(out.out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tSOURCE\tREPO\tREF\tCOMMIT\tHOOKS")
+	fmt.Fprintln(w, "ID\tSOURCE\tREPO\tREF\tCOMMIT\tHOOKS\tCONFIG")
 	for _, row := range rows {
-		fmt.Fprintln(w, strings.Join(row, "\t"))
+		fmt.Fprintln(w, strings.Join(row[:7], "\t"))
 	}
 	return w.Flush()
 }
@@ -884,7 +941,7 @@ func removeUtility(id string) error {
 	c, ok := d.Components[id]
 	if !ok || !c.User {
 		if ok {
-			return fmt.Errorf("%s is a distro package; set enabled = false under [components.%s] in %s to leave it out", id, id, userConfigFile(home))
+			return fmt.Errorf("%s is a default package; set enabled = false under [components.%s] in %s to leave it out", id, id, userConfigFile(home))
 		}
 		return notFoundf("package %s is not added", id)
 	}

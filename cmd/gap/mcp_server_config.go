@@ -6,14 +6,15 @@ import (
 )
 
 func (p gapProject) distro() (distro, error) {
-	b, e := gapLocalBytes(p.Source, filepath.Join(p.Source, "gap.toml"))
+	path := filepath.Join(p.Source, "gap.toml")
+	b, e := gapLocalBytes(p.Source, path)
 	if os.IsNotExist(e) {
 		return distro{Components: map[string]component{}}, nil
 	}
 	if e != nil {
 		return distro{}, e
 	}
-	return parseDistroBytes(b)
+	return declaredIn(parseDistroBytes(b))(path)
 }
 func gapLocalLock(base, dir string) (lockFile, error) {
 	b, e := gapLocalBytes(base, filepath.Join(dir, "gap.lock"))

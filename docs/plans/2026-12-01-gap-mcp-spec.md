@@ -228,7 +228,7 @@ The exact closed `data` definitions are:
     "package": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "source", "scope", "repo", "ref", "commit", "hooks", "held", "disabled", "store"],
+      "required": ["id", "source", "scope", "repo", "ref", "commit", "hooks", "held", "disabled", "store", "config", "overrides"],
       "properties": {
         "id": {"type": "string", "minLength": 1, "maxLength": 64},
         "source": {"type": "string", "maxLength": 4096},
@@ -239,7 +239,9 @@ The exact closed `data` definitions are:
         "hooks": {"type": "integer", "minimum": 0, "maximum": 1000},
         "held": {"type": "boolean"},
         "disabled": {"type": "boolean"},
-                  "store": {"enum": ["unpinned", "missing", "changed", "ok"]}
+                  "store": {"enum": ["unpinned", "missing", "changed", "ok"]},
+      "config": {"type": "string", "maxLength": 4096},
+      "overrides": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 4096}}
       }
     },
     "dashboard": {

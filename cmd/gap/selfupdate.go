@@ -48,7 +48,7 @@ func selfUpdateCmd() *cobra.Command {
 		Example: "  gap self-update",
 		Long: `self-update updates the gap program itself. It moves no package: moving packages to
 newer commits is gap update, a different command. It also fast-forwards the GAP clone,
-which can bring in a newer distro gap.lock for the next gap sync to install.
+which can bring in a newer gap.lock for the default packages, installed by the next gap sync.
 
 Source build (you cloned this repo and built gap from that clone with go build or
 go install): self-update rebuilds from the same clone. It fetches origin's primary branch

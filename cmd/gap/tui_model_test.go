@@ -50,7 +50,7 @@ func tuiFixture(t *testing.T) (*tuiModel, *fakeRunner) {
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})
 	m.Update(loadedMsg{
 		items: []itemRow{
-			{ID: "echo", Source: "distro", Scope: "global", Commit: "abc1234", Store: storeOK, Pinned: true},
+			{ID: "echo", Source: "default", Scope: "global", Commit: "abc1234", Store: storeOK, Pinned: true},
 			{ID: "ua", Source: "user", Scope: "global", Commit: "1111111", Store: storeOK, Pinned: true, Skills: [][]string{{"ua-skill", "drift=0"}}},
 			{ID: "ub", Source: "user", Scope: "project", Commit: "2222222", Store: storeOK, Pinned: true, Drift: 1, New: 3},
 		},
@@ -235,7 +235,7 @@ func twoPhaseFixture(t *testing.T) (*tuiModel, *int) {
 	m.loadQuick = func() loadedMsg {
 		return loadedMsg{
 			items: []itemRow{
-				{ID: "echo", Source: "distro", Scope: "global", Commit: "abc1234", Store: storeUnpinned, Pinned: true},
+				{ID: "echo", Source: "default", Scope: "global", Commit: "abc1234", Store: storeUnpinned, Pinned: true},
 				{ID: "ua", Source: "user", Scope: "global", Commit: "1111111", Store: storeUnpinned, Pinned: true},
 				{ID: "ub", Source: "user", Scope: "project", Commit: "2222222", Store: storeUnpinned, Pinned: true},
 			},
@@ -250,7 +250,7 @@ func twoPhaseFixture(t *testing.T) (*tuiModel, *int) {
 		}
 		return loadedMsg{
 			items: []itemRow{
-				{ID: "echo", Source: "distro", Scope: "global", Commit: "abc1234", Store: storeOK, Pinned: true},
+				{ID: "echo", Source: "default", Scope: "global", Commit: "abc1234", Store: storeOK, Pinned: true},
 				{ID: "ua", Source: "user", Scope: "global", Commit: "1111111", Store: storeOK, Pinned: true},
 				{ID: "ub", Source: "user", Scope: "project", Commit: "2222222", Store: storeOK, Pinned: true, Drift: 1},
 			},

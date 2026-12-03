@@ -29,7 +29,7 @@ func TestTUISearch(t *testing.T) {
 		return nil
 	}
 	m.Update(tea.WindowSizeMsg{Width: 110, Height: 34})
-	m.Update(loadedMsg{items: []itemRow{{ID: "agent-reviews", Source: "distro", Scope: "global", Repo: "github.com/pbakaus/agent-reviews", Skills: [][]string{{"agent-reviews", "drift=0"}}}}})
+	m.Update(loadedMsg{items: []itemRow{{ID: "agent-reviews", Source: "default", Scope: "global", Repo: "github.com/pbakaus/agent-reviews", Skills: [][]string{{"agent-reviews", "drift=0"}}}}})
 	write(t, filepath.Join(m.home, ".agents", "skills", "agent-reviews", "SKILL.md"), "x")
 	typeKeys(m, "S")
 	if m.mode != modeSearch {

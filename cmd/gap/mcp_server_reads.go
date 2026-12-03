@@ -76,16 +76,18 @@ type gapReadApp struct {
 type gapFields = map[string]any
 
 type gapPackageRow struct {
-	ID       string `json:"id"`
-	Source   string `json:"source"`
-	Scope    string `json:"scope"`
-	Repo     string `json:"repo"`
-	Ref      string `json:"ref"`
-	Commit   string `json:"commit"`
-	Hooks    int    `json:"hooks"`
-	Held     bool   `json:"held"`
-	Disabled bool   `json:"disabled"`
-	Store    string `json:"store"`
+	ID        string   `json:"id"`
+	Source    string   `json:"source"`
+	Scope     string   `json:"scope"`
+	Repo      string   `json:"repo"`
+	Ref       string   `json:"ref"`
+	Commit    string   `json:"commit"`
+	Hooks     int      `json:"hooks"`
+	Held      bool     `json:"held"`
+	Disabled  bool     `json:"disabled"`
+	Store     string   `json:"store"`
+	Config    string   `json:"config"`
+	Overrides []string `json:"overrides"`
 }
 type gapReadList struct {
 	Packages []gapPackageRow `json:"packages"`
@@ -195,7 +197,7 @@ func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 			repo = u.Hostname()
 		}
 		hooks := views[r.ID].hooks
-		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off, views[r.ID].state})
+		list.Packages = append(list.Packages, gapPackageRow{r.ID, r.Source, r.Scope, repo, r.Ref, r.Commit, hooks, r.Held, r.Off, views[r.ID].state, r.Config, append([]string{}, r.Overrides...)})
 		if r.Store == storeOK {
 			installed++
 		}

@@ -105,7 +105,7 @@ func TestHelpConceptsExplainsTerms(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	for _, term := range []string{"Policy", "Command", "Skill", "Package", "locked version", "distro", "gap.lock", "~/.gap/store", "self-update", "Global vs project"} {
+	for _, term := range []string{"Policy", "Command", "Skill", "Package", "locked version", "default", "gap.lock", "~/.gap/store", "self-update", "Global vs project"} {
 		if !strings.Contains(buf.String(), term) {
 			t.Fatalf("gap help concepts is missing %q:\n%s", term, buf.String())
 		}

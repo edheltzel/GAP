@@ -11,8 +11,8 @@ import (
 )
 
 var listRows = [][]string{
-	{"do-skills", "distro", "edheltzel/do-skills", "master", "bb80228", "run"},
-	{"mine", "user", "someone/mine", "v1", "unpinned", "ask"},
+	{"do-skills", "default", "edheltzel/do-skills", "master", "bb80228", "run", "/gap/gap.toml", "/gap/gap.toml"},
+	{"mine", "user", "someone/mine", "v1", "unpinned", "ask", "/home/.config/gap/gap.toml", "~/.config/gap/gap.toml (+ ./.gap/gap.toml)"},
 }
 
 func ttyReport(buf *bytes.Buffer) *report {
@@ -39,9 +39,9 @@ func TestListTerminalTable(t *testing.T) {
 	if err := printList(ttyReport(&buf), listRows); err != nil {
 		t.Fatal(err)
 	}
-	assertFramed(t, buf.String(), []string{"id", "source", "repo", "ref", "commit", "hooks"})
+	assertFramed(t, buf.String(), []string{"id", "config", "source", "repo", "ref", "commit", "hooks"})
 	plain := ansi.Strip(buf.String())
-	if !strings.HasPrefix(plain, "gap list") || !strings.HasSuffix(plain, "2 total\n") || !strings.Contains(plain, "edheltzel/do-skills") {
+	if !strings.HasPrefix(plain, "gap list") || !strings.HasSuffix(plain, "2 total\n") || !strings.Contains(plain, "edheltzel/do-skills") || !strings.Contains(plain, "~/.config/gap/gap.toml (+ ./.gap/gap.toml)") {
 		t.Fatalf("terminal list = \n%s", plain)
 	}
 }
@@ -51,9 +51,9 @@ func TestListPipedUnchanged(t *testing.T) {
 	if err := printList(newReport(&buf), listRows); err != nil {
 		t.Fatal(err)
 	}
-	want := "ID         SOURCE  REPO                 REF     COMMIT    HOOKS\n" +
-		"do-skills  distro  edheltzel/do-skills  master  bb80228   run\n" +
-		"mine       user    someone/mine         v1      unpinned  ask\n"
+	want := "ID         SOURCE   REPO                 REF     COMMIT    HOOKS  CONFIG\n" +
+		"do-skills  default  edheltzel/do-skills  master  bb80228   run    /gap/gap.toml\n" +
+		"mine       user     someone/mine         v1      unpinned  ask    /home/.config/gap/gap.toml\n"
 	if buf.String() != want {
 		t.Fatalf("piped list = %q, want %q", buf.String(), want)
 	}

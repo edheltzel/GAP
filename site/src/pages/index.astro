@@ -242,14 +242,14 @@ const around = (i: number) => ({
             <p>
               <b>Sync never moves a lock.</b> It installs the commits the locks record. Locks change when you run
               <code>gap pin</code>, <code>gap update</code>, <code>gap add</code>, or <code>gap remove</code>, or when
-              <code>gap self-update</code> brings in a newer distro <code>gap.lock</code>.
+              <code>gap self-update</code> brings in a newer default <code>gap.lock</code>.
             </p>
           </div>
           <div>
             <span>Hooks</span>
             <p>
               <b>A hook from a package you add asks before it runs.</b> List a repo or <code>owner/*</code> under
-              <code>[trust]</code> to stop the questions. Distro package hooks run without asking.
+              <code>[trust]</code> to stop the questions. Default package hooks run without asking.
             </p>
           </div>
           <div>
