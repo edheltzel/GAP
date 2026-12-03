@@ -268,7 +268,8 @@ func syncAll(opts syncOptions) error {
 	if len(entries) > 0 && skillsOK && driftOK {
 		out.result(true, "skill installation and drift review complete")
 	}
-	for _, advice := range []string{empryoPinAdvice(home), empryoInstructionAdvice(home)} {
+	config := empryoConfig(home)
+	for _, advice := range []string{empryoPinAdviceFrom(config), empryoInstructionAdviceFrom(config)} {
 		if advice != "" {
 			fmt.Println(advice)
 		}
@@ -310,10 +311,22 @@ func commandCount(repoRoot string) int {
 // empryoPins is the skill set GAP recommends for Empryo's skills.autoLoad. Pinned skills load in full into every prompt.
 var empryoPins = []string{"do-todo", "do-commit"}
 
+// empryoConfig reads Empryo's global config through readRegular, so a named pipe cannot block status or sync. A missing or non-regular file returns nil.
+func empryoConfig(home string) []byte {
+	b, err := readRegular(filepath.Join(home, ".empryo", "config.json"))
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
 // empryoPinAdvice reads Empryo's global config and, when skills.autoLoad differs from empryoPins, returns the settings call that fixes it. gap never writes Empryo's config.
 func empryoPinAdvice(home string) string {
-	b, err := os.ReadFile(filepath.Join(home, ".empryo", "config.json"))
-	if err != nil {
+	return empryoPinAdviceFrom(empryoConfig(home))
+}
+
+func empryoPinAdviceFrom(b []byte) string {
+	if b == nil {
 		return ""
 	}
 	var config struct {
@@ -330,8 +343,11 @@ func empryoPinAdvice(home string) string {
 
 // empryoInstructionAdvice returns the settings call that turns on Empryo's codex instruction source when a readable Empryo config leaves it out, since without it Empryo never loads a project's AGENTS.md. gap never writes Empryo's config.
 func empryoInstructionAdvice(home string) string {
-	b, err := os.ReadFile(filepath.Join(home, ".empryo", "config.json"))
-	if err != nil {
+	return empryoInstructionAdviceFrom(empryoConfig(home))
+}
+
+func empryoInstructionAdviceFrom(b []byte) string {
+	if b == nil {
 		return ""
 	}
 	var config struct {

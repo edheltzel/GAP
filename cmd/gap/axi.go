@@ -542,6 +542,14 @@ func noteRecall(n int) {
 	}
 }
 
+func noteStatusNext(advice string) {
+	why, cmd, ok := strings.Cut(advice, ":\n  ")
+	if !ok || !agentMode() || crewHere() {
+		return
+	}
+	axiRun.next = append([]nextStep{{Cmd: cmd, Why: why + ":"}}, axiRun.next...)
+}
+
 type listData struct {
 	Packages []listPackage `json:"packages"`
 }

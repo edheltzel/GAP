@@ -1849,15 +1849,16 @@ func TestEmpryoInstructionAdvice(t *testing.T) {
 	const kept = `settings(action:"set", key:"instructionFiles", value:'["agents","codex"]', scope:"global")`
 	for _, tc := range []struct {
 		name, config, want string
-		dir                bool
+		dir, pipe          bool
 	}{
-		{"no Empryo", "", "", false},
-		{"codex present", `{"instructionFiles":["empryo","codex"]}`, "", false},
-		{"codex missing", `{"instructionFiles":["empryo"]}`, call, false},
-		{"no instructionFiles key", `{"theme":{}}`, call, false},
-		{"keeps existing ids", `{"instructionFiles":["agents"]}`, kept, false},
-		{"malformed", `{`, "", false},
-		{"unreadable", "", "", true},
+		{"no Empryo", "", "", false, false},
+		{"codex present", `{"instructionFiles":["empryo","codex"]}`, "", false, false},
+		{"codex missing", `{"instructionFiles":["empryo"]}`, call, false, false},
+		{"no instructionFiles key", `{"theme":{}}`, call, false, false},
+		{"keeps existing ids", `{"instructionFiles":["agents"]}`, kept, false, false},
+		{"malformed", `{`, "", false, false},
+		{"unreadable", "", "", true, false},
+		{"named pipe", "", "", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
@@ -1866,6 +1867,13 @@ func TestEmpryoInstructionAdvice(t *testing.T) {
 			switch {
 			case tc.dir:
 				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case tc.pipe:
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := syscall.Mkfifo(path, 0o644); err != nil {
 					t.Fatal(err)
 				}
 			case tc.config != "":
@@ -1884,10 +1892,10 @@ func TestEmpryoInstructionAdvice(t *testing.T) {
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
 					t.Fatalf("config.json stat = %v, want ErrNotExist", err)
 				}
-			case tc.dir:
-				info, err := os.Stat(path)
-				if err != nil || !info.IsDir() {
-					t.Fatalf("config.json must stay a directory: %v", err)
+			case tc.dir || tc.pipe:
+				info, err := os.Lstat(path)
+				if err != nil || info.Mode().IsRegular() {
+					t.Fatalf("config.json must stay non-regular: %v", err)
 				}
 			default:
 				after, err := os.ReadFile(path)
@@ -1896,6 +1904,40 @@ func TestEmpryoInstructionAdvice(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestStatusJSONKeepsInstructionAdvice(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	isolateHarnesses(t)
+	repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+	sourceRootFor = repo
+	t.Cleanup(func() { sourceRootFor = "" })
+	write(t, filepath.Join(home, ".empryo", "config.json"), `{"instructionFiles":["em pry    o"]}`)
+	const call = `settings(action:"set", key:"instructionFiles", value:'["em pry    o","codex"]', scope:"global")`
+	want := call
+	env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
+	if code != 0 || !env.OK || len(env.NextSteps) != 1 || env.NextSteps[0].Cmd != want {
+		t.Fatalf("status --format json: exit %d ok %v steps %+v err %+v", code, env.OK, env.NextSteps, env.Error)
+	}
+	_, toon, code := agentRun(t, rootCmd(), "status", "--axi")
+	if code != 0 || !strings.Contains(toon, strings.ReplaceAll(want, `"`, `\"`)) || strings.Contains(toon, "…") {
+		t.Fatalf("status --axi cut or dropped the settings call (exit %d):\n%s", code, toon)
+	}
+	if got := readString(t, filepath.Join(home, ".empryo", "config.json")); got != `{"instructionFiles":["em pry    o"]}` {
+		t.Fatalf("gap wrote Empryo's config: %q", got)
+	}
+
+	var b strings.Builder
+	b.WriteString(readString(t, filepath.Join(repo, "gap.toml")))
+	for i := range 50 {
+		fmt.Fprintf(&b, "[components.p%02d]\nrepo = \"https://example.test/p%02d\"\nref = \"master\"\n", i, i)
+	}
+	write(t, filepath.Join(repo, "gap.toml"), b.String())
+	_, toon, code = agentRun(t, rootCmd(), "status", "--axi")
+	if !strings.Contains(toon, strings.ReplaceAll(want, `"`, `\"`)) {
+		t.Fatalf("50 repair steps hid the settings call (exit %d):\n%s", code, toon)
 	}
 }
 

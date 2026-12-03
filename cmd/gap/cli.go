@@ -344,6 +344,7 @@ func statusCmd() *cobra.Command {
 				if home, herr := os.UserHomeDir(); herr == nil {
 					if advice := empryoInstructionAdvice(home); advice != "" {
 						fmt.Println(advice)
+						noteStatusNext(advice)
 					}
 				}
 				if herr := printHarnessLines(); herr != nil {
