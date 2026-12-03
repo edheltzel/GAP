@@ -479,6 +479,7 @@ type statusData struct {
 	DriftedSkills    []driftedSkill  `json:"drifted_skills,omitempty"`
 	Harnesses        []harnessRow    `json:"harnesses,omitempty"`
 	RecallCandidates *int            `json:"recall_candidates,omitempty"`
+	Empryo           *nextStep       `json:"empryo,omitempty"`
 }
 
 type statusPackage struct {
@@ -543,11 +544,12 @@ func noteRecall(n int) {
 }
 
 func noteStatusNext(advice string) {
-	why, cmd, ok := strings.Cut(advice, ":\n  ")
-	if !ok || !agentMode() || crewHere() {
+	data, ok := axiRun.data.(*statusData)
+	why, cmd, found := strings.Cut(advice, ":\n  ")
+	if !ok || !found {
 		return
 	}
-	axiRun.next = append([]nextStep{{Cmd: cmd, Why: why + ":"}}, axiRun.next...)
+	data.Empryo = &nextStep{Cmd: cmd, Why: why + ":"}
 }
 
 type listData struct {

@@ -1916,13 +1916,17 @@ func TestStatusJSONKeepsInstructionAdvice(t *testing.T) {
 	t.Cleanup(func() { sourceRootFor = "" })
 	write(t, filepath.Join(home, ".empryo", "config.json"), `{"instructionFiles":["em pry    o"]}`)
 	const call = `settings(action:"set", key:"instructionFiles", value:'["em pry    o","codex"]', scope:"global")`
-	want := call
 	env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
-	if code != 0 || !env.OK || len(env.NextSteps) != 1 || env.NextSteps[0].Cmd != want {
-		t.Fatalf("status --format json: exit %d ok %v steps %+v err %+v", code, env.OK, env.NextSteps, env.Error)
+	raw, err := json.Marshal(env.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data statusData
+	if json.Unmarshal(raw, &data) != nil || code != 0 || !env.OK || data.Empryo == nil || data.Empryo.Cmd != call {
+		t.Fatalf("status --format json dropped the settings call: exit %d data %s", code, raw)
 	}
 	_, toon, code := agentRun(t, rootCmd(), "status", "--axi")
-	if code != 0 || !strings.Contains(toon, strings.ReplaceAll(want, `"`, `\"`)) || strings.Contains(toon, "…") {
+	if code != 0 || !strings.Contains(toon, "cmd: \""+strings.ReplaceAll(call, `"`, `\"`)+"\"") {
 		t.Fatalf("status --axi cut or dropped the settings call (exit %d):\n%s", code, toon)
 	}
 	if got := readString(t, filepath.Join(home, ".empryo", "config.json")); got != `{"instructionFiles":["em pry    o"]}` {
@@ -1936,7 +1940,7 @@ func TestStatusJSONKeepsInstructionAdvice(t *testing.T) {
 	}
 	write(t, filepath.Join(repo, "gap.toml"), b.String())
 	_, toon, code = agentRun(t, rootCmd(), "status", "--axi")
-	if !strings.Contains(toon, strings.ReplaceAll(want, `"`, `\"`)) {
+	if !strings.Contains(toon, "cmd: \""+strings.ReplaceAll(call, `"`, `\"`)+"\"") {
 		t.Fatalf("50 repair steps hid the settings call (exit %d):\n%s", code, toon)
 	}
 }

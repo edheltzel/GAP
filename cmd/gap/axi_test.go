@@ -276,7 +276,7 @@ func TestAXIStatusListAndDrift(t *testing.T) {
 	write(t, filepath.Join(e.home, ".empryo", "config.json"), `{"instructionFiles":["empryo"]}`)
 	env, _, code = agentRun(t, rootCmd(), "status", "--format", "json")
 	data, _ = json.Marshal(env.Data)
-	if code != 1 || env.OK || env.Error == nil || env.Error.Code != codeDrift || env.Error.Mutated || env.Error.RetryCmd != "" || len(env.NextSteps) != 0 || !strings.Contains(string(data), `"drifted_skills":[{"drift":1,"package":"util","skill":"util-skill"}]`) {
+	if code != 1 || env.OK || env.Error == nil || env.Error.Code != codeDrift || env.Error.Mutated || env.Error.RetryCmd != "" || len(env.NextSteps) != 0 || !strings.Contains(string(data), `"drifted_skills":[{"drift":1,"package":"util","skill":"util-skill"}]`) || !strings.Contains(string(data), `"empryo":{"cmd":"settings(action:\"set\", key:\"instructionFiles\", value:'[\"empryo\",\"codex\"]', scope:\"global\")"`) {
 		t.Fatalf("drift: code %d env %+v data %s", code, env, data)
 	}
 	if readString(t, filepath.Join(e.home, ".agents", "skills", "util-skill", "SKILL.md")) != "edited\n" {
