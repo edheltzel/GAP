@@ -46,7 +46,7 @@ Read the root `AGENTS.md`, then every `AGENTS.md` on the path to the files you t
 - Follow the project's handoff location. If it names none, use `docs/plans/handoffs/`. Never write a handoff only to `/tmp` or a harness install directory. Details: [handoffs.md](docs/agents/handoffs.md).
 - Every plan, spec, and regroup has two versions: a short visual overview for the human and the full version for agents; keep the human version current with every revision, and to open it visually use the harness's native view (Empryo `show`) or else an HTML page, reserving Plannotator for a review the human is present for. Details: [plans.md](docs/agents/plans.md).
 - Track tasks with the `tuxedo` CLI (the `do-todo` skill when installed). Each project's tasks live in `<repo root>/todo.txt`. `~/todo.txt` holds personal and cross-project tasks plus one `@route` line per active project that points at its local list. At the end of every turn that adds, finishes, blocks, or changes work, update the right list yourself. Use the CLI, not a TUI or background process. Every plan, spec, and handoff carries a todo.txt section, and its tasks go into the list. Details: [todo-txt.md](docs/agents/todo-txt.md).
-- Use Recall before inventing a memory store. Details: [recall.md](docs/agents/recall.md).
+- Use the installed memory tool, such as Recall, before inventing a memory store. Details: [recall.md](docs/agents/recall.md).
 - A skill that switches to an Empryo-native feature detects Empryo by its tools or process ancestry, never by `~/.empryo` existing. Details: [harness-detection.md](docs/agents/harness-detection.md).
 - If the ask would delete or replace a tree it did not name, stop and confirm the exact paths. When asked to delete, use `trash`, not `rm`.
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestFormerManifestSkillSelections(t *testing.T) {
+func TestDistroShipsNoPackages(t *testing.T) {
 	d, err := readDistro("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -19,26 +20,8 @@ func TestFormerManifestSkillSelections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, names := range map[string][]string{
-		"gh-stack":            {"gh-stack"},
-		"plotter":             {"plotter"},
-		"chrome-devtools-axi": {"chrome-devtools-axi"},
-		"gh-axi":              {"gh-axi"},
-		"visual-explainer":    {"visual-explainer"},
-		"herdr":               {"herdr"},
-		"dev-skills":          {"codegraph"},
-		"agent-reviews":       {"resolve-agent-reviews", "resolve-human-reviews", "resolve-reviews"},
-		"impeccable":          {"impeccable"},
-		"typesafe-ai":         {"typesafe-ai"},
-	} {
-		c := d.Components[id]
-		entries := selectedEntries(c, "store", "")
-		if len(entries) != 1 || !slices.Equal(entries[0].Skills, names) {
-			t.Errorf("%s must retain its former manifest selections %v, got %+v", id, names, entries)
-		}
-		if pin := lk.Components[id]; pin.Ref != c.Ref || pin.Commit == "" || pin.Tree == "" {
-			t.Errorf("%s has no matching source pin: %+v", id, pin)
-		}
+	if len(d.Components) != 0 || len(lk.Components) != 0 {
+		t.Fatalf("distro must ship no packages: gap.toml %v, gap.lock %v", slices.Collect(maps.Keys(d.Components)), slices.Collect(maps.Keys(lk.Components)))
 	}
 }
 
