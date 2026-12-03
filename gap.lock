@@ -17,8 +17,8 @@ tree = "c86337cff491632de7c9db74f7ce341467d3ab7f"
 
 [components.do-skills]
 ref = "master"
-commit = "640fe0a35bac594004db896f5502f774ccff2cdf"
-tree = "c729975ac14c38c2ab699645b5d85ebfe395697a"
+commit = "b43fbcec8d3464e62e61a94cc820592f78cd24dc"
+tree = "78380be698ace8da78352788a9569742a3ddf1f0"
 
 [components.echo]
 ref = "v0.14.0"
@@ -32,8 +32,8 @@ tree = "48aea6b1ed5efef23a574cff731aff2da2fbea06"
 
 [components.gh-axi]
 ref = "main"
-commit = "5a526599c9fa5a76b650079f5e9dbb1c1874a6ce"
-tree = "a449d9d020c1ca315f3788668be75ad4a3958905"
+commit = "e25fb5723d7367a5e0173d2c357c173be5ff9068"
+tree = "8550f90908a946f53a6aafcfcd82cf118436ab7e"
 
 [components.gh-stack]
 ref = "main"
@@ -47,8 +47,8 @@ tree = "cebb53a1b4281a791d55f3c8e5c189358192549f"
 
 [components.impeccable]
 ref = "main"
-commit = "2fc5e1459efbbf06d92c7306517c286bf12490cf"
-tree = "f0eafb46a04038db13d7c5e5ac8a4d8a28022894"
+commit = "1f09754570b3c56441a3a6af2dfb7b8e7fbe7d56"
+tree = "2dd815c1937b149af757582f34160cece373f470"
 
 [components.plotter]
 ref = "main"
@@ -57,13 +57,13 @@ tree = "143d1525230152f07333e9b5b3211dd5bf10a590"
 
 [components.pstack]
 ref = "main"
-commit = "b7b93c36be9bcc36a74db438e0fd385d660bc559"
-tree = "f2bf9e3c1f47c5e6b3425bc4d78a208af733d77c"
+commit = "2c2c4f1991c216e7e861971c072ce52c1fb5a8e0"
+tree = "1d33c18520952c9673e706864171262245887d6b"
 
 [components.recall]
 ref = "main"
-commit = "396e55ed610207fbd6939033662d2baedf99a4ce"
-tree = "f4b7805601406a6157ac4cd61c990e37ecf827f6"
+commit = "9305d58fd9bedc06df716e02661f3b8dd23845ce"
+tree = "9958038ed7dc6485aa2e9127b071e9cebe0bf25a"
 
 [components.typesafe-ai]
 ref = "main"
