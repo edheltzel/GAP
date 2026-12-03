@@ -341,6 +341,11 @@ func statusCmd() *cobra.Command {
 			}
 			if err == nil || errors.Is(err, errSkipped) {
 				printRecallCandidates()
+				if home, herr := os.UserHomeDir(); herr == nil {
+					if advice := empryoInstructionAdvice(home); advice != "" {
+						fmt.Println(advice)
+					}
+				}
 				if herr := printHarnessLines(); herr != nil {
 					return finish(herr)
 				}

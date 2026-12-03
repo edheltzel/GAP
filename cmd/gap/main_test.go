@@ -1844,6 +1844,61 @@ func TestEmpryoPinAdvice(t *testing.T) {
 	}
 }
 
+func TestEmpryoInstructionAdvice(t *testing.T) {
+	const call = `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`
+	const kept = `settings(action:"set", key:"instructionFiles", value:'["agents","codex"]', scope:"global")`
+	for _, tc := range []struct {
+		name, config, want string
+		dir                bool
+	}{
+		{"no Empryo", "", "", false},
+		{"codex present", `{"instructionFiles":["empryo","codex"]}`, "", false},
+		{"codex missing", `{"instructionFiles":["empryo"]}`, call, false},
+		{"no instructionFiles key", `{"theme":{}}`, call, false},
+		{"keeps existing ids", `{"instructionFiles":["agents"]}`, kept, false},
+		{"malformed", `{`, "", false},
+		{"unreadable", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, ".empryo", "config.json")
+			before := []byte(tc.config)
+			switch {
+			case tc.dir:
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case tc.config != "":
+				write(t, path, tc.config)
+			}
+			got := empryoInstructionAdvice(home)
+			if tc.want == "" {
+				if got != "" {
+					t.Fatalf("advice = %q, want none", got)
+				}
+			} else if !strings.Contains(got, tc.want) {
+				t.Fatalf("advice must carry the exact settings call: %q", got)
+			}
+			switch {
+			case tc.name == "no Empryo":
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatalf("config.json stat = %v, want ErrNotExist", err)
+				}
+			case tc.dir:
+				info, err := os.Stat(path)
+				if err != nil || !info.IsDir() {
+					t.Fatalf("config.json must stay a directory: %v", err)
+				}
+			default:
+				after, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(after, before) {
+					t.Fatal("gap must never write Empryo's config")
+				}
+			}
+		})
+	}
+}
+
 func TestChangedPublishNamesRecoveryAndRestore(t *testing.T) {
 	home := t.TempDir()
 	dest := filepath.Join(home, ".empryo", "EMPRYO.md")
