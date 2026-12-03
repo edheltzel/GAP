@@ -94,14 +94,18 @@ func TestSearchIgnoresLocalStateAndStaysPlainWhenPiped(t *testing.T) {
 		"recall - ",
 		"forge - ",
 		"do-skills - ",
-		"  included with GAP; gap sync installs it\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
-	if strings.Count(out, "gap add") != 1 || !strings.Contains(out, "gap add github.com/edheltzel/Muse\n") {
-		t.Fatalf("search must suggest gap add only for the non-distro utility muse:\n%s", out)
+	for _, repo := range []string{"Forge", "Do-Skills", "Echo", "Recall", "Muse"} {
+		if !strings.Contains(out, "gap add github.com/edheltzel/"+repo+"\n") {
+			t.Fatalf("search must suggest gap add for non-distro utility %s:\n%s", repo, out)
+		}
+	}
+	if strings.Contains(out, "included with GAP") || strings.Count(out, "gap add") != 5 {
+		t.Fatalf("search must suggest gap add only for non-distro utilities:\n%s", out)
 	}
 	stdout.Reset()
 	stderr.Reset()

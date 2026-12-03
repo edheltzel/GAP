@@ -343,7 +343,7 @@ GAP updates the way lazy.nvim does. `gap.toml` says what you want (a `ref`), `ga
 
 A distro package's new locked version is written to `gap.lock` in the GAP checkout, the same way `gap pin` writes it. Commit `gap.lock` and merge it; the merge gate refuses `gap sync` until then. After the merge, `gap sync` installs the new commit. A package added with `gap add` keeps its locked version in `~/.config/gap/gap.lock`, so `gap update` installs it right away.
 
-The distro includes Do-Skills, Forge, Echo, Recall, and the third-party skill sources declared in [`gap.toml`](gap.toml). Forge supplies `forge-interview`. Echo and Recall have empty skill lists: machine sync runs their `install` commands from their verified stores, and those installers own their skills and runtime prerequisites. Hook timing and state are described under [Hooks and trust](#hooks-and-trust). Gap copies no skills from them and never installs a harness.
+The distro ships the policy only: [`gap.toml`](gap.toml) declares no packages, and its comments show how to add one. Add every package with `gap add`; `gap search` lists the known ones. Recall and Echo have empty skill lists: machine sync runs their `install` commands from their verified stores, and those installers own their skills and runtime prerequisites. Hook timing and state are described under [Hooks and trust](#hooks-and-trust). Gap copies no skills from them and never installs a harness.
 
 `gap doctor` runs each configured `doctor` command from its verified locked store, then reports harness presence using `PATH`. Missing locked versions, missing or changed stores, and failed doctors produce exit `1`; doctor does not fetch missing packages.
 
@@ -382,7 +382,7 @@ A package's skills are the `skills` in its `gap-utility.toml`, or its `names` ar
 | `project` | Install under the invoking project only when any `when.files` glob matches |
 | `command`, `off` | Not selected for installation by sync or restore |
 
-For example, the distro's `do-astro` selection uses `load = "project"` with `when.files = ["astro.config.*"]`. Globs are relative to the invoking project's Git root, or the current directory outside Git. `do-no-comments` uses `load = "project"` with no `when.files`, so it installs only in a project whose `.gap/gap.toml` opts in:
+For example, a `do-astro` selection can use `load = "project"` with `when.files = ["astro.config.*"]`. Globs are relative to the invoking project's Git root, or the current directory outside Git. `do-no-comments` uses `load = "project"` with no `when.files`, so it installs only in a project whose `.gap/gap.toml` opts in:
 
 ```toml
 [components.do-skills.skills.do-no-comments.when]
