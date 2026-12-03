@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 )
@@ -131,9 +132,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if !found {
 			continue
 		}
-		if path != c.Config && !slices.Contains(c.Overrides, path) && overrideApplies(table, c, user) {
-			c.Overrides = append(slices.Clone(c.Overrides), path)
-		}
+		before := c
 		if enabled, ok := table["enabled"].(bool); ok {
 			c.Disabled = !enabled
 		}
@@ -227,50 +226,12 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if err := validateUtilityLoads(c); err != nil {
 			return distro{}, fmt.Errorf("%s: %w", path, err)
 		}
+		if path != c.Config && !slices.Contains(c.Overrides, path) && !reflect.DeepEqual(before, c) {
+			c.Overrides = append(slices.Clone(c.Overrides), path)
+		}
 		d.Components[id] = c
 	}
 	return d, nil
-}
-
-func overrideApplies(table map[string]any, c component, user bool) bool {
-	for key, value := range table {
-		switch key {
-		case "enabled":
-			if _, ok := value.(bool); ok {
-				return true
-			}
-		case "ref":
-			if ref, ok := value.(string); ok && ref != "" {
-				return true
-			}
-		case "load", "pin", "color":
-			return true
-		case "names", "agents", "copy", "subagents":
-			if !user && c.User && c.ProjectOnly {
-				return true
-			}
-		case "skills":
-			skills, _ := value.(map[string]any)
-			for name, raw := range skills {
-				spec, ok := raw.(map[string]any)
-				if !ok || (len(name) > 0 && name[0] == 0) {
-					continue
-				}
-				if _, ok := spec["load"].(string); ok {
-					return true
-				}
-				if when, ok := spec["when"].(map[string]any); ok {
-					if _, ok := when["files"]; ok {
-						return true
-					}
-				}
-				if _, ok := spec["from"]; ok && !user && c.User && c.ProjectOnly {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }
 
 func validateUtilityLoads(c component) error {
