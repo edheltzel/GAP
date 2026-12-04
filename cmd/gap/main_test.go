@@ -1945,6 +1945,18 @@ func TestStatusJSONKeepsInstructionAdvice(t *testing.T) {
 	}
 }
 
+func TestEmpryoProjectConfigSkipsHomeAlias(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(real, ".empryo", "config.json"), `{"instructionFiles":["empryo"]}`)
+	if b := empryoProjectConfig(link, real); b != nil {
+		t.Fatalf("home reached through an alias read as a project config: %s", b)
+	}
+}
+
 func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
 	for _, tc := range []struct {
 		name, global, project, want string
@@ -1952,6 +1964,7 @@ func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
 		{"project drops codex", `{"instructionFiles":["empryo","codex"]}`, `{"instructionFiles":["empryo","claude"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","claude","codex"]', scope:"project")`},
 		{"project adds codex", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, ""},
 		{"project inherits", `{"instructionFiles":["empryo"]}`, `{"theme":{}}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`},
+		{"malformed project", `{"theme":{}}`, `{"instructionFiles":["empryo",1]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, project := t.TempDir(), t.TempDir()

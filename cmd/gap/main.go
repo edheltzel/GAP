@@ -321,7 +321,7 @@ func empryoConfig(home string) []byte {
 }
 
 func empryoProjectConfig(home, projectRoot string) []byte {
-	if projectRoot == "" || filepath.Clean(projectRoot) == filepath.Clean(home) {
+	if projectRoot == "" || filepath.Clean(projectRoot) == filepath.Clean(home) || sameFile(projectRoot, home) {
 		return nil
 	}
 	return empryoConfig(projectRoot)
@@ -354,12 +354,13 @@ func empryoInstructionAdvice(home, projectRoot string) string {
 }
 
 func empryoInstructionAdviceFrom(global, project []byte) string {
-	var config struct {
+	type sources struct {
 		InstructionFiles *[]string `json:"instructionFiles"`
 	}
+	var local, config sources
 	scope := "global"
-	if project != nil && json.Unmarshal(project, &config) == nil && config.InstructionFiles != nil {
-		scope = "project"
+	if project != nil && json.Unmarshal(project, &local) == nil && local.InstructionFiles != nil {
+		config, scope = local, "project"
 	} else if global == nil || json.Unmarshal(global, &config) != nil {
 		return ""
 	}
