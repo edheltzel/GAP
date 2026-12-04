@@ -2,3 +2,5 @@
 .empryo
 # roborev snapshots
 /.roborev/
+/regroup/
+/docs/plans/regroups/
