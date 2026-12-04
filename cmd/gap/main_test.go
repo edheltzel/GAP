@@ -1960,11 +1960,13 @@ func TestEmpryoProjectConfigSkipsHomeAlias(t *testing.T) {
 func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
 	for _, tc := range []struct {
 		name, global, project, want string
+		sub                         bool
 	}{
-		{"project drops codex", `{"instructionFiles":["empryo","codex"]}`, `{"instructionFiles":["empryo","claude"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","claude","codex"]', scope:"project")`},
-		{"project adds codex", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, ""},
-		{"project inherits", `{"instructionFiles":["empryo"]}`, `{"theme":{}}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`},
-		{"malformed project", `{"theme":{}}`, `{"instructionFiles":["empryo",1]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`},
+		{"project drops codex", `{"instructionFiles":["empryo","codex"]}`, `{"instructionFiles":["empryo","claude"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","claude","codex"]', scope:"project")`, false},
+		{"project adds codex", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, "", false},
+		{"project inherits", `{"instructionFiles":["empryo"]}`, `{"theme":{}}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`, false},
+		{"subdirectory inherits global", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`, true},
+		{"malformed project", `{"theme":{}}`, `{"instructionFiles":["empryo",1]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home, project := t.TempDir(), t.TempDir()
@@ -1975,7 +1977,17 @@ func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
 			t.Cleanup(func() { sourceRootFor = "" })
 			write(t, filepath.Join(home, ".empryo", "config.json"), tc.global)
 			write(t, filepath.Join(project, ".empryo", "config.json"), tc.project)
-			t.Chdir(project)
+			dir := project
+			if tc.sub {
+				if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+					t.Fatalf("git init: %v %s", err, out)
+				}
+				dir = filepath.Join(project, "sub")
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(dir)
 			env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
 			raw, err := json.Marshal(env.Data)
 			if err != nil {

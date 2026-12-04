@@ -269,7 +269,7 @@ func syncAll(opts syncOptions) error {
 		out.result(true, "skill installation and drift review complete")
 	}
 	config := empryoConfig(home)
-	for _, advice := range []string{empryoPinAdviceFrom(config), empryoInstructionAdviceFrom(config, empryoProjectConfig(home, projectRoot))} {
+	for _, advice := range []string{empryoPinAdviceFrom(config), empryoInstructionAdviceFrom(config, empryoWorkingConfig(home))} {
 		if advice != "" {
 			fmt.Println(advice)
 		}
@@ -320,6 +320,14 @@ func empryoConfig(home string) []byte {
 	return b
 }
 
+func empryoWorkingConfig(home string) []byte {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil
+	}
+	return empryoProjectConfig(home, dir)
+}
+
 func empryoProjectConfig(home, projectRoot string) []byte {
 	if projectRoot == "" || filepath.Clean(projectRoot) == filepath.Clean(home) || sameFile(projectRoot, home) {
 		return nil
@@ -349,8 +357,8 @@ func empryoPinAdviceFrom(b []byte) string {
 }
 
 // empryoInstructionAdvice returns the settings call that turns on Empryo's codex instruction source when a readable Empryo config leaves it out, since without it Empryo never loads a project's AGENTS.md. gap never writes Empryo's config.
-func empryoInstructionAdvice(home, projectRoot string) string {
-	return empryoInstructionAdviceFrom(empryoConfig(home), empryoProjectConfig(home, projectRoot))
+func empryoInstructionAdvice(home, dir string) string {
+	return empryoInstructionAdviceFrom(empryoConfig(home), empryoProjectConfig(home, dir))
 }
 
 func empryoInstructionAdviceFrom(global, project []byte) string {
