@@ -1879,7 +1879,7 @@ func TestEmpryoInstructionAdvice(t *testing.T) {
 			case tc.config != "":
 				write(t, path, tc.config)
 			}
-			got := empryoInstructionAdvice(home)
+			got := empryoInstructionAdvice(home, "")
 			if tc.want == "" {
 				if got != "" {
 					t.Fatalf("advice = %q, want none", got)
@@ -1942,6 +1942,44 @@ func TestStatusJSONKeepsInstructionAdvice(t *testing.T) {
 	_, toon, code = agentRun(t, rootCmd(), "status", "--axi")
 	if !strings.Contains(toon, "cmd: \""+strings.ReplaceAll(call, `"`, `\"`)+"\"") {
 		t.Fatalf("50 repair steps hid the settings call (exit %d):\n%s", code, toon)
+	}
+}
+
+func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, global, project, want string
+	}{
+		{"project drops codex", `{"instructionFiles":["empryo","codex"]}`, `{"instructionFiles":["empryo","claude"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","claude","codex"]', scope:"project")`},
+		{"project adds codex", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, ""},
+		{"project inherits", `{"instructionFiles":["empryo"]}`, `{"theme":{}}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, project := t.TempDir(), t.TempDir()
+			t.Setenv("HOME", home)
+			isolateHarnesses(t)
+			repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+			sourceRootFor = repo
+			t.Cleanup(func() { sourceRootFor = "" })
+			write(t, filepath.Join(home, ".empryo", "config.json"), tc.global)
+			write(t, filepath.Join(project, ".empryo", "config.json"), tc.project)
+			t.Chdir(project)
+			env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
+			raw, err := json.Marshal(env.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data statusData
+			if json.Unmarshal(raw, &data) != nil || code != 0 {
+				t.Fatalf("status: exit %d data %s", code, raw)
+			}
+			got := ""
+			if data.Empryo != nil {
+				got = data.Empryo.Cmd
+			}
+			if got != tc.want {
+				t.Fatalf("settings call = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

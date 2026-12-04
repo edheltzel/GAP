@@ -269,7 +269,7 @@ func syncAll(opts syncOptions) error {
 		out.result(true, "skill installation and drift review complete")
 	}
 	config := empryoConfig(home)
-	for _, advice := range []string{empryoPinAdviceFrom(config), empryoInstructionAdviceFrom(config)} {
+	for _, advice := range []string{empryoPinAdviceFrom(config), empryoInstructionAdviceFrom(config, empryoProjectConfig(home, projectRoot))} {
 		if advice != "" {
 			fmt.Println(advice)
 		}
@@ -320,6 +320,13 @@ func empryoConfig(home string) []byte {
 	return b
 }
 
+func empryoProjectConfig(home, projectRoot string) []byte {
+	if projectRoot == "" || filepath.Clean(projectRoot) == filepath.Clean(home) {
+		return nil
+	}
+	return empryoConfig(projectRoot)
+}
+
 // empryoPinAdvice reads Empryo's global config and, when skills.autoLoad differs from empryoPins, returns the settings call that fixes it. gap never writes Empryo's config.
 func empryoPinAdvice(home string) string {
 	return empryoPinAdviceFrom(empryoConfig(home))
@@ -342,26 +349,32 @@ func empryoPinAdviceFrom(b []byte) string {
 }
 
 // empryoInstructionAdvice returns the settings call that turns on Empryo's codex instruction source when a readable Empryo config leaves it out, since without it Empryo never loads a project's AGENTS.md. gap never writes Empryo's config.
-func empryoInstructionAdvice(home string) string {
-	return empryoInstructionAdviceFrom(empryoConfig(home))
+func empryoInstructionAdvice(home, projectRoot string) string {
+	return empryoInstructionAdviceFrom(empryoConfig(home), empryoProjectConfig(home, projectRoot))
 }
 
-func empryoInstructionAdviceFrom(b []byte) string {
-	if b == nil {
-		return ""
-	}
+func empryoInstructionAdviceFrom(global, project []byte) string {
 	var config struct {
-		InstructionFiles []string `json:"instructionFiles"`
+		InstructionFiles *[]string `json:"instructionFiles"`
 	}
-	if json.Unmarshal(b, &config) != nil || slices.Contains(config.InstructionFiles, "codex") {
+	scope := "global"
+	if project != nil && json.Unmarshal(project, &config) == nil && config.InstructionFiles != nil {
+		scope = "project"
+	} else if global == nil || json.Unmarshal(global, &config) != nil {
 		return ""
 	}
-	ids := config.InstructionFiles
+	var ids []string
+	if config.InstructionFiles != nil {
+		ids = *config.InstructionFiles
+	}
+	if slices.Contains(ids, "codex") {
+		return ""
+	}
 	if len(ids) == 0 {
 		ids = []string{"empryo"}
 	}
 	want, _ := json.Marshal(append(slices.Clone(ids), "codex"))
-	return fmt.Sprintf("Empryo does not load project AGENTS.md files: instructionFiles leaves out codex. Ask an agent inside Empryo to run:\n  settings(action:\"set\", key:\"instructionFiles\", value:'%s', scope:\"global\")", want)
+	return fmt.Sprintf("Empryo does not load project AGENTS.md files: instructionFiles leaves out codex. Ask an agent inside Empryo to run:\n  settings(action:\"set\", key:\"instructionFiles\", value:'%s', scope:\"%s\")", want, scope)
 }
 
 func publishCommands(repoRoot, home string, ledger map[string]string, ledgerPath string) (bool, error) {

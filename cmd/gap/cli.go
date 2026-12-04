@@ -342,7 +342,8 @@ func statusCmd() *cobra.Command {
 			if err == nil || errors.Is(err, errSkipped) {
 				printRecallCandidates()
 				if home, herr := os.UserHomeDir(); herr == nil {
-					if advice := empryoInstructionAdvice(home); advice != "" {
+					projectRoot, _ := invokingProjectRoot()
+					if advice := empryoInstructionAdvice(home, projectRoot); advice != "" {
 						fmt.Println(advice)
 						noteStatusNext(advice)
 					}
