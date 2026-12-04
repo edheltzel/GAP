@@ -479,6 +479,7 @@ type statusData struct {
 	DriftedSkills    []driftedSkill  `json:"drifted_skills,omitempty"`
 	Harnesses        []harnessRow    `json:"harnesses,omitempty"`
 	RecallCandidates *int            `json:"recall_candidates,omitempty"`
+	Empryo           *nextStep       `json:"empryo,omitempty"`
 }
 
 type statusPackage struct {
@@ -540,6 +541,15 @@ func noteRecall(n int) {
 	if data, ok := axiRun.data.(*statusData); ok {
 		data.RecallCandidates = &n
 	}
+}
+
+func noteStatusNext(advice string) {
+	data, ok := axiRun.data.(*statusData)
+	why, cmd, found := strings.Cut(advice, ":\n  ")
+	if !ok || !found {
+		return
+	}
+	data.Empryo = &nextStep{Cmd: cmd, Why: why + ":"}
 }
 
 type listData struct {

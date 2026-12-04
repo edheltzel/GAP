@@ -1844,6 +1844,173 @@ func TestEmpryoPinAdvice(t *testing.T) {
 	}
 }
 
+func TestEmpryoInstructionAdvice(t *testing.T) {
+	const call = `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`
+	const kept = `settings(action:"set", key:"instructionFiles", value:'["agents","codex"]', scope:"global")`
+	for _, tc := range []struct {
+		name, config, want string
+		dir, pipe          bool
+	}{
+		{"no Empryo", "", "", false, false},
+		{"codex present", `{"instructionFiles":["empryo","codex"]}`, "", false, false},
+		{"codex missing", `{"instructionFiles":["empryo"]}`, call, false, false},
+		{"no instructionFiles key", `{"theme":{}}`, call, false, false},
+		{"keeps existing ids", `{"instructionFiles":["agents"]}`, kept, false, false},
+		{"malformed", `{`, "", false, false},
+		{"unreadable", "", "", true, false},
+		{"named pipe", "", "", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			path := filepath.Join(home, ".empryo", "config.json")
+			before := []byte(tc.config)
+			switch {
+			case tc.dir:
+				if err := os.MkdirAll(path, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case tc.pipe:
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := syscall.Mkfifo(path, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			case tc.config != "":
+				write(t, path, tc.config)
+			}
+			got := empryoInstructionAdvice(home, "")
+			if tc.want == "" {
+				if got != "" {
+					t.Fatalf("advice = %q, want none", got)
+				}
+			} else if !strings.Contains(got, tc.want) {
+				t.Fatalf("advice must carry the exact settings call: %q", got)
+			}
+			switch {
+			case tc.name == "no Empryo":
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatalf("config.json stat = %v, want ErrNotExist", err)
+				}
+			case tc.dir || tc.pipe:
+				info, err := os.Lstat(path)
+				if err != nil || info.Mode().IsRegular() {
+					t.Fatalf("config.json must stay non-regular: %v", err)
+				}
+			default:
+				after, err := os.ReadFile(path)
+				if err != nil || !bytes.Equal(after, before) {
+					t.Fatal("gap must never write Empryo's config")
+				}
+			}
+		})
+	}
+}
+
+func TestStatusJSONKeepsInstructionAdvice(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	isolateHarnesses(t)
+	repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+	sourceRootFor = repo
+	t.Cleanup(func() { sourceRootFor = "" })
+	write(t, filepath.Join(home, ".empryo", "config.json"), `{"instructionFiles":["em pry    o"]}`)
+	const call = `settings(action:"set", key:"instructionFiles", value:'["em pry    o","codex"]', scope:"global")`
+	env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
+	raw, err := json.Marshal(env.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data statusData
+	if json.Unmarshal(raw, &data) != nil || code != 0 || !env.OK || data.Empryo == nil || data.Empryo.Cmd != call {
+		t.Fatalf("status --format json dropped the settings call: exit %d data %s", code, raw)
+	}
+	_, toon, code := agentRun(t, rootCmd(), "status", "--axi")
+	if code != 0 || !strings.Contains(toon, "cmd: \""+strings.ReplaceAll(call, `"`, `\"`)+"\"") {
+		t.Fatalf("status --axi cut or dropped the settings call (exit %d):\n%s", code, toon)
+	}
+	if got := readString(t, filepath.Join(home, ".empryo", "config.json")); got != `{"instructionFiles":["em pry    o"]}` {
+		t.Fatalf("gap wrote Empryo's config: %q", got)
+	}
+
+	var b strings.Builder
+	b.WriteString(readString(t, filepath.Join(repo, "gap.toml")))
+	for i := range 50 {
+		fmt.Fprintf(&b, "[components.p%02d]\nrepo = \"https://example.test/p%02d\"\nref = \"master\"\n", i, i)
+	}
+	write(t, filepath.Join(repo, "gap.toml"), b.String())
+	_, toon, code = agentRun(t, rootCmd(), "status", "--axi")
+	if !strings.Contains(toon, "cmd: \""+strings.ReplaceAll(call, `"`, `\"`)+"\"") {
+		t.Fatalf("50 repair steps hid the settings call (exit %d):\n%s", code, toon)
+	}
+}
+
+func TestEmpryoProjectConfigSkipsHomeAlias(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(real, ".empryo", "config.json"), `{"instructionFiles":["empryo"]}`)
+	if b := empryoProjectConfig(link, real); b != nil {
+		t.Fatalf("home reached through an alias read as a project config: %s", b)
+	}
+}
+
+func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, global, project, want string
+		sub                         bool
+	}{
+		{"project drops codex", `{"instructionFiles":["empryo","codex"]}`, `{"instructionFiles":["empryo","claude"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","claude","codex"]', scope:"project")`, false},
+		{"project adds codex", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, "", false},
+		{"project inherits", `{"instructionFiles":["empryo"]}`, `{"theme":{}}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`, false},
+		{"subdirectory inherits global", `{"instructionFiles":["empryo"]}`, `{"instructionFiles":["empryo","codex"]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`, true},
+		{"malformed project", `{"theme":{}}`, `{"instructionFiles":["empryo",1]}`, `settings(action:"set", key:"instructionFiles", value:'["empryo","codex"]', scope:"global")`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, project := t.TempDir(), t.TempDir()
+			t.Setenv("HOME", home)
+			isolateHarnesses(t)
+			repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+			sourceRootFor = repo
+			t.Cleanup(func() { sourceRootFor = "" })
+			write(t, filepath.Join(home, ".empryo", "config.json"), tc.global)
+			write(t, filepath.Join(project, ".empryo", "config.json"), tc.project)
+			dir := project
+			if tc.sub {
+				if out, err := git(project, "init", "-q"); err != nil {
+					t.Fatalf("git init: %v %s", err, out)
+				}
+				dir = filepath.Join(project, "sub")
+				if err := os.Mkdir(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Chdir(dir)
+			if root, _ := invokingProjectRoot(); tc.sub && !sameFile(root, project) {
+				t.Fatalf("git root = %s, want %s", root, project)
+			}
+			env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
+			raw, err := json.Marshal(env.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var data statusData
+			if json.Unmarshal(raw, &data) != nil || code != 0 {
+				t.Fatalf("status: exit %d data %s", code, raw)
+			}
+			got := ""
+			if data.Empryo != nil {
+				got = data.Empryo.Cmd
+			}
+			if got != tc.want {
+				t.Fatalf("settings call = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestChangedPublishNamesRecoveryAndRestore(t *testing.T) {
 	home := t.TempDir()
 	dest := filepath.Join(home, ".empryo", "EMPRYO.md")
