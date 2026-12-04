@@ -5,7 +5,7 @@
 1. TL;DR: one line, only when the reply is too long to read at a glance. Skip it for a short reply.
 2. Answer: the direct answer or result comes first.
 3. Support: bullets, tables, or visuals that back the answer. No prose paragraphs.
-4. Next steps: phrase them as questions. Use the harness's interactive question tool when it has one, for example Empryo `show` choices or Claude's AskUserQuestion. Otherwise, use a short numbered list.
+4. Next steps: phrase them as questions. Use the harness's interactive question tool when it has one, for example Empryo `show` choices or Claude's AskUserQuestion. Otherwise, ask them as a short numbered list of questions.
 
 ## Rules
 
