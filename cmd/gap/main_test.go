@@ -1979,7 +1979,7 @@ func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
 			write(t, filepath.Join(project, ".empryo", "config.json"), tc.project)
 			dir := project
 			if tc.sub {
-				if out, err := exec.Command("git", "init", "-q", project).CombinedOutput(); err != nil {
+				if out, err := git(project, "init", "-q"); err != nil {
 					t.Fatalf("git init: %v %s", err, out)
 				}
 				dir = filepath.Join(project, "sub")
@@ -1988,6 +1988,9 @@ func TestStatusInstructionAdviceHonorsProjectScope(t *testing.T) {
 				}
 			}
 			t.Chdir(dir)
+			if root, _ := invokingProjectRoot(); tc.sub && !sameFile(root, project) {
+				t.Fatalf("git root = %s, want %s", root, project)
+			}
 			env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
 			raw, err := json.Marshal(env.Data)
 			if err != nil {
