@@ -22,6 +22,7 @@ Pi packaging, themes, and footers stay in `~/.pi/agent/AGENTS.md`. Do not paste 
 ## Style
 
 - Explain things in plain, concise language. Avoid unnecessary jargon, and write like one person talking clearly to another.
+- Shape every reply in this order: a one-line TL;DR only when the reply is too long to read at a glance, then the answer, then bullets, tables, or visuals that support it, then next-step questions, interactive when the harness has a question tool. Details: [replies.md](/Users/ed/Developer/Atlas/GAP/global/docs/agents/replies.md).
 - No em dashes. Use a plain hyphen.
 - Never auto-add an agent name as a commit co-author.
 - Never manually edit `CHANGELOG.md` or any file marked auto-generated.
