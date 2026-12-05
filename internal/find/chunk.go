@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const IndexFormat = 2
+const IndexFormat = 1
 
 const (
 	minTokens = 60
@@ -30,6 +30,7 @@ func (c Chunk) Doc() string {
 type section struct {
 	heading string
 	text    string
+	split   bool
 }
 
 func Chunks(pkg, skill, relPath, description, body string) []Chunk {
@@ -52,7 +53,7 @@ func (s section) pieces() []section {
 	var heads []section
 	if tokens(head) > maxTokens {
 		for _, piece := range splitWords(head, maxTokens) {
-			heads = append(heads, section{heading: piece})
+			heads = append(heads, section{heading: piece, split: true})
 		}
 		head = heads[len(heads)-1].heading
 		heads = heads[:len(heads)-1]
@@ -71,15 +72,13 @@ func tokens(s string) int {
 }
 
 func sectionTokens(s section) int {
-	text := s.text
-	if s.heading != "" && !strings.Contains(s.text, s.heading) {
-		if text != "" {
-			text = s.heading + "\n\n" + text
-		} else {
-			text = s.heading
-		}
+	if s.heading == "" {
+		return tokens(s.text)
 	}
-	return tokens(text)
+	if s.text == "" {
+		return tokens(s.heading)
+	}
+	return tokens(s.heading + "\n" + s.text)
 }
 
 func sections(body string) []section {
@@ -97,16 +96,22 @@ func sections(body string) []section {
 	item, mark := false, ""
 	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 		if !f.step(line, item, mark) {
+			if open, marker := listItemOpen(line); open {
+				item, mark = true, marker
+			} else if item && !listItemContinues(line, mark) {
+				item, mark = false, ""
+			}
+			if item {
+				if content, ok := itemContent(line, mark); ok && f.step(content, false, "") {
+					lines = append(lines, line)
+					continue
+				}
+			}
 			if h, ok := atxHeading(line); ok {
 				flush()
 				cur, lines, started = section{heading: h}, nil, true
 				item, mark = false, ""
 				continue
-			}
-			if open, marker := listItemOpen(line); open {
-				item, mark = true, marker
-			} else if item && !listItemContinues(line, mark) {
-				item, mark = false, ""
 			}
 		}
 		lines = append(lines, line)
@@ -127,7 +132,7 @@ func mergeSmall(in []section) []section {
 			}
 			pending = nil
 		}
-		if i < len(in)-1 && sectionTokens(s) < minTokens {
+		if i < len(in)-1 && !s.split && sectionTokens(s) < minTokens {
 			pending = &s
 			continue
 		}
@@ -136,7 +141,7 @@ func mergeSmall(in []section) []section {
 	if pending != nil {
 		out = append(out, *pending)
 	}
-	if n := len(out); n > 1 && sectionTokens(out[n-1]) < minTokens {
+	if n := len(out); n > 1 && !out[n-1].split && sectionTokens(out[n-1]) < minTokens {
 		if merged, ok := merge(out[n-2], out[n-1]); ok {
 			out[n-2] = merged
 			out = out[:n-1]
@@ -146,7 +151,7 @@ func mergeSmall(in []section) []section {
 }
 
 func merge(a, b section) (section, bool) {
-	if sectionTokens(a)+sectionTokens(b) > maxTokens {
+	if a.split || b.split || sectionTokens(a)+sectionTokens(b) > maxTokens {
 		return section{}, false
 	}
 	heading := a.heading
@@ -171,6 +176,7 @@ func splitSection(heading, text string) []section {
 	if room < 1 {
 		room = 1
 	}
+	paras := splitParagraphs(text, room)
 	var out []section
 	var parts []string
 	cur := 0
@@ -178,11 +184,11 @@ func splitSection(heading, text string) []section {
 		if len(parts) == 0 {
 			return
 		}
-		out = append(out, section{heading: heading, text: strings.Join(parts, "\n\n")})
+		out = append(out, section{heading: heading, text: strings.Join(parts, "\n\n"), split: len(paras) > 1})
 		parts = nil
 		cur = 0
 	}
-	for _, p := range splitParagraphs(text, room) {
+	for _, p := range paras {
 		cost := tokens(p)
 		extra := 0
 		if len(parts) > 0 {
@@ -230,6 +236,11 @@ func paragraphs(text string) []string {
 				item, mark = true, marker
 			} else if item && !listItemContinues(line, mark) {
 				item, mark = false, ""
+			}
+			if item {
+				if content, ok := itemContent(line, mark); ok && f.step(content, false, "") {
+					inFence = true
+				}
 			}
 		}
 		if !inFence && strings.TrimSpace(line) == "" {
@@ -294,10 +305,27 @@ func (f *fence) step(line string, item bool, mark string) bool {
 		if c == '`' && strings.ContainsRune(trimmed[n:], '`') {
 			return false
 		}
-		f.char, f.size, f.item, f.mark = c, n, item, mark
+		owned := item && listItemContinues(line, mark)
+		f.char, f.size, f.item, f.mark = c, n, owned, mark
 		return true
 	}
+	if item {
+		if content, ok := itemContent(line, mark); ok {
+			return f.step(content, false, "")
+		}
+	}
 	return false
+}
+
+func itemContent(line, mark string) (string, bool) {
+	if !strings.HasPrefix(line, mark) {
+		return "", false
+	}
+	rest := line[len(mark):]
+	if rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
+		return "", false
+	}
+	return rest[1:], true
 }
 
 func listItemOpen(line string) (bool, string) {

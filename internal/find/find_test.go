@@ -202,6 +202,34 @@ func TestChunksFenceEndsWithListItem(t *testing.T) {
 	if strings.Contains(chunks[1].Text, "beta") == false || strings.Contains(chunks[0].Text, "beta") {
 		t.Fatalf("top-level heading stayed inside the fence: %+v", chunks)
 	}
+	loose := strings.Join([]string{
+		"- item",
+		"",
+		"```",
+		"# setup",
+		"```",
+		"",
+		"# Next",
+		"",
+		repeatWord("gamma", 50),
+	}, "\n")
+	looseChunks := Chunks("p", "s", "SKILL.md", "", loose)
+	if len(looseChunks) != 2 || looseChunks[0].Heading != "" || looseChunks[1].Heading != "Next" || strings.Contains(looseChunks[1].Text, "# setup") {
+		t.Fatalf("flush fence after a list stayed attached: %+v", looseChunks)
+	}
+	inline := strings.Join([]string{
+		"- ```sh",
+		"  # setup",
+		"  ```",
+		"",
+		"# Next",
+		"",
+		repeatWord("delta", 50),
+	}, "\n")
+	inlineChunks := Chunks("p", "s", "SKILL.md", "", inline)
+	if len(inlineChunks) != 1 || inlineChunks[0].Heading != "Next" || !strings.Contains(inlineChunks[0].Text, "# setup") {
+		t.Fatalf("fence on the marker line split the item: %+v", inlineChunks)
+	}
 }
 
 func TestChunksCountHeadingInBudget(t *testing.T) {
@@ -232,6 +260,14 @@ func TestChunksCountHeadingInBudget(t *testing.T) {
 	}
 	if long[1].Heading != "Section" || !strings.Contains(long[1].Text, "body") {
 		t.Fatalf("second piece = %+v", long[1])
+	}
+	repeated := Chunks("p", "s", "SKILL.md", "", "## Install now\n\nInstall now\n\n## Usage\n\n"+repeatWord("use", 371))
+	if len(repeated) != 2 || repeated[0].Heading != "Install now" || repeated[1].Heading != "Usage" {
+		t.Fatalf("repeated heading merged over the budget: %+v", repeated)
+	}
+	split := Chunks("p", "s", "SKILL.md", "", "## Overview\n\nshort\n\n## Installation\n\n"+repeatWord("alpha", 100)+"\n\n"+repeatWord("beta", 300))
+	if len(split) != 3 || split[0].Heading != "Overview" || split[1].Heading != "Installation" || split[2].Heading != "Installation" {
+		t.Fatalf("split section lost its heading in the merge: %+v", split)
 	}
 }
 
