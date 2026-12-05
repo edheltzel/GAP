@@ -171,6 +171,35 @@ func TestEmptySkillTableIsNoOverride(t *testing.T) {
 	}
 }
 
+func TestRestatedOverrideIsNotListed(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, repo, project := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = [\"util-skill\"]\n[components.util.skills.util-skill]\nload = \"always\"\n")
+	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"listed\"\n")
+	if _, err := loadTestComponents(repo, home, project); err != nil {
+		t.Fatal(err)
+	}
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 1 || got[0] != userConfigFile(home) {
+		t.Fatalf("a restated ref hid the real load change: %v", got)
+	}
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"always\"\n")
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
+		t.Fatalf("restated ref and load listed as overrides: %v", got)
+	}
+	write(t, userConfigFile(home), "[components.util]\nref = \"other\"\n")
+	if _, err := loadTestComponents(repo, home, project); err == nil || !strings.Contains(err.Error(), "requests ref other") {
+		t.Fatalf("a different ref must still stop the command: %v", err)
+	}
+}
+
 func effectiveOverrides(t *testing.T, repo, home, project string) map[string][]string {
 	t.Helper()
 	d, _, err := effectivePins(repo, home, project, "")
