@@ -693,6 +693,35 @@ func TestReindexKeepsRecordedSkillWithOneUsableCopy(t *testing.T) {
 	}
 }
 
+func TestReindexWaitsForTheHomeMutationLock(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	release, err := lockLocalMutation(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		_, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json")
+		done <- code
+	}()
+	select {
+	case code := <-done:
+		release()
+		t.Fatalf("reindex finished while the home mutation lock was held: exit %d", code)
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("reindex after the lock: exit %d", code)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("reindex did not finish after the home mutation lock was released")
+	}
+}
+
 func TestReindexPrunesUnregisteredPackagesEverywhere(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)
