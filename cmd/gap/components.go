@@ -32,6 +32,7 @@ type component struct {
 	Disabled    bool
 	Pin         bool
 	RefOverride bool
+	RefFrom     string
 	Named       bool
 	User        bool
 	ProjectOnly bool
@@ -42,6 +43,7 @@ type component struct {
 	MCP         []mcpServer
 	Store       string
 	SkillPath   string
+	SkillFrom   map[string]string
 	Color       string
 	Agents      []string
 	Copy        bool
@@ -244,7 +246,7 @@ func applyManifest(c component, store string) (component, error) {
 	}
 	for name := range c.SkillSet {
 		if !slices.Contains(c.Skills, name) {
-			return component{}, fmt.Errorf("package %s: skill %s is not one of its skills", c.ID, name)
+			return component{}, fmt.Errorf("package %s: skill %s is not one of its skills (%s)", c.ID, name, cmp.Or(c.SkillFrom[name], c.Config, c.Store))
 		}
 	}
 	c.Manifest = true
@@ -750,8 +752,15 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		}
 	}
 	for id, c := range d.Components {
-		if pin, exists := lk.Components[id]; exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
+		pin, exists := lk.Components[id]
+		if exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
 			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
+		}
+		if exists && c.Ref == pin.Ref && c.RefOverride {
+			c.Overrides = slices.DeleteFunc(c.Overrides, func(p string) bool { return p == c.RefFrom })
+			c.RefOverride = false
+			c.RefFrom = ""
+			d.Components[id] = c
 		}
 	}
 	if err := loadLocalManifests(home, d, lk, stores); err != nil {

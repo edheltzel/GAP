@@ -136,6 +136,54 @@ func TestUserComponent(t *testing.T) {
 	}
 }
 
+func TestEmptySkillTableIsNoOverride(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, repo, project := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\n")
+	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	user := "[components.util.skills.util-skill]\n"
+	write(t, userConfigFile(home), user)
+	entries, err := loadTestComponents(repo, home, project)
+	if err != nil || len(entries) != 1 || entries[0].Skills[0] != "util-skill" {
+		t.Fatalf("empty user skill table: %+v %v", entries, err)
+	}
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
+		t.Fatalf("empty user skill table listed as an override: %v", got)
+	}
+	write(t, projectConfigFile(project), user+"\n[components.util.skills.util-skill.when]\n")
+	if _, err := loadTestComponents(repo, home, project); err != nil {
+		t.Fatalf("empty project skill table: %v", err)
+	}
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
+		t.Fatalf("empty project skill table listed as an override: %v", got)
+	}
+	write(t, projectConfigFile(project), "[components.util.skills.missing]\nload = \"off\"\n")
+	_, err = loadTestComponents(repo, home, project)
+	if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("unknown skill error = %v, want the project file and the skill name", err)
+	}
+}
+
+func effectiveOverrides(t *testing.T, repo, home, project string) map[string][]string {
+	t.Helper()
+	d, _, err := effectivePins(repo, home, project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for id, c := range d.Components {
+		got[id] = c.Overrides
+	}
+	return got
+}
+
 func TestNoOverrideChangesNothing(t *testing.T) {
 	d := distro{Components: map[string]component{"echo": {ID: "echo", Ref: "v0.13.0"}}}
 	got, err := applyOverrides(d, t.TempDir(), t.TempDir(), t.TempDir(), "")

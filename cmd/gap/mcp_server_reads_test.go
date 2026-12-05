@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -168,6 +169,74 @@ func TestListConfigProvenance(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("MCP", result)
+}
+
+func TestEmptySkillTableList(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	base := canonicalRoot(t.TempDir())
+	home, source, project := filepath.Join(base, "home"), filepath.Join(base, "source"), filepath.Join(base, "project")
+	for _, p := range []string{home, source, project} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Chdir(project)
+	remote := filepath.Join(base, "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	if _, err := ensureStore(home, component{ID: "util", Repo: remote, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(source, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\n")
+	write(t, filepath.Join(source, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	write(t, userConfigFile(home), "[components.util.skills.util-skill]\n")
+	write(t, projectConfigFile(project), "[components.util.skills.util-skill]\nload = \"listed\"\n")
+	prior := sourceRootFor
+	sourceRootFor = source
+	t.Cleanup(func() { sourceRootFor = prior })
+	check := func(who string, data any, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", who, err)
+		}
+		var out struct {
+			Packages []map[string]any `json:"packages"`
+		}
+		b, _ := json.Marshal(data)
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
+		}
+		if len(out.Packages) != 1 || out.Packages[0]["id"] != "util" {
+			t.Fatalf("%s packages = %v", who, out.Packages)
+		}
+		if got := out.Packages[0]["overrides"]; got != nil && len(got.([]any)) != 0 {
+			t.Fatalf("%s listed an empty skill table as an override: %v", who, got)
+		}
+	}
+	env, _, code := agentRun(t, rootCmd(), "list", "--format=json")
+	if code != 0 {
+		t.Fatalf("CLI exit %d: %+v", code, env)
+	}
+	check("CLI", env.Data, nil)
+	p, err := newGapProject(home, source, project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := (&gapReadApp{Project: p}).read(t.Context(), "list", "", "")
+	check("MCP", result, err)
+
+	write(t, projectConfigFile(project), "[components.util.skills.missing]\n")
+	want := projectConfigFile(project)
+	env, text, code := agentRun(t, rootCmd(), "list", "--format=json")
+	if code == 0 || !strings.Contains(text, want) {
+		t.Fatalf("gap list error = %s, want %s", text, want)
+	}
+	if _, err := (&gapReadApp{Project: p}).read(t.Context(), "list", "", ""); err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("gap_list error = %v, want %s", err, want)
+	}
 }
 
 func TestMCPServerReadsConcurrentAndFixed(t *testing.T) {

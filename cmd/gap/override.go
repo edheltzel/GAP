@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // applyOverrides layers the user's and the repo's overrides onto the distro.
@@ -175,14 +177,15 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				return distro{}, fmt.Errorf("%s: components.%s: %w", path, id, err)
 			}
 		}
-		if ref, ok := table["ref"].(string); ok && ref != "" {
+		if ref, ok := table["ref"].(string); ok && ref != "" && ref != c.Ref {
 			c.Ref = ref
 			c.RefOverride = true
+			c.RefFrom = path
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
 			c.SkillSet = maps.Clone(c.SkillSet)
 			for name, value := range skills {
-				if len(name) > 0 && name[0] == 0 {
+				if strings.HasPrefix(name, "\x00") {
 					continue
 				}
 				if c.Named && !slices.Contains(c.Skills, name) {
@@ -192,31 +195,29 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				if !ok {
 					continue
 				}
-				s := c.SkillSet[name]
-				if load, ok := spec["load"].(string); ok {
-					switch load {
-					case "always", "listed", "project", "command", "off":
-					default:
-						return distro{}, fmt.Errorf("%s: invalid load %q for %s", path, load, name)
-					}
-					s.Load = load
+				s, set, err := overrideSkill(c.SkillSet[name], spec, !user && c.User && c.ProjectOnly)
+				if err != nil {
+					return distro{}, fmt.Errorf("%s: skill %s: %w", path, name, err)
 				}
-				if when, ok := spec["when"].(map[string]any); ok {
-					if files, exists := when["files"]; exists {
-						var ok bool
-						s.WhenFiles, ok = files.([]string)
-						if !ok {
-							return distro{}, fmt.Errorf("%s: %s when.files must be a string array", path, name)
-						}
-					}
+				_, known := c.SkillSet[name]
+				if !set && (c.Named && slices.Contains(c.Skills, name) || !c.Named && known) {
+					continue
 				}
-				if raw, set := spec["from"]; set && !user && c.User && c.ProjectOnly {
-					from, ok := raw.(string)
-					if !ok || from == "" {
-						return distro{}, fmt.Errorf("%s: skill %s from must be a nonempty string", path, name)
+				if !set {
+					if c.SkillFrom == nil {
+						c.SkillFrom = map[string]string{}
 					}
-					s.From = from
+					c.SkillFrom[name] = path
+					if c.SkillSet == nil {
+						c.SkillSet = map[string]skillSpec{}
+					}
+					c.SkillSet[name] = s
+					continue
 				}
+				if c.SkillFrom == nil {
+					c.SkillFrom = map[string]string{}
+				}
+				c.SkillFrom[name] = path
 				if c.SkillSet == nil {
 					c.SkillSet = map[string]skillSpec{}
 				}
@@ -226,12 +227,79 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if err := validateUtilityLoads(c); err != nil {
 			return distro{}, fmt.Errorf("%s: %w", path, err)
 		}
-		if path != c.Config && !slices.Contains(c.Overrides, path) && !reflect.DeepEqual(before, c) {
+		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
 			c.Overrides = append(slices.Clone(c.Overrides), path)
 		}
 		d.Components[id] = c
 	}
 	return d, nil
+}
+
+// overrideSkill applies one skill table. A table that sets nothing, including an
+// empty [components.<id>.skills.<name>], is not an override. A load, when.files, or
+// from that already matches is not an override either. rename is true only for the
+// project file of a project-scoped package, the one layer that can set from.
+func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bool, error) {
+	set := false
+	if raw, present := spec["load"]; present {
+		load, ok := raw.(string)
+		if !ok {
+			return skillSpec{}, false, errors.New("load must be always, listed, project, command, or off")
+		}
+		switch load {
+		case "always", "listed", "project", "command", "off":
+		default:
+			return skillSpec{}, false, fmt.Errorf("invalid load %q", load)
+		}
+		if load == "listed" {
+			load = ""
+		}
+		if load != s.Load {
+			s.Load = load
+			set = true
+		}
+	}
+	if when, ok := spec["when"].(map[string]any); ok {
+		if files, exists := when["files"]; exists {
+			list, ok := files.([]string)
+			if !ok {
+				return skillSpec{}, false, errors.New("when.files must be a string array")
+			}
+			if !slices.Equal(list, s.WhenFiles) {
+				s.WhenFiles = list
+				set = true
+			}
+		}
+	}
+	if raw, present := spec["from"]; present && rename {
+		from, ok := raw.(string)
+		if !ok || from == "" {
+			return skillSpec{}, false, errors.New("from must be a nonempty string")
+		}
+		if from != s.From {
+			s.From = from
+			set = true
+		}
+	}
+	return s, set, nil
+}
+
+func skillSettingsOf(c component) map[string]skillSpec {
+	out := map[string]skillSpec{}
+	for name, spec := range c.SkillSet {
+		if spec.Load != "" || len(spec.WhenFiles) > 0 || spec.From != "" {
+			out[name] = spec
+		}
+	}
+	return out
+}
+
+func componentChanged(a, b component) bool {
+	askill, bskill := skillSettingsOf(a), skillSettingsOf(b)
+	a.SkillSet, b.SkillSet = nil, nil
+	a.SkillFrom, b.SkillFrom = nil, nil
+	a.RefFrom, b.RefFrom = "", ""
+	return !reflect.DeepEqual(a, b) || !reflect.DeepEqual(askill, bskill)
 }
 
 func validateUtilityLoads(c component) error {

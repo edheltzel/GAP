@@ -729,11 +729,14 @@ func listUtilities() error {
 }
 
 func addProjectOverrides(items []itemRow, home, repoRoot, projectRoot string) error {
-	d, _, err := registeredPins(repoRoot, home)
+	d, lk, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err
 	}
 	if d, err = mergeProjectOverrides(d, repoRoot, projectRoot, "", nil); err != nil {
+		return err
+	}
+	if err := loadLocalManifests(home, d, lk, newStoreCache()); err != nil {
 		return err
 	}
 	for i := range items {
