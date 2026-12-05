@@ -1,4 +1,4 @@
-Summary: Foundry mostly follows GAP's intent as a home repo, but misses several literal GAP practices: no folder docs/handoff location, em dashes in tracked notes, and no worktree directory. Empryo can load Foundry's instructions automatically when opened there, while a profile adds reusable tab behavior; there is no configured default profile today. GAP sync plus a profile covers much of the setup, but does not turn the profile into a remote home-repo loader or absorb commands, hooks, or MCP configuration.
+Summary: Foundry mostly follows GAP's intent as a home repo. Em dashes in tracked notes are a confirmed mismatch; absent FOLDER.md, handoff, and worktree paths are unverified because their creation rules are conditional and no trigger is evidenced. Empryo can load Foundry's instructions automatically when opened there, while a profile adds reusable tab behavior; there is no configured default profile today. GAP sync plus a profile covers much of the setup, but does not turn the profile into a remote home-repo loader or absorb commands, hooks, or MCP configuration.
 
 # Foundry and Empryo profile research
 
@@ -9,11 +9,11 @@ As of 2026-12-03. Read-only inspection of `/Users/ed/Developer/Foundry`, GAP pol
 | Rule | Score | Evidence |
 |---|---|---|
 | AGENTS.md / DOX chain | Partly | Foundry has a root `AGENTS.md` that explains scope and links folder guidance, but no child `AGENTS.md` or Child DOX Index is present (`Foundry/AGENTS.md:1-43`; file inventory). GAP expects parent/child ownership and refreshed indexes (`GAP/global/docs/agents/dox.md:9-17, 37-47`). |
-| FOLDER.md files | Not | Foundry has no `FOLDER.md`. It has `docs/folder-doc.md`, a generic template, and `docs/self-updating-docs.md` tells agents to read/update `FOLDER.md` (`Foundry/docs/self-updating-docs.md:5-7`). GAP also requires FOLDER.md only where applicable (`GAP/global/docs/agents/folder-docs.md:1-3`). |
+| FOLDER.md files | Unverified | Foundry has no `FOLDER.md`. It has `docs/folder-doc.md`, a generic template, and `docs/self-updating-docs.md` says to create one only after code was changed in that folder, unless asked (`Foundry/docs/self-updating-docs.md:5-7`). GAP likewise requires creation only after a code change in that folder or when asked (`GAP/global/docs/agents/folder-docs.md:1-3`); the inspected evidence does not show a qualifying change or request. |
 | Project todo and home route | Followed | Foundry has a project `todo.txt` (`Foundry/todo.txt:1-6`), and `/Users/ed/todo.txt:11` routes `+foundry` to `/Users/ed/Developer/Foundry/todo.txt`. The local instructions describe this split (`Foundry/AGENTS.md:17-19`). |
 | Default branch | Followed | Current branch and `origin/HEAD` both resolve to `master`; only `master` is listed. GAP requires `master` (`GAP/global/AGENTS.md:45`). |
-| Worktrees under `.worktrees/` | Partly | No worktree is currently present and no `.worktrees/` directory exists. The main checkout is on `master`; there is no evidence of an active parallel task needing a worktree. GAP requires `.worktrees/<name>` for parallel or isolated work (`GAP/global/docs/agents/vcs-project-wins.md:5-8`). |
-| `docs/plans/handoffs` | Not | No `docs/plans/` or handoffs directory exists. GAP's default handoff location is `docs/plans/handoffs/` (`GAP/global/docs/agents/handoffs.md:5-10`); Foundry does not define another location. |
+| Worktrees under `.worktrees/` | Unverified | No worktree is currently present and no `.worktrees/` directory exists. GAP requires worktrees for parallel or isolated work (`GAP/global/docs/agents/vcs-project-wins.md:5-8`), but the inspected evidence does not establish an applicable parallel or isolated task. |
+| `docs/plans/handoffs` | Unverified | No `docs/plans/` or handoffs directory exists. GAP says to create the default `docs/plans/handoffs/` location before writing a handoff (`GAP/global/docs/agents/handoffs.md:5-10`); the inspected evidence reports no handoff to write and no resume point, so absence alone does not establish a violation (`Foundry/regroup/2026-11-18-regroup-foundry.md:4`). |
 | No code comments | Followed | Tracked code is just `bin/foundry-check`; it has a shebang and module docstring, but no inline comment tokens. The root policy forbids code comments (`GAP/global/AGENTS.md:40`; `GAP/global/docs/agents/comments.md:5-12`). |
 | No conflicting CLAUDE.md | Followed | `Foundry/CLAUDE.md:1` contains only `@AGENTS.md`, so it forwards to the same project instructions rather than conflicting. GAP warns against ancestor pointers that suppress project AGENTS (`GAP/global/AGENTS.md:11,25`). |
 | No em dashes | Not | Tracked `regroup/2026-11-18-regroup-foundry.md:8-20,28-30` uses em dashes repeatedly; tracked `.codegraph/.gitignore:1-3` also uses them. GAP says to use a plain hyphen (`GAP/global/AGENTS.md:25`). |
@@ -60,6 +60,14 @@ Foundry is a close match: its root says it is the home repo, tells sessions to s
 2. **Profile conversion:** Easy for model, mode, effort, tools, selected skills, routing, features and tab instructions; not a complete container for commands, hooks, MCP, or Foundry's repo pointers.
 3. **Automatic loading:** Foundry's AGENTS.md is already loaded when Foundry is the active project because global Empryo config enables `codex`; no default profile is set. A profile can be made default, but direct external-repo instruction loading is unproven.
 4. **Home repo fit:** Strong fit already. `gap sync` plus a profile covers shared policy/skills plus tab setup, but does not replace Foundry or automatically bundle every Empryo integration.
+
+## Rescored 2026-12-04
+
+- FOLDER.md files: Not → Unverified. GAP and Foundry require creating the file only after a qualifying code change in that folder or when asked; the inspected files do not establish either trigger.
+- Worktrees under `.worktrees/`: Partly → Unverified. The directory is absent, but no applicable parallel or isolated task is evidenced.
+- `docs/plans/handoffs`: Not → Unverified. The directory is absent, but GAP requires creating it when a handoff is written; the inspected evidence says there was no handoff or resume point.
+
+Revised GAP score: 4 followed, 1 partly, 1 not followed, 3 unverified across nine checks.
 
 Biggest risks or blockers:
 - A default profile affects all new tabs and can change permission mode; review the profile and use project scope if global behavior is not intended (`https://empryo.com/docs/tools/profiles`).
