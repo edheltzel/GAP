@@ -172,7 +172,7 @@ func (e *findEnv) segmentFiles(t *testing.T) int {
 
 func (e *findEnv) build(t *testing.T, d distro, pins map[string]lockEntryM1, emb find.Embedder) indexStats {
 	t.Helper()
-	stats, err := buildIndex(e.home, e.project, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, emb, nil, nil)
+	stats, err := buildIndex(e.home, e.project, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, emb, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -618,11 +618,11 @@ func TestProjectExclusionSurvivesALaterHomeBuild(t *testing.T) {
 	local := before
 	local.Components = maps.Clone(unfetched)
 	delete(local.Components, "tools")
-	if _, err := buildIndex(e.home, e.project, &indexView{d: before, pins: pins}, indexView{d: local, pins: pins}, e.emb, nil, nil); err != nil {
+	if _, err := buildIndex(e.home, e.project, &indexView{d: before, pins: pins}, indexView{d: local, pins: pins}, e.emb, nil); err != nil {
 		t.Fatal(err)
 	}
 	other := gitProject(t, t.TempDir())
-	if _, err := buildIndex(e.home, other, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, nil, nil); err != nil {
+	if _, err := buildIndex(e.home, other, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review"}) {
@@ -641,7 +641,7 @@ func TestUnresolvedGlobalViewStillIndexesTheProject(t *testing.T) {
 	local := d
 	local.Components = maps.Clone(d.Components)
 	delete(local.Components, "docs")
-	if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, nil, nil); err != nil {
+	if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, nil); err != nil {
 		t.Fatal(err)
 	}
 	if again := e.keys(t, find.HomeScope); !maps.Equal(again, home) {
@@ -676,7 +676,7 @@ func TestReindexKeepsRecordedSkillWithOneUsableCopy(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(e.home, ".agents", "skills", "do-todo")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := buildIndex(e.home, e.project, global, local, e.emb, nil, known); err != nil {
+	if _, err := buildIndex(e.home, e.project, global, local, e.emb, known); err != nil {
 		t.Fatal(err)
 	}
 	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review", "do-todo"}) {
@@ -685,11 +685,101 @@ func TestReindexKeepsRecordedSkillWithOneUsableCopy(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(e.home, ".claude", "skills", "do-todo")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := buildIndex(e.home, e.project, global, local, e.emb, nil, known); err != nil {
+	if _, err := buildIndex(e.home, e.project, global, local, e.emb, known); err != nil {
 		t.Fatal(err)
 	}
 	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review"}) {
 		t.Fatalf("all copies absent, indexed %v", got)
+	}
+}
+
+func TestReindexRebuildsUnreadableSegment(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	key := e.keys(t, find.HomeScope)["tools"]
+	if err := os.Truncate(filepath.Join(indexDir(e.home), "v1", "segments", key+".gob"), 0); err != nil {
+		t.Fatal(err)
+	}
+	d, pins := e.pins(t)
+	if s := e.build(t, d, pins, e.emb); s.Rebuilt != 1 || s.Reused != 1 {
+		t.Fatalf("unreadable segment: %+v", s)
+	}
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("after rebuild: %v", got)
+	}
+}
+
+func TestFindScopeStaleInherited(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	d, pins := e.pins(t)
+	d.Components = maps.Clone(d.Components)
+	tools := d.Components["tools"]
+	tools.Store = ""
+	d.Components["tools"] = tools
+	if _, err := buildIndex(e.home, e.project, nil, indexView{d: d, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("stale inherited package hidden: %v", got)
+	}
+}
+
+func TestFindScopeExclusionWithoutSegment(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	if err := os.RemoveAll(indexDir(e.home)); err != nil {
+		t.Fatal(err)
+	}
+	d, pins := e.pins(t)
+	local := d
+	local.Components = maps.Clone(d.Components)
+	delete(local.Components, "tools")
+	known := map[string]bool{"docs": true, "tools": true}
+	if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, known); err != nil {
+		t.Fatal(err)
+	}
+	if hidden := e.manifest(t).Hidden[find.ProjectScope(e.project)]; !slices.Contains(hidden, "tools") {
+		t.Fatalf("hidden = %v", hidden)
+	}
+	other := gitProject(t, t.TempDir())
+	if _, err := buildIndex(e.home, other, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, known); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review"}) {
+		t.Fatalf("never-indexed exclusion lost: %v", got)
+	}
+}
+
+func TestFindScopeProjectEnableSurvivesPartialSync(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	write(t, userConfigFile(e.home), "[components.tools]\nenabled = false\n")
+	write(t, projectConfigFile(e.project), "[components.tools]\nenabled = true\n")
+	e.sync(t)
+	captureStd(t, func() {
+		if code := run([]string{"sync", "--only", "docs", "--yes"}); code != 0 {
+			t.Errorf("sync exit %d", code)
+		}
+	})
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("partial sync dropped the project-enabled package: %v", got)
+	}
+}
+
+func TestFindScopeEmptyFullSync(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n[components.docs]\nenabled = false\n")
+	e.sync(t)
+	other := gitProject(t, t.TempDir())
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json"); code != 0 {
+		t.Fatalf("reindex in the other project: exit %d", code)
+	}
+	if got := indexedSkills(t, e.home, e.project); len(got) != 0 {
+		t.Fatalf("project that disabled every package sees %v", got)
+	}
+	if got := indexedSkills(t, e.home, other); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("other project sees %v", got)
 	}
 }
 
@@ -734,7 +824,7 @@ func TestReindexPrunesUnregisteredPackagesEverywhere(t *testing.T) {
 	d, pins := e.pins(t)
 	d.Components = maps.Clone(d.Components)
 	delete(d.Components, "tools")
-	if _, err := buildIndex(e.home, a, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, nil, map[string]bool{"docs": true}); err != nil {
+	if _, err := buildIndex(e.home, a, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, map[string]bool{"docs": true}); err != nil {
 		t.Fatal(err)
 	}
 	for _, root := range []string{a, b} {

@@ -153,8 +153,10 @@ func syncAll(opts syncOptions) error {
 			progressStep{Label: "skills: upgrade unedited"},
 			progressStep{Label: "skills: install missing"},
 			progressStep{Label: "skills: check drift"},
-			progressStep{Label: "search index"},
 		)
+	}
+	if len(d.Components) > 0 || (len(opts.Only) == 0 && len(opts.Skip) == 0) {
+		planSteps = append(planSteps, progressStep{Label: "search index"})
 	}
 	bar.plan(planSteps)
 	if len(d.Components) > 0 {
@@ -269,7 +271,7 @@ func syncAll(opts syncOptions) error {
 	if err != nil {
 		return err
 	}
-	if len(d.Components) > 0 {
+	if len(d.Components) > 0 || (len(opts.Only) == 0 && len(opts.Skip) == 0) {
 		bar.step("search index", nil)
 		bar.mark(indexAfterSync(home, projectRoot, opts.Profile, d, pins))
 	}
