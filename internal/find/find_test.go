@@ -150,6 +150,91 @@ func TestChunksSplitLarge(t *testing.T) {
 	}
 }
 
+func TestChunksKeepHeadingAfterSplitMerge(t *testing.T) {
+	body := "## Overview\n\nshort\n\n## Installation\n\n" + repeatWord("install", 800)
+	chunks := Chunks("p", "s", "SKILL.md", "", body)
+	if len(chunks) < 2 {
+		t.Fatalf("got %d chunks, want the installation section split", len(chunks))
+	}
+	if chunks[0].Heading != "Overview" || strings.Contains(chunks[0].Text, "install") {
+		t.Fatalf("first chunk = heading %q text %q", chunks[0].Heading, chunks[0].Text)
+	}
+	saw := false
+	for _, c := range chunks[1:] {
+		if c.Heading != "Installation" || !strings.Contains(c.Text, "install") {
+			t.Fatalf("split piece lost Installation: heading %q text starts %q", c.Heading, c.Text[:min(40, len(c.Text))])
+		}
+		if tokens(c.Heading)+tokens(c.Text) > maxTokens {
+			t.Fatalf("chunk has %d tokens, over %d", tokens(c.Heading)+tokens(c.Text), maxTokens)
+		}
+		saw = true
+	}
+	if !saw {
+		t.Fatal("no installation chunk")
+	}
+}
+
+func TestChunksFenceEndsWithListItem(t *testing.T) {
+	body := strings.Join([]string{
+		"# Parent",
+		"",
+		repeatWord("alpha", 50),
+		"",
+		"- item",
+		"  ```",
+		"  # stays code",
+		"",
+		"# Next",
+		"",
+		repeatWord("beta", 50),
+	}, "\n")
+	chunks := Chunks("p", "s", "SKILL.md", "", body)
+	var headings []string
+	for _, c := range chunks {
+		headings = append(headings, c.Heading)
+	}
+	if strings.Join(headings, "|") != "Parent|Next" {
+		t.Fatalf("headings = %q, want Parent|Next", headings)
+	}
+	if !strings.Contains(chunks[0].Text, "# stays code") {
+		t.Fatalf("list fence dropped its code: %q", chunks[0].Text)
+	}
+	if strings.Contains(chunks[1].Text, "beta") == false || strings.Contains(chunks[0].Text, "beta") {
+		t.Fatalf("top-level heading stayed inside the fence: %+v", chunks)
+	}
+}
+
+func TestChunksCountHeadingInBudget(t *testing.T) {
+	heading := repeatWord("title", 400)
+	chunks := Chunks("p", "s", "SKILL.md", "", "# "+heading)
+	if len(chunks) < 2 {
+		t.Fatalf("got %d chunks, want the heading split", len(chunks))
+	}
+	total := 0
+	for _, c := range chunks {
+		if c.Text != "" {
+			t.Fatalf("heading-only section gained text %q", c.Text)
+		}
+		if tokens(c.Heading) > maxTokens {
+			t.Fatalf("heading chunk has %d tokens, over %d", tokens(c.Heading), maxTokens)
+		}
+		total += len(strings.Fields(c.Heading))
+	}
+	if total != 400 {
+		t.Fatalf("split heading kept %d words, want 400", total)
+	}
+	long := Chunks("p", "s", "SKILL.md", "", "## Section\n\n"+repeatWord("body", 380))
+	if len(long) != 2 {
+		t.Fatalf("heading plus body gave %d chunks, want 2", len(long))
+	}
+	if long[0].Heading != "Section" || tokens(long[0].Heading)+tokens(long[0].Text) > maxTokens {
+		t.Fatalf("first piece = heading %q, %d tokens", long[0].Heading, tokens(long[0].Heading)+tokens(long[0].Text))
+	}
+	if long[1].Heading != "Section" || !strings.Contains(long[1].Text, "body") {
+		t.Fatalf("second piece = %+v", long[1])
+	}
+}
+
 func intp(n int) *int { return &n }
 
 func rankEq(got, want *int) bool {
