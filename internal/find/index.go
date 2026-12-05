@@ -239,8 +239,8 @@ func HasSegment(dir, key string) bool {
 	if !keyPattern.MatchString(key) {
 		return false
 	}
-	info, err := os.Stat(segmentPath(dir, key))
-	return err == nil && info.Mode().IsRegular()
+	_, err := readSegment(dir, key)
+	return err == nil
 }
 
 func WriteSegment(dir, key string, seg Segment) error {
@@ -282,7 +282,17 @@ type Loaded struct {
 	Revisions []string
 }
 
+var loadProbe func(dir string)
+
 func Load(dir string, scopes []string) (*Loaded, []string) {
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	unlock, err := RLock(dir)
+	if err != nil {
+		return nil, []string{err.Error()}
+	}
+	defer unlock()
 	m, err := ReadManifest(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -308,6 +318,9 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 				continue
 			}
 			seen[key] = true
+			if loadProbe != nil {
+				loadProbe(dir)
+			}
 			seg, err := readSegment(dir, key)
 			if err != nil {
 				notes = append(notes, fmt.Sprintf("skipped segment %s (%s): %v", key, info.Pkg, err))

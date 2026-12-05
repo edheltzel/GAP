@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 
 	"github.com/richardwooding/bm25"
@@ -540,6 +541,128 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 		if got := info.Mode().Perm(); got != mode {
 			t.Errorf("%s: mode %o, want %o", path, got, mode)
 		}
+	}
+}
+
+func TestHasSegmentRejectsUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	keys := writeIndex(t, dir, map[string]Segment{
+		"good": {Chunks: []Chunk{{Pkg: "good", Skill: "g", Text: "fine"}}},
+	}, map[string]string{"good": NoVectors})
+	if !HasSegment(dir, keys["good"]) {
+		t.Fatal("a readable segment was rejected")
+	}
+	if err := os.Truncate(segmentPath(dir, keys["good"]), 0); err != nil {
+		t.Fatal(err)
+	}
+	if HasSegment(dir, keys["good"]) {
+		t.Fatal("an empty segment counted as reusable")
+	}
+	if err := os.WriteFile(segmentPath(dir, keys["good"]), []byte("not a gob"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if HasSegment(dir, keys["good"]) {
+		t.Fatal("a truncated segment counted as reusable")
+	}
+}
+
+func TestLoadHoldsSharedLock(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("flock")
+	}
+	dir := t.TempDir()
+	writeIndex(t, dir, map[string]Segment{
+		"held": {Chunks: []Chunk{{Pkg: "held", Skill: "h", Text: "kept"}}},
+	}, map[string]string{"held": NoVectors})
+	var held bool
+	loadProbe = func(dir string) {
+		f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR, 0)
+		if err != nil {
+			t.Errorf("open lock: %v", err)
+			return
+		}
+		defer f.Close()
+		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		held = err == syscall.EWOULDBLOCK || err == syscall.EAGAIN
+	}
+	t.Cleanup(func() { loadProbe = nil })
+	idx, notes := Load(dir, []string{HomeScope})
+	if idx == nil || len(idx.Chunks) != 1 || len(notes) != 0 || !held {
+		t.Fatalf("idx %+v notes %v held %v", idx, notes, held)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("lock still held after Load: %v", err)
+	}
+	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+}
+
+func TestLockCopiesHardLinks(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX modes")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "index")
+	if err := os.MkdirAll(segmentsDir(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shared := filepath.Join(root, "snapshot.gob")
+	if err := os.WriteFile(shared, []byte("cached"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shared, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(segmentsDir(dir), "old.gob")
+	if err := os.Link(shared, linked); err != nil {
+		t.Fatal(err)
+	}
+	lockShared := filepath.Join(root, "lock-copy")
+	if err := os.WriteFile(lockShared, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(lockShared, filepath.Join(dir, "lock")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Lock(dir); err == nil {
+		t.Fatal("Lock changed a hard-linked lock file")
+	}
+	info, err := os.Stat(lockShared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o644 {
+		t.Fatalf("linked lock mode %o, want 0644", info.Mode().Perm())
+	}
+	if err := os.Remove(filepath.Join(dir, "lock")); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	got, err := os.ReadFile(linked)
+	if err != nil || string(got) != "cached" {
+		t.Fatalf("copied segment = %q, %v", got, err)
+	}
+	var st syscall.Stat_t
+	if err := syscall.Lstat(linked, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.Nlink != 1 {
+		t.Fatalf("segment nlink = %d, want 1", st.Nlink)
+	}
+	if info, err := os.Stat(linked); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("copied segment mode %v", info)
+	}
+	snap, err := os.Stat(shared)
+	if err != nil || snap.Mode().Perm() != 0o644 {
+		t.Fatalf("snapshot mode %v, want 0644", snap)
 	}
 }
 
