@@ -3,6 +3,7 @@ package find
 import (
 	"math"
 	"strings"
+	"unicode/utf8"
 )
 
 const IndexFormat = 1
@@ -49,36 +50,79 @@ func Chunks(pkg, skill, relPath, description, body string) []Chunk {
 }
 
 func (s section) pieces() []section {
-	head := s.heading
-	var heads []section
-	if tokens(head) > maxTokens {
-		for _, piece := range splitWords(head, maxTokens) {
-			heads = append(heads, section{heading: piece, split: true})
-		}
-		head = heads[len(heads)-1].heading
-		heads = heads[:len(heads)-1]
-	}
 	if s.text == "" {
-		if head == "" {
+		if s.heading == "" {
 			return nil
 		}
-		return append(heads, section{heading: head})
+		parts := splitWords(s.heading, maxWords())
+		out := make([]section, len(parts))
+		for i, part := range parts {
+			out[i] = section{heading: part, split: len(parts) > 1}
+		}
+		return out
 	}
-	return append(heads, splitSection(head, s.text)...)
+	return splitSection(s.heading, s.text)
 }
 
 func tokens(s string) int {
 	return int(math.Ceil(float64(len(strings.Fields(s))) / 0.75))
 }
 
+func maxWords() int {
+	return int(math.Floor(maxTokens * 0.75))
+}
+
 func sectionTokens(s section) int {
-	if s.heading == "" {
-		return tokens(s.text)
+	return tokens(s.heading) + tokens(s.text)
+}
+
+func joinChunk(heading, text string) string {
+	if heading == "" {
+		return text
 	}
-	if s.text == "" {
-		return tokens(s.heading)
+	if text == "" {
+		return heading
 	}
-	return tokens(s.heading + "\n" + s.text)
+	return heading + "\n" + text
+}
+
+type lineState struct {
+	fence    fence
+	item     bool
+	column   int
+	markLine string
+}
+
+func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
+	if st.item && strings.TrimSpace(line) == "" {
+		st.item = false
+	}
+	if st.fence.open() && st.fence.item && !continues(line, st.column) {
+		st.fence = fence{}
+	}
+	if st.fence.open() {
+		if closes(line, st.fence) {
+			st.fence = fence{}
+		}
+		return true, "", false
+	}
+	if open, column, marker := listOpen(line); open {
+		st.item, st.column, st.markLine = true, column, marker
+	} else if st.item && !continues(line, st.column) {
+		st.item = false
+	}
+	if found, owned := openFence(line, st.item, st.column); found.open() {
+		st.fence = found
+		if !owned {
+			st.item = false
+		}
+		return true, "", false
+	}
+	if h, ok := atxHeading(line); ok {
+		st.item = false
+		return false, h, true
+	}
+	return false, "", false
 }
 
 func sections(body string) []section {
@@ -92,27 +136,13 @@ func sections(body string) []section {
 			out = append(out, cur)
 		}
 	}
-	var f fence
-	item, mark := false, ""
+	var st lineState
 	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
-		if !f.step(line, item, mark) {
-			if open, marker := listItemOpen(line); open {
-				item, mark = true, marker
-			} else if item && !listItemContinues(line, mark) {
-				item, mark = false, ""
-			}
-			if item {
-				if content, ok := itemContent(line, mark); ok && f.step(content, false, "") {
-					lines = append(lines, line)
-					continue
-				}
-			}
-			if h, ok := atxHeading(line); ok {
-				flush()
-				cur, lines, started = section{heading: h}, nil, true
-				item, mark = false, ""
-				continue
-			}
+		inFence, heading, isHeading := st.next(line)
+		if !inFence && isHeading {
+			flush()
+			cur, lines, started = section{heading: heading}, nil, true
+			continue
 		}
 		lines = append(lines, line)
 	}
@@ -133,7 +163,8 @@ func mergeSmall(in []section) []section {
 			pending = nil
 		}
 		if i < len(in)-1 && !s.split && sectionTokens(s) < minTokens {
-			pending = &s
+			copy := s
+			pending = &copy
 			continue
 		}
 		out = append(out, s)
@@ -151,7 +182,7 @@ func mergeSmall(in []section) []section {
 }
 
 func merge(a, b section) (section, bool) {
-	if a.split || b.split || sectionTokens(a)+sectionTokens(b) > maxTokens {
+	if a.split || b.split {
 		return section{}, false
 	}
 	heading := a.heading
@@ -168,58 +199,57 @@ func merge(a, b section) (section, bool) {
 	if b.text != "" {
 		parts = append(parts, b.text)
 	}
-	return section{heading: heading, text: strings.Join(parts, "\n\n")}, true
+	text := strings.Join(parts, "\n\n")
+	if tokens(joinChunk(heading, text)) > maxTokens {
+		return section{}, false
+	}
+	return section{heading: heading, text: text}, true
 }
 
 func splitSection(heading, text string) []section {
-	room := maxTokens - tokens(heading)
-	if room < 1 {
-		room = 1
-	}
-	paras := splitParagraphs(text, room)
 	var out []section
 	var parts []string
-	cur := 0
 	emit := func() {
 		if len(parts) == 0 {
 			return
 		}
-		out = append(out, section{heading: heading, text: strings.Join(parts, "\n\n"), split: len(paras) > 1})
+		out = append(out, section{heading: heading, text: strings.Join(parts, "\n\n")})
 		parts = nil
-		cur = 0
 	}
-	for _, p := range paras {
-		cost := tokens(p)
-		extra := 0
-		if len(parts) > 0 {
-			extra = tokens("\n\n")
-		}
-		if len(parts) > 0 && cur+extra+cost > room {
+	for _, p := range splitParagraphs(text) {
+		joined := strings.Join(append(append([]string{}, parts...), p), "\n\n")
+		if len(parts) > 0 && tokens(joinChunk(heading, joined)) > maxTokens {
 			emit()
 		}
-		if len(parts) > 0 {
-			cur += tokens("\n\n")
+		if tokens(joinChunk(heading, p)) > maxTokens {
+			emit()
+			for _, piece := range splitWords(p, wordsFor(heading)) {
+				out = append(out, section{heading: heading, text: piece})
+			}
+			continue
 		}
 		parts = append(parts, p)
-		cur += cost
 	}
 	emit()
+	if len(out) > 1 {
+		for i := range out {
+			out[i].split = true
+		}
+	}
 	return out
 }
 
-func splitParagraphs(text string, limit int) []string {
-	if limit < 1 {
-		limit = 1
+func wordsFor(heading string) int {
+	n := maxWords() - len(strings.Fields(heading))
+	if n < 1 {
+		return 1
 	}
-	if text == "" {
-		return nil
-	}
+	return n
+}
+
+func splitParagraphs(text string) []string {
 	var out []string
 	for _, p := range paragraphs(text) {
-		if tokens(p) > limit {
-			out = append(out, splitWords(p, limit)...)
-			continue
-		}
 		out = append(out, p)
 	}
 	return out
@@ -227,22 +257,9 @@ func splitParagraphs(text string, limit int) []string {
 
 func paragraphs(text string) []string {
 	var out, cur []string
-	var f fence
-	item, mark := false, ""
+	var st lineState
 	for _, line := range strings.Split(text, "\n") {
-		inFence := f.step(line, item, mark)
-		if !inFence {
-			if open, marker := listItemOpen(line); open {
-				item, mark = true, marker
-			} else if item && !listItemContinues(line, mark) {
-				item, mark = false, ""
-			}
-			if item {
-				if content, ok := itemContent(line, mark); ok && f.step(content, false, "") {
-					inFence = true
-				}
-			}
-		}
+		inFence, _, _ := st.next(line)
 		if !inFence && strings.TrimSpace(line) == "" {
 			if len(cur) > 0 {
 				out = append(out, strings.Join(cur, "\n"))
@@ -260,16 +277,18 @@ func paragraphs(text string) []string {
 
 func splitWords(p string, limit int) []string {
 	words := strings.Fields(p)
-	if limit > maxTokens {
-		limit = maxTokens
+	if limit < 1 {
+		limit = 1
 	}
-	size := int(math.Floor(float64(limit) * 0.75))
-	if size < 1 {
-		size = 1
+	if limit > maxWords() {
+		limit = maxWords()
 	}
 	var out []string
 	for len(words) > 0 {
-		n := min(size, len(words))
+		n := min(limit, len(words))
+		for n > 1 && tokens(strings.Join(words[:n], " ")) > maxTokens {
+			n--
+		}
 		out = append(out, strings.Join(words[:n], " "))
 		words = words[n:]
 	}
@@ -277,105 +296,122 @@ func splitWords(p string, limit int) []string {
 }
 
 type fence struct {
-	char byte
-	size int
-	item bool
-	mark string
+	char   byte
+	size   int
+	item   bool
+	column int
 }
 
-func (f *fence) step(line string, item bool, mark string) bool {
-	if f.size > 0 && f.item && !listItemContinues(line, f.mark) {
-		*f = fence{}
+func (f fence) open() bool { return f.size > 0 }
+
+func openFence(line string, item bool, column int) (fence, bool) {
+	if item {
+		if content, ok := afterColumn(line, column); ok {
+			if f, _ := openFence(content, false, 0); f.open() {
+				return fence{char: f.char, size: f.size, item: true, column: column}, true
+			}
+		}
 	}
 	trimmed, ok := indentUpTo3(line)
-	if f.size > 0 {
-		if ok && fenceRun(trimmed, f.char) >= f.size && strings.TrimSpace(strings.TrimLeft(trimmed, string(f.char))) == "" {
-			*f = fence{}
-		}
-		return true
-	}
 	if !ok {
-		return false
+		return fence{}, false
 	}
 	for _, c := range []byte{'`', '~'} {
 		n := fenceRun(trimmed, c)
-		if n < 3 {
+		if n < 3 || (c == '`' && strings.ContainsRune(trimmed[n:], '`')) {
 			continue
 		}
-		if c == '`' && strings.ContainsRune(trimmed[n:], '`') {
-			return false
-		}
-		owned := item && listItemContinues(line, mark)
-		f.char, f.size, f.item, f.mark = c, n, owned, mark
-		return true
+		return fence{char: c, size: n}, true
 	}
-	if item {
-		if content, ok := itemContent(line, mark); ok {
-			return f.step(content, false, "")
-		}
-	}
-	return false
+	return fence{}, false
 }
 
-func itemContent(line, mark string) (string, bool) {
-	if !strings.HasPrefix(line, mark) {
-		return "", false
+func closes(line string, f fence) bool {
+	if f.item {
+		content, ok := afterColumn(line, f.column)
+		return ok && closes(content, fence{char: f.char, size: f.size})
 	}
-	rest := line[len(mark):]
-	if rest == "" || (rest[0] != ' ' && rest[0] != '\t') {
-		return "", false
-	}
-	return rest[1:], true
+	trimmed, ok := indentUpTo3(line)
+	return ok && fenceRun(trimmed, f.char) >= f.size && strings.TrimSpace(strings.TrimLeft(trimmed, string(f.char))) == ""
 }
 
-func listItemOpen(line string) (bool, string) {
-	i := 0
-	for i < len(line) && line[i] == ' ' {
-		i++
+func listOpen(line string) (bool, int, string) {
+	width, rest := measure(line)
+	if width > 3 || rest == "" {
+		return false, 0, ""
 	}
-	if i > 3 {
-		return false, ""
-	}
-	rest := line[i:]
-	if rest == "" {
-		return false, ""
-	}
+	marker := 0
 	if rest[0] == '-' || rest[0] == '+' || rest[0] == '*' {
-		if len(rest) > 1 && (rest[1] == ' ' || rest[1] == '\t') {
-			return true, line[:i+1]
+		marker = 1
+	} else {
+		for marker < len(rest) && marker < 9 && rest[marker] >= '0' && rest[marker] <= '9' {
+			marker++
 		}
-		return false, ""
+		if marker == 0 || marker >= len(rest) || (rest[marker] != '.' && rest[marker] != ')') {
+			return false, 0, ""
+		}
+		marker++
 	}
-	j := 0
-	for j < len(rest) && rest[j] >= '0' && rest[j] <= '9' {
-		j++
+	if marker >= len(rest) {
+		return false, 0, ""
 	}
-	if j == 0 || j > 9 || j+1 >= len(rest) {
-		return false, ""
+	pad := rest[marker]
+	if pad != ' ' && pad != '\t' {
+		return false, 0, ""
 	}
-	if (rest[j] == '.' || rest[j] == ')') && (rest[j+1] == ' ' || rest[j+1] == '\t') {
-		return true, line[:i+j+1]
-	}
-	return false, ""
+	column := width + displayWidth(rest[:marker+1])
+	return true, column, line[:len(line)-len(rest)+marker]
 }
 
-func listItemContinues(line, mark string) bool {
+func continues(line string, column int) bool {
 	if strings.TrimSpace(line) == "" {
-		return true
+		return false
 	}
+	width, _ := measure(line)
+	return width >= column
+}
+
+func afterColumn(line string, column int) (string, bool) {
 	width := 0
-	for _, r := range line {
-		if r == ' ' {
-			width++
-			continue
+	for i := 0; i < len(line); {
+		r, n := utf8.DecodeRuneInString(line[i:])
+		next := width + runeWidth(r, width)
+		if next > column {
+			return "", false
 		}
-		if r == '\t' {
-			width += 4 - width%4
-			continue
+		i += n
+		width = next
+		if width == column {
+			return line[i:], true
 		}
-		break
 	}
-	return width >= len(mark)+1
+	return "", false
+}
+
+func measure(line string) (int, string) {
+	width := 0
+	for i, r := range line {
+		if r != ' ' && r != '\t' {
+			return width, line[i:]
+		}
+		width += runeWidth(r, width)
+	}
+	return width, ""
+}
+
+func displayWidth(s string) int {
+	width := 0
+	for _, r := range s {
+		width += runeWidth(r, width)
+	}
+	return width
+}
+
+func runeWidth(r rune, column int) int {
+	if r == '\t' {
+		return 4 - column%4
+	}
+	return 1
 }
 
 func fenceRun(s string, c byte) int {

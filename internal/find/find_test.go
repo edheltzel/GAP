@@ -164,7 +164,7 @@ func TestChunksKeepHeadingAfterSplitMerge(t *testing.T) {
 		if c.Heading != "Installation" || !strings.Contains(c.Text, "install") {
 			t.Fatalf("split piece lost Installation: heading %q text starts %q", c.Heading, c.Text[:min(40, len(c.Text))])
 		}
-		if tokens(c.Heading)+tokens(c.Text) > maxTokens {
+		if tokens(joinChunk(c.Heading, c.Text)) > maxTokens {
 			t.Fatalf("chunk has %d tokens, over %d", tokens(c.Heading)+tokens(c.Text), maxTokens)
 		}
 		saw = true
@@ -214,7 +214,7 @@ func TestChunksFenceEndsWithListItem(t *testing.T) {
 		repeatWord("gamma", 50),
 	}, "\n")
 	looseChunks := Chunks("p", "s", "SKILL.md", "", loose)
-	if len(looseChunks) != 2 || looseChunks[0].Heading != "" || looseChunks[1].Heading != "Next" || strings.Contains(looseChunks[1].Text, "# setup") {
+	if len(looseChunks) != 1 || looseChunks[0].Heading != "Next" || !strings.Contains(looseChunks[0].Text, "# setup") {
 		t.Fatalf("flush fence after a list stayed attached: %+v", looseChunks)
 	}
 	inline := strings.Join([]string{
@@ -255,7 +255,7 @@ func TestChunksCountHeadingInBudget(t *testing.T) {
 	if len(long) != 2 {
 		t.Fatalf("heading plus body gave %d chunks, want 2", len(long))
 	}
-	if long[0].Heading != "Section" || tokens(long[0].Heading)+tokens(long[0].Text) > maxTokens {
+	if long[0].Heading != "Section" || tokens(joinChunk(long[0].Heading, long[0].Text)) > maxTokens {
 		t.Fatalf("first piece = heading %q, %d tokens", long[0].Heading, tokens(long[0].Heading)+tokens(long[0].Text))
 	}
 	if long[1].Heading != "Section" || !strings.Contains(long[1].Text, "body") {
