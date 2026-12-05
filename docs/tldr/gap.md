@@ -15,10 +15,6 @@
 
 `gap sync --only {{policy,package_id}} --yes`
 
-- Show each package's locked version, store, and skill drift:
-
-`gap status`
-
 - Add skills from a GitHub repository for every project:
 
 `gap add -g {{owner}}/{{repo}}`
@@ -30,6 +26,14 @@
 - Reinstall drifted skills from the lock:
 
 `gap restore`
+
+- Rank installed skills offline, by keyword and by meaning:
+
+`gap find "{{review my PR}}"`
+
+- Show only the top matches:
+
+`gap find "{{commit my changes}}" --k {{5}}`
 
 - Explain the terms gap uses:
 
