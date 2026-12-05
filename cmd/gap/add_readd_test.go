@@ -640,6 +640,184 @@ func TestGlobalAddFromHomePreservesProjectSkill(t *testing.T) {
 	expectHomeSkillProtected(t, e, path, original)
 }
 
+func TestRemoveReleasesRetainedFormerSkill(t *testing.T) {
+	for _, category := range []bool{true, false} {
+		t.Run(fmt.Sprintf("category-%t", category), func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+			expectAddExit(t, 0, args)
+			old := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			if category {
+				if err := os.Remove(filepath.Join(old, "SKILL.md")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			nested := filepath.Join(old, "nested", "SKILL.md")
+			write(t, nested, "---\nname: nested\ndescription: manually installed\n---\nunrelated user's nested skill\n")
+			asset := filepath.Join(old, "nested", "tool.sh")
+			write(t, asset, "#!/bin/sh\nprintf 'original user bytes\\n'\n")
+			if err := os.Chmod(asset, 0751); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("tool.sh", filepath.Join(old, "nested", "tool-link")); err != nil {
+				t.Fatal(err)
+			}
+			before := reviewSnapshot(t, old)
+			newAgent := filepath.Join(e.home, "new-claude")
+			t.Setenv("CLAUDE_CONFIG_DIR", newAgent)
+			expectAddExit(t, 0, args)
+			if !sameSnapshot(before, reviewSnapshot(t, old)) {
+				t.Fatal("re-add modified the retained former copy")
+			}
+			newSkill := filepath.Join(newAgent, "skills", "util-skill", "SKILL.md")
+			if !fileExists(newSkill) {
+				t.Fatal("new destination was not installed")
+			}
+			installed := readString(t, newSkill)
+			var code int
+			out, stderr := captureStd(t, func() { code = run([]string{"remove", "util"}) })
+			if code != 0 {
+				t.Fatalf("remove failed: %s\n%s", stderr, out)
+			}
+			if !strings.Contains(out, "Kept "+old) {
+				t.Fatalf("remove did not say it kept the former copy:\n%s", out)
+			}
+			if !sameSnapshot(before, reviewSnapshot(t, old)) {
+				t.Fatal("remove moved or changed the retained former copy")
+			}
+			if _, err := os.Lstat(filepath.Dir(newSkill)); !os.IsNotExist(err) {
+				t.Fatalf("new managed copy was not removed: %v", err)
+			}
+			backups, _ := filepath.Glob(filepath.Join(e.home, ".gap", "backups", "*", "new-claude", "skills", "util-skill", "SKILL.md"))
+			if len(backups) != 1 || readString(t, backups[0]) != installed {
+				t.Fatalf("managed copy backup: %v", backups)
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, remains := state.Components["util"]; remains {
+				t.Fatal("removed package stayed registered")
+			}
+		})
+	}
+}
+
+func TestGlobalReaddInstallsPastUnhashableFormerCopy(t *testing.T) {
+	for _, failure := range []string{"nested-uncommitted-git", "unreadable-file"} {
+		t.Run(failure, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+			expectAddExit(t, 0, args)
+			dist := t.TempDir()
+			write(t, filepath.Join(dist, utilityManifestName), readdManifest)
+			write(t, filepath.Join(dist, "skills", "util-skill", "SKILL.md"), "---\nname: util-skill\ndescription: distro\n---\ndormant distro\n")
+			commit, tree := commitAll(t, dist)
+			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"claude-code\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
+			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
+			old := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			skill := filepath.Join(old, "SKILL.md")
+			original := readString(t, skill)
+			if failure == "nested-uncommitted-git" {
+				nested := filepath.Join(old, "nested-repo")
+				if err := os.MkdirAll(nested, 0700); err != nil {
+					t.Fatal(err)
+				}
+				cmd := exec.Command("git", "init", "-q", "-b", "master", nested)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("nested git init failed: %v %s", err, out)
+				}
+				write(t, filepath.Join(nested, "uncommitted.txt"), "uncommitted local work\n")
+			} else {
+				if err := os.Chmod(skill, 0); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { os.Chmod(skill, 0644) })
+			}
+			if _, err := treeHash(old); err == nil {
+				t.Fatal("fingerprint error not established")
+			}
+			newAgent := filepath.Join(e.home, "new-claude")
+			t.Setenv("CLAUDE_CONFIG_DIR", newAgent)
+			expectAddExit(t, 0, args)
+			installed := filepath.Join(newAgent, "skills", "util-skill", "SKILL.md")
+			if !fileExists(installed) {
+				t.Fatal("free destination was not installed")
+			}
+			if failure == "unreadable-file" {
+				if err := os.Chmod(skill, 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if readString(t, skill) != original {
+				t.Fatal("former skill bytes changed")
+			}
+			if failure == "nested-uncommitted-git" && readString(t, filepath.Join(old, "nested-repo", "uncommitted.txt")) != "uncommitted local work\n" {
+				t.Fatal("uncommitted nested work changed")
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Contains(state.Components["util"].Dests[e.home]["util-skill"], old) {
+				t.Fatal("unhashable former copy was dropped from the record")
+			}
+		})
+	}
+}
+
+type reviewEntry struct {
+	Mode os.FileMode
+	Data string
+}
+
+func reviewSnapshot(t *testing.T, root string) map[string]reviewEntry {
+	t.Helper()
+	entries := map[string]reviewEntry{}
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		entry := reviewEntry{Mode: info.Mode()}
+		if info.Mode()&os.ModeSymlink != 0 {
+			entry.Data, err = os.Readlink(path)
+		} else if info.Mode().IsRegular() {
+			var data []byte
+			data, err = os.ReadFile(path)
+			entry.Data = string(data)
+		}
+		if err != nil {
+			return err
+		}
+		entries[rel] = entry
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+func sameSnapshot(a, b map[string]reviewEntry) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for name, entry := range a {
+		if b[name] != entry {
+			return false
+		}
+	}
+	return true
+}
+
 func TestGlobalAddFromHomePreservesRecordedProjectSkill(t *testing.T) {
 	e := newUtilityEnv(t, readdManifest)
 	t.Chdir(e.home)

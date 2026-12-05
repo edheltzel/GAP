@@ -1064,7 +1064,15 @@ func retireStaleDests(root string, e manifestEntry, name string) error {
 		}
 		key := realOr(dir)
 		if info.Mode()&os.ModeSymlink == 0 {
-			if matches, err := matchesRecordedTree(dir, entry.DestTrees[key]); err != nil || !matches {
+			if !recordedTreeMatches(dir, entry.DestTrees[key]) {
+				keep = append(keep, dir)
+				continue
+			}
+			release, err := releaseRetainedDest(dir, entry.DestTrees[key])
+			if err != nil {
+				return err
+			}
+			if release {
 				keep = append(keep, dir)
 				continue
 			}
@@ -1095,6 +1103,43 @@ func matchesRecordedTree(dir, recorded string) (bool, error) {
 	}
 	tree, err := treeHash(dir)
 	return tree == recorded, err
+}
+
+func recordedTreeMatches(dir, recorded string) bool {
+	matches, err := matchesRecordedTree(dir, recorded)
+	return err == nil && matches
+}
+
+func releaseRetainedDest(dir, recorded string) (bool, error) {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if len(categoryConflict(dir)) > 0 || len(nestedSkillDirs(dir)) > 0 {
+		return true, nil
+	}
+	if recorded == "" {
+		return false, nil
+	}
+	matches, err := matchesRecordedTree(dir, recorded)
+	return !matches && err != nil, nil
+}
+
+func nestedSkillDirs(dir string) []string {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() && fileExists(filepath.Join(dir, entry.Name(), "SKILL.md")) {
+			names = append(names, entry.Name())
+		}
+	}
+	return names
 }
 
 func noteTrees(entry *stateEntry, dirs []string) {

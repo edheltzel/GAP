@@ -1330,10 +1330,7 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 			}
 		} else if contested && info.IsDir() {
 			matches, err := matchesRecordedTree(dir, owners.recorded.DestTrees[realOr(dir)])
-			if err != nil {
-				return err
-			}
-			if !matches {
+			if err != nil || !matches {
 				continue
 			}
 		}

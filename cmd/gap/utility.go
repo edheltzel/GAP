@@ -1160,6 +1160,14 @@ func removeUtility(id string) error {
 		dirs := ownedDests(gate.state, id, home, name)
 		changed := c.Store == "" || ownedDrift(componentEntry(c, c.Store), home, name, dirs)
 		for _, dir := range dirs {
+			release, err := releaseRetainedDest(dir, gate.state.Components[id].DestTrees[realOr(dir)])
+			if err != nil {
+				return err
+			}
+			if release {
+				fmt.Printf("Kept %s: it no longer matches the recorded skill\n", dir)
+				continue
+			}
 			if err := moveOut(dir, changed); err != nil {
 				return err
 			}
@@ -1187,6 +1195,14 @@ func removeUtility(id string) error {
 			project.Project = root
 			changed := c.Store == "" || ownedDrift(project, root, name, dirs)
 			for _, dir := range dirs {
+				release, err := releaseRetainedDest(dir, gate.state.Components[id].DestTrees[realOr(dir)])
+				if err != nil {
+					return err
+				}
+				if release {
+					fmt.Printf("Kept %s: it no longer matches the recorded skill\n", dir)
+					continue
+				}
 				if err := move(dir, changed, true); err != nil {
 					return err
 				}
