@@ -641,18 +641,21 @@ func TestGlobalAddFromHomePreservesProjectSkill(t *testing.T) {
 }
 
 func TestRemoveReleasesRetainedFormerSkill(t *testing.T) {
-	for _, category := range []bool{true, false} {
-		t.Run(fmt.Sprintf("category-%t", category), func(t *testing.T) {
+	for _, category := range []string{"root", "deep", "none"} {
+		t.Run("category-"+category, func(t *testing.T) {
 			e := newUtilityEnv(t, readdManifest)
 			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
 			expectAddExit(t, 0, args)
 			old := filepath.Join(e.home, ".claude", "skills", "util-skill")
-			if category {
+			if category != "none" {
 				if err := os.Remove(filepath.Join(old, "SKILL.md")); err != nil {
 					t.Fatal(err)
 				}
 			}
 			nested := filepath.Join(old, "nested", "SKILL.md")
+			if category == "deep" {
+				nested = filepath.Join(old, "topic", "child", "SKILL.md")
+			}
 			write(t, nested, "---\nname: nested\ndescription: manually installed\n---\nunrelated user's nested skill\n")
 			asset := filepath.Join(old, "nested", "tool.sh")
 			write(t, asset, "#!/bin/sh\nprintf 'original user bytes\\n'\n")
@@ -713,7 +716,7 @@ func TestGlobalReaddInstallsPastUnhashableFormerCopy(t *testing.T) {
 			write(t, filepath.Join(dist, utilityManifestName), readdManifest)
 			write(t, filepath.Join(dist, "skills", "util-skill", "SKILL.md"), "---\nname: util-skill\ndescription: distro\n---\ndormant distro\n")
 			commit, tree := commitAll(t, dist)
-			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nagents = [\"claude-code\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
+			write(t, filepath.Join(e.repo, "gap.toml"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nrepo = %q\nref = \"master\"\nnames = [\"util-skill\"]\nagents = [\"claude-code\"]\n[components.dist.skills.util-skill]\nload = \"project\"\nwhen.files = [\"astro.config.*\"]\n", dist))
 			write(t, filepath.Join(e.repo, "gap.lock"), fmt.Sprintf("schema = \"2\"\n[components.dist]\nref = \"master\"\ncommit = %q\ntree = %q\n", commit, tree))
 			old := filepath.Join(e.home, ".claude", "skills", "util-skill")
 			skill := filepath.Join(old, "SKILL.md")
@@ -733,6 +736,9 @@ func TestGlobalReaddInstallsPastUnhashableFormerCopy(t *testing.T) {
 					t.Fatal(err)
 				}
 				t.Cleanup(func() { os.Chmod(skill, 0644) })
+				if _, err := os.ReadFile(skill); err == nil {
+					t.Skip("this process can read a mode 000 file")
+				}
 			}
 			if _, err := treeHash(old); err == nil {
 				t.Fatal("fingerprint error not established")
@@ -762,7 +768,70 @@ func TestGlobalReaddInstallsPastUnhashableFormerCopy(t *testing.T) {
 			if !slices.Contains(state.Components["util"].Dests[e.home]["util-skill"], old) {
 				t.Fatal("unhashable former copy was dropped from the record")
 			}
+			if failure != "nested-uncommitted-git" {
+				return
+			}
+			write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n")
+			before := reviewSnapshot(t, old)
+			installedText := readString(t, installed)
+			var code int
+			out, stderr := captureStd(t, func() { code = run([]string{"remove", "util"}) })
+			if code != 0 {
+				t.Fatalf("remove failed: %s\n%s", stderr, out)
+			}
+			if !strings.Contains(out, "Kept "+old) || !sameSnapshot(before, reviewSnapshot(t, old)) {
+				t.Fatalf("remove did not keep the unhashable former copy:\n%s", out)
+			}
+			if _, err := os.Lstat(filepath.Dir(installed)); !os.IsNotExist(err) {
+				t.Fatalf("new managed copy was not removed: %v", err)
+			}
+			backups, _ := filepath.Glob(filepath.Join(e.home, ".gap", "backups", "*", "new-claude", "skills", "util-skill", "SKILL.md"))
+			if len(backups) != 1 || readString(t, backups[0]) != installedText {
+				t.Fatalf("managed copy backup: %v", backups)
+			}
 		})
+	}
+}
+
+func TestRemoveKeepsBundledNestedSkill(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), "---\nname: example\ndescription: bundled\n---\nbundled example\n")
+	commitAll(t, e.remote)
+	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) {
+		t.Fatal("bundled nested skill was not installed")
+	}
+	var code int
+	out, stderr := captureStd(t, func() { code = run([]string{"remove", "util"}) })
+	if code != 0 {
+		t.Fatalf("remove failed: %s\n%s", stderr, out)
+	}
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatalf("matching bundled copy stayed installed: %v\n%s", err, out)
+	}
+}
+
+func TestReaddRefusesNestedSkillAtCurrentDestination(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+	expectAddExit(t, 0, args)
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	nested := filepath.Join(dir, "nested", "SKILL.md")
+	write(t, nested, "---\nname: nested\ndescription: manual\n---\nmanual nested skill\n")
+	away := filepath.Join(e.home, "away-claude")
+	t.Setenv("CLAUDE_CONFIG_DIR", away)
+	expectAddExit(t, 0, args)
+	if readString(t, nested) != "---\nname: nested\ndescription: manual\n---\nmanual nested skill\n" {
+		t.Fatal("former nested skill changed")
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	stderr := expectAddExit(t, 1, args)
+	if !strings.Contains(stderr, "nested skills") || !strings.Contains(stderr, "exclude util-skill") {
+		t.Fatalf("expected nested-skill refusal: %s", stderr)
+	}
+	if readString(t, nested) != "---\nname: nested\ndescription: manual\n---\nmanual nested skill\n" {
+		t.Fatal("current destination nested skill changed")
 	}
 }
 

@@ -1328,6 +1328,15 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 			if skills := categoryConflict(dir); len(skills) > 0 {
 				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
 			}
+			if info.IsDir() && slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) }) {
+				release, err := releaseRetainedDest(dir, owners.recorded.DestTrees[realOr(dir)])
+				if err != nil {
+					return err
+				}
+				if release {
+					return fmt.Errorf("cannot verify ownership of existing home skill %s at %s: it holds nested skills the record does not; exclude %s from the re-add", name, dir, name)
+				}
+			}
 		} else if contested && info.IsDir() {
 			matches, err := matchesRecordedTree(dir, owners.recorded.DestTrees[realOr(dir)])
 			if err != nil || !matches {

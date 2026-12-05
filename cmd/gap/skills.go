@@ -652,32 +652,63 @@ func entrySkillDir(e manifestEntry, name string) string {
 
 // treeHash is the Git tree id of dir, without the paths indexPathExcluded names.
 func treeHash(dir string) (string, error) {
+	id, _, err := treeRepo(dir)
+	return id, err
+}
+
+func treeRepo(dir string) (string, string, error) {
 	tmp, err := os.MkdirTemp("", "gap-tree-")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	defer os.RemoveAll(tmp)
 	base := gitEnv()
 	run := func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", args...)
 		cmd.Dir, cmd.Env = dir, env
 		out, err := cmd.Output()
 		if err != nil {
+			os.RemoveAll(tmp)
 			return "", fmt.Errorf("hashing %s: git %s: %w", dir, args[len(args)-1], err)
 		}
 		return strings.TrimSpace(string(out)), nil
 	}
 	if _, err := run(base, "init", "-q", "--bare", tmp); err != nil {
-		return "", err
+		os.RemoveAll(tmp)
+		return "", "", err
 	}
 	env := append(base, "GIT_INDEX_FILE="+filepath.Join(tmp, "index"))
 	if _, err := run(env, "--git-dir="+tmp, "--work-tree="+dir, "add", "--force", "-A", "."); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := dropInstallExcludes(env, tmp); err != nil {
-		return "", err
+		os.RemoveAll(tmp)
+		return "", "", err
 	}
-	return run(env, "--git-dir="+tmp, "--work-tree="+dir, "write-tree")
+	id, err := run(env, "--git-dir="+tmp, "--work-tree="+dir, "write-tree")
+	if err != nil {
+		return "", "", err
+	}
+	return id, tmp, nil
+}
+
+func nestedTreeMatches(root, dir, parent, rel string) (bool, error) {
+	if parent == "" {
+		return false, nil
+	}
+	want, repo, err := treeRepo(root)
+	if err != nil {
+		return false, err
+	}
+	defer os.RemoveAll(repo)
+	if want != parent {
+		return false, nil
+	}
+	got, err := git(repo, "--git-dir="+repo, "rev-parse", parent+":"+filepath.ToSlash(rel))
+	if err != nil {
+		return false, nil
+	}
+	child, err := treeHash(dir)
+	return err == nil && child == got, err
 }
 
 // indexPathExcluded is a path an installed skill copy leaves out: metadata.json, .git,
@@ -1118,28 +1149,57 @@ func releaseRetainedDest(dir, recorded string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if len(categoryConflict(dir)) > 0 || len(nestedSkillDirs(dir)) > 0 {
-		return true, nil
-	}
 	if recorded == "" {
 		return false, nil
+	}
+	foreign, err := foreignNestedSkill(dir, recorded)
+	if foreign || err != nil {
+		return foreign, err
 	}
 	matches, err := matchesRecordedTree(dir, recorded)
 	return !matches && err != nil, nil
 }
 
-func nestedSkillDirs(dir string) []string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for _, entry := range entries {
-		if entry.IsDir() && fileExists(filepath.Join(dir, entry.Name(), "SKILL.md")) {
-			names = append(names, entry.Name())
+func foreignNestedSkill(dir, recorded string) (found bool, result error) {
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
+		if path == dir {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if indexPathExcluded(rel) {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !entry.IsDir() {
+			return nil
+		}
+		skill := filepath.Join(path, "SKILL.md")
+		info, err := os.Lstat(skill)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return err
+		}
+		matches, err := nestedTreeMatches(dir, path, recorded, rel)
+		if err != nil || !matches {
+			found, result = err == nil, err
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if result != nil || found {
+		return found, result
 	}
-	return names
+	return false, err
 }
 
 func noteTrees(entry *stateEntry, dirs []string) {
