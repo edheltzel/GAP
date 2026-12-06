@@ -369,7 +369,9 @@ GAP ships the policy only, with no default packages: [`gap.toml`](gap.toml) decl
 
 `gap doctor` runs each configured `doctor` command from its verified locked store, then reports harness presence using `PATH`. Missing locked versions, missing or changed stores, and failed doctors produce exit `1`; doctor does not fetch missing packages.
 
-Doctor also records the adapters Ecko reports in `~/.gap/state.json`, when the locked Ecko supports that report. A lock that still names the package `echo` is recorded under that id. GAP never installs or removes adapters itself; the full rule is in the [`gap` contract](cmd/gap/AGENTS.md#project-setup-and-doctor).
+Doctor also records the adapters Ecko reports in `~/.gap/state.json`, when the locked Ecko supports that report. This works for Ecko added with `gap add`; an untrusted package asks before that report runs its installer. A package still added as `echo` is recorded under that id. GAP never installs or removes adapters itself; the full rule is in the [`gap` contract](cmd/gap/AGENTS.md#project-setup-and-doctor).
+
+Echo was renamed to Ecko, and both install the same voice service. If you added Echo, keep it: `gap update echo` moves it to the latest Ecko. `gap add github.com/edheltzel/Ecko` refuses while `echo` is added, so GAP never tracks the service twice. To switch the id, run `gap remove echo`, then `gap add github.com/edheltzel/Ecko`.
 
 `gap status` checks package source checkouts and selected package skills, using the locked ref when there is one. It does not check Recall's memory database. `store=missing` means the checkout is absent, `store=changed` means its source files differ from the locked version, and `store=unpinned` means `gap.lock` has no entry. For these states, it prints the matching repair command. Ignored, untracked build output does not change the result; tracked edits, deletions, and mode changes still do. Skill drift is checked only when the source checkout matches the lock; an unreadable checkout reports an error.
 
