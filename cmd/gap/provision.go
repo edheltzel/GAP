@@ -205,8 +205,8 @@ func doctorAll() error {
 			data.add(id, "ok", c.Doctor)
 		}
 		data.output(id, hookOut.String())
-		if id == "echo" && !c.User {
-			if err := recordEchoAdapters(home, dir, lk); err != nil {
+		if (id == "ecko" || id == "echo") && !c.User {
+			if err := recordEckoAdapters(home, id, dir, lk); err != nil {
 				return err
 			}
 		}

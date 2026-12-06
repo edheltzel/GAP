@@ -137,9 +137,9 @@ func writeState(home string, state stateFile) error {
 	return writeAtomic(statePath(home), text)
 }
 
-func recordEchoAdapters(home, dir string, lk lockFile) error {
+func recordEckoAdapters(home, id, dir string, lk lockFile) error {
 	if dir == "" {
-		fmt.Println("echo: no locked store; no adapters recorded")
+		fmt.Printf("%s: no locked store; no adapters recorded\n", id)
 		return nil
 	}
 	script := filepath.Join(dir, "scripts", "install.sh")
@@ -147,7 +147,7 @@ func recordEchoAdapters(home, dir string, lk lockFile) error {
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		fmt.Println("echo reported nothing; no adapters recorded")
+		fmt.Printf("%s reported nothing; no adapters recorded\n", id)
 		return nil
 	}
 	var adapters []string
@@ -158,16 +158,16 @@ func recordEchoAdapters(home, dir string, lk lockFile) error {
 		}
 	}
 	sort.Strings(adapters)
-	return writeEchoState(home, lk.Components["echo"].Commit, adapters)
+	return writeEckoState(home, id, lk.Components[id].Commit, adapters)
 }
 
-func writeEchoState(home, commit string, adapters []string) error {
+func writeEckoState(home, id, commit string, adapters []string) error {
 	state, err := readState(home)
 	if err != nil {
 		return err
 	}
-	entry := state.Components["echo"]
+	entry := state.Components[id]
 	entry.Commit, entry.Adapters = commit, adapters
-	state.Components["echo"] = entry
+	state.Components[id] = entry
 	return writeState(home, state)
 }
