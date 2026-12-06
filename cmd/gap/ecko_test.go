@@ -90,3 +90,42 @@ func TestRemoveKeepsSharedEckoService(t *testing.T) {
 		t.Fatal("removing the last registration skipped the uninstall hook")
 	}
 }
+
+func TestDoctorRecordsUserEckoAdapters(t *testing.T) {
+	for _, c := range []struct {
+		name, id, repo, install string
+		trusted                 bool
+		answers                 []string
+		probed                  bool
+	}{
+		{"catalog", "ecko", "github.com/edheltzel/Ecko", "scripts/install.sh", true, nil, true},
+		{"legacy", "echo", "github.com/edheltzel/Echo", "scripts/install.sh", true, nil, true},
+		{"approved", "ecko", "github.com/edheltzel/Ecko", "scripts/install.sh", false, []string{"y", "y"}, true},
+		{"declined", "ecko", "github.com/edheltzel/Ecko", "scripts/install.sh", false, []string{"y", "n"}, false},
+		{"other-installer", "ecko", "github.com/edheltzel/Ecko", "true", true, nil, false},
+		{"other-repo", "ecko", "github.com/someone/Ecko", "scripts/install.sh", true, nil, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEckoEnv(t, c.install, c.trusted)
+			if !c.trusted {
+				e.tty, e.answers = true, []string{"y"}
+			}
+			e.addAs(t, c.id, c.repo)
+			e.tty, e.answers = c.answers != nil, c.answers
+			if code := run([]string{"doctor"}); code != 0 {
+				t.Fatalf("doctor exited %d", code)
+			}
+			if len(e.answers) != 0 {
+				t.Fatalf("unused answers %v", e.answers)
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := strings.Join(state.Components[c.id].Adapters, ",")
+			if c.probed != e.exists("probed") || (c.probed && got != "claude,codex") || (!c.probed && got != "") {
+				t.Fatalf("probed=%v adapters=%q", e.exists("probed"), got)
+			}
+		})
+	}
+}

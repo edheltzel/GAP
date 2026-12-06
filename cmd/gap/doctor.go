@@ -137,7 +137,11 @@ func writeState(home string, state stateFile) error {
 	return writeAtomic(statePath(home), text)
 }
 
-const eckoServiceNote = "Echo was renamed to Ecko; both install the same voice service"
+const (
+	eckoInstaller   = "scripts/install.sh"
+	eckoReportFlag  = "--list-installed"
+	eckoServiceNote = "Echo was renamed to Ecko; both install the same voice service"
+)
 
 func eckoRepo(repo string) bool {
 	r := strings.ToLower(strings.TrimRight(repo, "/"))
@@ -161,13 +165,20 @@ func eckoOwner(components map[string]component, id, repo string) string {
 	return ""
 }
 
+func probesEckoAdapters(gate *hookGate, id string, c component) bool {
+	if !c.User {
+		return id == "ecko" || id == "echo"
+	}
+	return eckoRepo(c.Repo) && c.Install == eckoInstaller && gate.approve(c, "install", eckoInstaller+" "+eckoReportFlag)
+}
+
 func recordEckoAdapters(home, id, dir string, lk lockFile) error {
 	if dir == "" {
 		fmt.Printf("%s: no locked store; no adapters recorded\n", id)
 		return nil
 	}
-	script := filepath.Join(dir, "scripts", "install.sh")
-	cmd := exec.Command(script, "--list-installed")
+	script := filepath.Join(dir, eckoInstaller)
+	cmd := exec.Command(script, eckoReportFlag)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
