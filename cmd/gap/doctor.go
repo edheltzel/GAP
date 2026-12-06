@@ -198,7 +198,15 @@ func unavailableLegacySource(repo string, entry stateEntry) bool {
 		return false
 	}
 	info, err := os.Stat(repo)
-	return err != nil || !info.IsDir()
+	if err != nil || !info.IsDir() {
+		return true
+	}
+	root, err := gitRoot(repo)
+	if err != nil {
+		return true
+	}
+	rootInfo, err := os.Stat(root)
+	return err != nil || !os.SameFile(info, rootInfo)
 }
 
 func managesEcko(id, repo string, entry stateEntry) bool {
@@ -243,12 +251,15 @@ func eckoInstalledOwner(components map[string]component, state stateFile, id, re
 	return ""
 }
 
-func checkEckoLifecycle(home string, components map[string]component) error {
+func checkEckoLifecycle(home string, components map[string]component, ids ...string) error {
 	state, err := readState(home)
 	if err != nil {
 		return err
 	}
-	for _, id := range sortedIDs(components) {
+	if len(ids) == 0 {
+		ids = sortedIDs(components)
+	}
+	for _, id := range ids {
 		if err := checkEckoRecovery(components, state, id, components[id].Repo); err != nil {
 			return err
 		}

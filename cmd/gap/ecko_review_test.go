@@ -506,7 +506,7 @@ func TestEckoReviewUnrelatedInstallWithDisabledOwner(t *testing.T) {
 }
 
 func TestEckoReviewUncertainMovedSource(t *testing.T) {
-	for _, action := range []string{"unrelated-survivor", "custom-add", "custom-remove-old", "custom-remove-new"} {
+	for _, action := range []string{"unrelated-survivor", "custom-add", "custom-remove-old", "custom-remove-new", "empty-survivor", "nested-survivor"} {
 		t.Run(action, func(t *testing.T) {
 			e := newEckoEnv(t, eckoInstaller, true)
 			id := "local-voice"
@@ -533,6 +533,16 @@ func TestEckoReviewUncertainMovedSource(t *testing.T) {
 			if err := os.Rename(e.remote, filepath.Join(t.TempDir(), "moved-source")); err != nil {
 				t.Fatal(err)
 			}
+			if action == "empty-survivor" || action == "nested-survivor" {
+				if err := os.MkdirAll(e.remote, 0755); err != nil {
+					t.Fatal(err)
+				}
+				if action == "nested-survivor" {
+					if _, err := git(filepath.Dir(e.remote), "init", "-q", "-b", "master"); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			beforeConfig := readString(t, userConfigFile(e.home))
 			beforeState := readString(t, statePath(e.home))
 			var err error
@@ -554,6 +564,43 @@ func TestEckoReviewUncertainMovedSource(t *testing.T) {
 				t.Fatal("unverifiable source allowed an uninstall")
 			}
 		})
+	}
+}
+
+func TestEckoReviewUnrelatedUpdateWithMissingOwner(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "unrelated", e.remote)
+	e.addAs(t, "legacy", e.remote)
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	for id, repo := range map[string]string{"unrelated": e.remote, "legacy": filepath.Join(t.TempDir(), "missing-source")} {
+		text, err := updatedConfig(userConfigFile(e.home), "", id, func(cc componentConfig, declared bool) componentConfig {
+			cc.Repo = repo
+			return cc
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(t, userConfigFile(e.home), text)
+	}
+	write(t, filepath.Join(e.remote, "updated.txt"), "new unrelated pin\n")
+	commitAll(t, e.remote)
+	want, err := git(e.remote, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateUtilities("unrelated"); err != nil {
+		t.Fatalf("Ecko recovery blocked unrelated update: %v", err)
+	}
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Components["unrelated"].Installed != want || lk.Components["unrelated"].Commit != want {
+		t.Fatal("unrelated update did not install and record the new pin")
 	}
 }
 

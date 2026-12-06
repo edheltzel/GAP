@@ -384,7 +384,7 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 		return err
 	}
 	if managesEcko(id, c.Repo, state.Components[id]) {
-		if err := checkEckoLifecycle(home, registered.Components); err != nil {
+		if err := checkEckoLifecycle(home, registered.Components, id); err != nil {
 			return err
 		}
 	}
@@ -590,8 +590,16 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	if err := checkEckoLifecycle(home, registered.Components); err != nil {
-		return err
+	var selected []string
+	for _, cid := range sortedIDs(d.Components) {
+		if cid == id || id == "" && !d.Components[cid].Pin {
+			selected = append(selected, cid)
+		}
+	}
+	if len(selected) > 0 {
+		if err := checkEckoLifecycle(home, registered.Components, selected...); err != nil {
+			return err
+		}
 	}
 	if id != "" && len(ids) == 0 {
 		if _, distroID := d.Components[id]; distroID {
