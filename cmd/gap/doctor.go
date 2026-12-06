@@ -137,17 +137,52 @@ func writeState(home string, state stateFile) error {
 	return writeAtomic(statePath(home), text)
 }
 
-func recordEchoAdapters(home, dir string, lk lockFile) error {
+const (
+	eckoInstaller   = "scripts/install.sh"
+	eckoReportFlag  = "--list-installed"
+	eckoServiceNote = "Echo was renamed to Ecko; both install the same voice service"
+)
+
+func eckoRepo(repo string) bool {
+	r := strings.ToLower(strings.TrimRight(repo, "/"))
+	r = strings.TrimSuffix(r, ".git")
+	for _, prefix := range []string{"https://", "http://", "ssh://", "git@"} {
+		r = strings.TrimPrefix(r, prefix)
+	}
+	r = strings.Replace(r, "github.com:", "github.com/", 1)
+	return r == "github.com/edheltzel/ecko" || r == "github.com/edheltzel/echo"
+}
+
+func eckoOwner(components map[string]component, id, repo string) string {
+	if !eckoRepo(repo) {
+		return ""
+	}
+	for _, oid := range sortedIDs(components) {
+		if oid != id && eckoRepo(components[oid].Repo) {
+			return oid
+		}
+	}
+	return ""
+}
+
+func probesEckoAdapters(gate *hookGate, id string, c component) bool {
+	if !c.User {
+		return id == "ecko" || id == "echo"
+	}
+	return eckoRepo(c.Repo) && c.Install == eckoInstaller && gate.approve(c, "install", eckoInstaller+" "+eckoReportFlag)
+}
+
+func recordEckoAdapters(home, id, dir string, lk lockFile) error {
 	if dir == "" {
-		fmt.Println("echo: no locked store; no adapters recorded")
+		fmt.Printf("%s: no locked store; no adapters recorded\n", id)
 		return nil
 	}
-	script := filepath.Join(dir, "scripts", "install.sh")
-	cmd := exec.Command(script, "--list-installed")
+	script := filepath.Join(dir, eckoInstaller)
+	cmd := exec.Command(script, eckoReportFlag)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
-		fmt.Println("echo reported nothing; no adapters recorded")
+		fmt.Printf("%s reported nothing; no adapters recorded\n", id)
 		return nil
 	}
 	var adapters []string
@@ -158,16 +193,16 @@ func recordEchoAdapters(home, dir string, lk lockFile) error {
 		}
 	}
 	sort.Strings(adapters)
-	return writeEchoState(home, lk.Components["echo"].Commit, adapters)
+	return writeEckoState(home, id, lk.Components[id].Commit, adapters)
 }
 
-func writeEchoState(home, commit string, adapters []string) error {
+func writeEckoState(home, id, commit string, adapters []string) error {
 	state, err := readState(home)
 	if err != nil {
 		return err
 	}
-	entry := state.Components["echo"]
+	entry := state.Components[id]
 	entry.Commit, entry.Adapters = commit, adapters
-	state.Components["echo"] = entry
+	state.Components[id] = entry
 	return writeState(home, state)
 }

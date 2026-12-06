@@ -13,13 +13,13 @@ func TestIsTrusted(t *testing.T) {
 		trust []string
 		want  bool
 	}{
-		{"github.com/edheltzel/Echo", []string{"edheltzel/echo"}, true},
-		{"github.com/edheltzel/Echo", []string{"edheltzel/*"}, true},
-		{"github.com/edheltzel/Echo", []string{"github.com/edheltzel/*"}, true},
-		{"github.com/other/Echo", []string{"edheltzel/*"}, false},
+		{"github.com/edheltzel/Ecko", []string{"edheltzel/ecko"}, true},
+		{"github.com/edheltzel/Ecko", []string{"edheltzel/*"}, true},
+		{"github.com/edheltzel/Ecko", []string{"github.com/edheltzel/*"}, true},
+		{"github.com/other/Ecko", []string{"edheltzel/*"}, false},
 		{"github.com/edheltzel-evil/x", []string{"edheltzel/*"}, false},
 		{"/tmp/remote", []string{"/tmp/remote"}, true},
-		{"github.com/edheltzel/Echo", nil, false},
+		{"github.com/edheltzel/Ecko", nil, false},
 	}
 	for _, c := range cases {
 		if got := isTrusted(c.repo, c.trust); got != c.want {
