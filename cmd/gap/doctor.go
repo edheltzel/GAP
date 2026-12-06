@@ -189,23 +189,54 @@ func eckoSourceIdentity(repo string) string {
 	return p
 }
 
-func managesEcko(id, repo string, entry stateEntry) bool {
-	if entry.Installed != "" && entry.Service == "ecko" || eckoRepo(repo) {
-		return true
-	}
-	if entry.Installed == "" || id != "echo" && id != "ecko" || !filepath.IsAbs(repo) {
+func identifiedEcko(repo string, entry stateEntry) bool {
+	return entry.Installed != "" && entry.Service == "ecko" || eckoRepo(repo)
+}
+
+func unavailableLegacySource(repo string, entry stateEntry) bool {
+	if entry.Installed == "" || entry.Service != "" || !filepath.IsAbs(repo) {
 		return false
 	}
 	info, err := os.Stat(repo)
 	return err != nil || !info.IsDir()
 }
 
+func managesEcko(id, repo string, entry stateEntry) bool {
+	return identifiedEcko(repo, entry) || (id == "echo" || id == "ecko") && unavailableLegacySource(repo, entry)
+}
+
+func checkEckoRecovery(components map[string]component, state stateFile, id, repo string) error {
+	unknown := unavailableLegacySource(repo, state.Components[id])
+	if !unknown && !managesEcko(id, repo, state.Components[id]) {
+		return nil
+	}
+	for _, oid := range sortedIDs(components) {
+		if oid == id || state.Components[oid].Installed == "" {
+			continue
+		}
+		unverified := ""
+		if unavailableLegacySource(components[oid].Repo, state.Components[oid]) {
+			unverified = oid
+		} else if unknown && identifiedEcko(components[oid].Repo, state.Components[oid]) {
+			unverified = id
+		}
+		if unverified != "" {
+			source := components[unverified].Repo
+			if unverified == id {
+				source = repo
+			}
+			return fmt.Errorf("cannot verify whether %s owns the Ecko service; restore its local source at %q and retry; nothing changed", unverified, source)
+		}
+	}
+	return nil
+}
+
 func eckoInstalledOwner(components map[string]component, state stateFile, id, repo string) string {
-	if !managesEcko(id, repo, state.Components[id]) {
+	if !identifiedEcko(repo, state.Components[id]) {
 		return ""
 	}
 	for _, oid := range sortedIDs(components) {
-		if oid != id && state.Components[oid].Installed != "" && managesEcko(oid, components[oid].Repo, state.Components[oid]) {
+		if oid != id && state.Components[oid].Installed != "" && identifiedEcko(components[oid].Repo, state.Components[oid]) {
 			return oid
 		}
 	}
@@ -218,6 +249,9 @@ func checkEckoLifecycle(home string, components map[string]component) error {
 		return err
 	}
 	for _, id := range sortedIDs(components) {
+		if err := checkEckoRecovery(components, state, id, components[id].Repo); err != nil {
+			return err
+		}
 		if owner := eckoOwner(components, state, id, components[id].Repo); owner != "" {
 			return fmt.Errorf("%s and %s both manage the Ecko service; retire the redundant user package with gap remove before installing or updating", id, owner)
 		}

@@ -313,7 +313,8 @@ func TestEckoReviewMovedLocalOwner(t *testing.T) {
 			if err := runAdd(addGlobalArgs(e.remote, "--id", "echo")); err != nil {
 				t.Fatal(err)
 			}
-			if strings.HasPrefix(action, "legacy-") {
+			legacy := strings.HasPrefix(action, "legacy-")
+			if legacy {
 				state, err := readState(e.home)
 				if err != nil {
 					t.Fatal(err)
@@ -335,7 +336,11 @@ func TestEckoReviewMovedLocalOwner(t *testing.T) {
 			}
 			if action == "add" {
 				err := runAdd(addGlobalArgs("github.com/edheltzel/Ecko", "--id", "ecko"))
-				if err == nil || !strings.Contains(err.Error(), "already added as echo") {
+				want := "already added as echo"
+				if legacy {
+					want = "restore its local source"
+				}
+				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("moved installed checkout lost duplicate protection: %v", err)
 				}
 				return
@@ -370,7 +375,17 @@ func TestEckoReviewMovedLocalOwner(t *testing.T) {
 			if action == "remove-new" {
 				id = "ecko"
 			}
-			if err := removeUtility(id); err != nil {
+			beforeConfig := readString(t, userConfigFile(e.home))
+			beforeState := readString(t, statePath(e.home))
+			err = removeUtility(id)
+			if legacy {
+				if err == nil || !strings.Contains(err.Error(), "restore its local source") {
+					t.Fatalf("unverifiable legacy removal did not require recovery: %v", err)
+				}
+				if readString(t, userConfigFile(e.home)) != beforeConfig || readString(t, statePath(e.home)) != beforeState {
+					t.Fatal("unverifiable removal changed registration or ownership")
+				}
+			} else if err != nil {
 				t.Fatal(err)
 			}
 			if e.exists("uninstalled") {
@@ -487,6 +502,58 @@ func TestEckoReviewUnrelatedInstallWithDisabledOwner(t *testing.T) {
 	}
 	if state.Components["unrelated"].Installed == "" {
 		t.Fatal("unrelated package was not installed")
+	}
+}
+
+func TestEckoReviewUncertainMovedSource(t *testing.T) {
+	for _, action := range []string{"unrelated-survivor", "custom-add", "custom-remove-old", "custom-remove-new"} {
+		t.Run(action, func(t *testing.T) {
+			e := newEckoEnv(t, eckoInstaller, true)
+			id := "local-voice"
+			if action == "unrelated-survivor" {
+				id = "echo"
+			}
+			e.addAs(t, id, e.remote)
+			if action != "custom-add" {
+				e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+				text, err := updatedConfig(userConfigFile(e.home), "", id, func(cc componentConfig, declared bool) componentConfig {
+					cc.Repo = e.remote
+					return cc
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				write(t, userConfigFile(e.home), text)
+			}
+			if action != "unrelated-survivor" {
+				if _, err := git(e.remote, "remote", "add", "origin", "https://github.com/edheltzel/Echo.git"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Rename(e.remote, filepath.Join(t.TempDir(), "moved-source")); err != nil {
+				t.Fatal(err)
+			}
+			beforeConfig := readString(t, userConfigFile(e.home))
+			beforeState := readString(t, statePath(e.home))
+			var err error
+			switch action {
+			case "custom-add":
+				err = runAdd(addGlobalArgs("github.com/edheltzel/Ecko"))
+			case "custom-remove-old":
+				err = removeUtility(id)
+			default:
+				err = removeUtility("ecko")
+			}
+			if err == nil || !strings.Contains(err.Error(), "restore its local source") {
+				t.Fatalf("unverifiable source did not require recovery: %v", err)
+			}
+			if readString(t, userConfigFile(e.home)) != beforeConfig || readString(t, statePath(e.home)) != beforeState {
+				t.Fatal("unverifiable operation changed registration or ownership")
+			}
+			if e.exists("uninstalled") {
+				t.Fatal("unverifiable source allowed an uninstall")
+			}
+		})
 	}
 }
 

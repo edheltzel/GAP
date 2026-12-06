@@ -694,6 +694,11 @@ func (r *addRun) resolve() error {
 	if err != nil {
 		return err
 	}
+	if !r.opts.List {
+		if err := checkEckoRecovery(r.d.Components, state, r.id, r.repo); err != nil {
+			return err
+		}
+	}
 	if owner := eckoOwner(r.d.Components, state, r.id, r.repo); owner != "" && !r.opts.List {
 		keep := fmt.Sprintf("%s is already added as %s. %s, so gap keeps one package for it.\nKeep %s: run gap update %s to update its selected ref (a tag or commit stays pinned).", eckoSafeSource(r.repo), owner, eckoServiceNote, owner, cliArg(owner))
 		if !r.d.Components[owner].User {

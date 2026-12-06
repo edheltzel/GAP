@@ -997,6 +997,9 @@ func removeUtility(id string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkEckoRecovery(d.Components, gate.state, id, c.Repo); err != nil {
+		return err
+	}
 	out := newReport(os.Stdout)
 	if pin, pinned := lk.Components[id]; pinned {
 		dir, err := ensureStore(home, c, pin)
