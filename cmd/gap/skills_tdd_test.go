@@ -7,8 +7,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/edheltzel/gap/internal/find"
 )
 
 // A package set to enabled = false is left out of every sync, and gap update
@@ -58,6 +61,24 @@ func TestSearchMatchesWholeWords(t *testing.T) {
 // The skills.sh lock is the user's. Adopting one skill removes only that
 // skill's entry; every other entry, its key text, and the file's own formatting
 // stay byte for byte. Rewriting the object reorders keys and reformats it.
+// Two skills keys name two records. Removing a skill that only the second key
+// records must not delete the first key's skill and report success.
+func TestDropSkillLockRejectsDuplicateSkillsKey(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	original := "{\n  \"skills\": {\"keep\": {\"source\": \"example/keep\"}},\n  \"skills\": {\"drop\": {\"source\": \"example/drop\"}}\n}\n"
+	write(t, path, original)
+	err := dropSkillLockEntry(home, "drop")
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "skills") {
+		t.Fatalf("a lock with two skills keys must be rejected and name %s: %v", path, err)
+	}
+	if got := readString(t, path); got != original {
+		t.Fatalf("the rejected lock was edited:\n got %q\nwant %q", got, original)
+	}
+}
+
 func TestAdoptSkillKeepsLockBytes(t *testing.T) {
 	home, store := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -108,9 +129,60 @@ func TestDriftEmptyAnswerAsksAgain(t *testing.T) {
 	}
 }
 
-// A skill selected with load = "off" is not installed by sync or restore.
-// Status uses that same selection, so it must not report the skill as drifted
-// or name it in the repair list.
+// Turning every skill off suppresses skill drift and nothing else. A deleted
+// checkout stays a missing store when the package also has commands or hooks,
+// and a checkout that is present stays ok without naming the skill.
+func TestStatusIgnoresMissingStoreWhenOnlySkillsAreOff(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		missing     bool
+	}{
+		{"commands", "commands = [\"commands/util.md\"]\n", true},
+		{"hooks", "hooks.install = \"install.sh\"\n", true},
+		{"skills only", "", true},
+		{"present", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, repo, remote := t.TempDir(), t.TempDir(), t.TempDir()
+			t.Setenv("HOME", home)
+			isolateHarnesses(t)
+			write(t, filepath.Join(remote, "skills", "do-todo", "SKILL.md"), "---\nname: do-todo\ndescription: test\n---\n")
+			write(t, filepath.Join(remote, "commands", "util.md"), "command\n")
+			write(t, filepath.Join(remote, "install.sh"), "#!/bin/sh\nexit 0\n")
+			write(t, filepath.Join(remote, "gap-utility.toml"), "schema = \"1\"\nname = \"tools\"\nskills = [\"do-todo\"]\n"+tc.extra)
+			commit, tree := commitAll(t, remote)
+			write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
+			write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n[components.tools]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = [\"do-todo\"]\n")
+			if err := writeLock(repo, lockFile{Components: map[string]lockEntryM1{"tools": {Ref: "master", Commit: commit, Tree: tree}}}); err != nil {
+				t.Fatal(err)
+			}
+			readyEnvReviewDistro(t, repo)
+			write(t, userConfigFile(home), "[components.tools.skills.do-todo]\nload = \"off\"\n")
+			if tc.missing {
+				if err := os.RemoveAll(storePath(home, "tools", commit)); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := ensureStore(home, component{ID: "tools", Repo: remote, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree}); err != nil {
+				t.Fatal(err)
+			}
+			var code int
+			out, stderr := captureStd(t, func() { code = run([]string{"status"}) })
+			if stderr != "" || strings.Contains(out, "do-todo") || strings.Contains(out, "drift=") {
+				t.Fatalf("an off skill must not be reported: exit=%d\n%s%s", code, out, stderr)
+			}
+			if tc.missing {
+				if code == 0 || !strings.Contains(out, "store=missing") {
+					t.Fatalf("a deleted checkout stays a missing store: exit=%d\n%s", code, out)
+				}
+				return
+			}
+			if code != 0 || !strings.Contains(out, "store=ok") {
+				t.Fatalf("a present checkout with every skill off stays ok: exit=%d\n%s", code, out)
+			}
+		})
+	}
+}
+
 func TestStatusOmitsSkillTurnedOff(t *testing.T) {
 	home, repo := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
@@ -124,6 +196,9 @@ func TestStatusOmitsSkillTurnedOff(t *testing.T) {
 	}
 	readyEnvReviewDistro(t, repo)
 	write(t, userConfigFile(home), "[components.tools.skills.do-todo]\nload = \"off\"\n")
+	if _, err := ensureStore(home, component{ID: "tools", Repo: repo, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree}); err != nil {
+		t.Fatal(err)
+	}
 	var code int
 	out, _ := captureStd(t, func() { code = run([]string{"status"}) })
 	if code != 0 || strings.Contains(out, "do-todo") || strings.Contains(out, "drift=1") {
@@ -134,6 +209,30 @@ func TestStatusOmitsSkillTurnedOff(t *testing.T) {
 // gap find searches the skills installed for this machine and the current
 // project. A skill whose load is "off" is not installed, so it must not come
 // back as a result after the index is rebuilt.
+// A selected skill is searchable only where it is installed. Reindex must not
+// index it for a scope whose destination has no copy.
+func TestReindexSkipsUninstalledSkill(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	for _, dir := range skillDirs(e.home, "do-todo") {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"reindex", "--no-model"}) })
+	if code != 0 {
+		t.Fatalf("reindex: exit %d\n%s%s", code, stdout, stderr)
+	}
+	m := e.manifest(t)
+	for _, key := range m.Scopes[find.HomeScope] {
+		info := m.Segments[key]
+		if info.Pkg == "tools" && info.Chunks > 0 && slices.Contains(info.Skills, "do-todo") {
+			t.Fatalf("reindex indexed do-todo in the home scope after its installed copy was removed: %+v", info)
+		}
+	}
+}
+
 func TestFindSkipsSkillTurnedOff(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	write(t, userConfigFile(e.home), "[components.tools.skills.do-todo]\nload = \"off\"\n")

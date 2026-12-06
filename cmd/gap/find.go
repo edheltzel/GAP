@@ -133,7 +133,7 @@ type indexSkill struct {
 	ref find.SkillRef
 }
 
-func resolveIndexSkills(e manifestEntry) []indexSkill {
+func resolveIndexSkills(home string, e manifestEntry) []indexSkill {
 	out := make([]indexSkill, 0, len(e.Skills))
 	for _, name := range e.Skills {
 		s := indexSkill{ref: find.SkillRef{Name: name}}
@@ -306,7 +306,8 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		return kept
 	}
 	place := func(id string, pin lockEntryM1, e manifestEntry) (string, error) {
-		skills := resolveIndexSkills(e)
+		e.Skills = indexableSkillNames(home, e)
+		skills := resolveIndexSkills(home, e)
 		refs := make([]find.SkillRef, len(skills))
 		for i, sk := range skills {
 			refs[i] = sk.ref
@@ -501,6 +502,36 @@ func dropFromIndex(home, id string) error {
 	}
 	_, err = find.GC(dir, m)
 	return err
+}
+
+func indexableSkillNames(home string, e manifestEntry) []string {
+	state, err := readState(home)
+	recorded := map[string]bool{}
+	if err == nil {
+		entry := state.Components[e.ID]
+		root := entryHome(home, e)
+		for _, name := range entry.Skills {
+			recorded[name] = true
+		}
+		for _, name := range entry.ProjectSkills[root] {
+			recorded[name] = true
+		}
+		for name := range entry.Dests[root] {
+			recorded[name] = true
+		}
+	}
+	var names []string
+	target := entryHome(home, e)
+	for _, name := range e.Skills {
+		if !recorded[name] {
+			names = append(names, name)
+			continue
+		}
+		if installed(target, e, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // indexAfterSync refreshes the search index for the packages this sync selected. It never

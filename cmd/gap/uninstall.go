@@ -171,7 +171,7 @@ func dropSkillLockEntry(home, name string) error {
 	}
 	next, err := dropSkillObject(b, name)
 	if err != nil {
-		return err
+		return fmt.Errorf("skills.sh lock %s: %w", path, err)
 	}
 	return writeAtomic(path, string(next))
 }
@@ -184,6 +184,8 @@ func dropSkillObject(raw []byte, name string) ([]byte, error) {
 	if err != nil || tok != json.Delim('{') {
 		return nil, errors.New("skills.sh lock: root must be an object")
 	}
+	var span [2]int
+	seen := false
 	for dec.More() {
 		key, _, err := jsonMember(dec, raw)
 		if err != nil {
@@ -196,16 +198,23 @@ func dropSkillObject(raw []byte, name string) ([]byte, error) {
 		if key != "skills" {
 			continue
 		}
-		next, err := dropJSONObjectMember(raw[valueAt:valueEnd], name)
-		if err != nil {
-			return nil, err
+		if seen {
+			return nil, errors.New("duplicate skills key")
 		}
-		if bytes.Equal(next, raw[valueAt:valueEnd]) {
-			return raw, nil
-		}
-		return append(append(append([]byte{}, raw[:valueAt]...), next...), raw[valueEnd:]...), nil
+		seen = true
+		span = [2]int{valueAt, valueEnd}
 	}
-	return raw, nil
+	if !seen {
+		return raw, nil
+	}
+	next, err := dropJSONObjectMember(raw[span[0]:span[1]], name)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Equal(next, raw[span[0]:span[1]]) {
+		return raw, nil
+	}
+	return append(append(append([]byte{}, raw[:span[0]]...), next...), raw[span[1]:]...), nil
 }
 
 func dropJSONObjectMember(raw []byte, name string) ([]byte, error) {

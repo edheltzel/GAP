@@ -293,7 +293,7 @@ func readSkillLock(home string) (map[string]lockEntry, error) {
 		Skills map[string]lockEntry `json:"skills"`
 	}
 	if err := json.Unmarshal(b, &lock); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("skills.sh lock %s: %w", skillLockPath(home), err)
 	}
 	return lock.Skills, nil
 }

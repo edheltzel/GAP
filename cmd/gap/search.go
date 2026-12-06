@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,23 +89,34 @@ func validCatalogRepo(repo string) error {
 	return nil
 }
 
-func searchCatalog(entries []catalogEntry, query string) []catalogEntry {
-	q := strings.ToLower(strings.TrimSpace(query))
-	whole := func(text string) bool {
-		for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')) }) {
-			if word == q {
-				return true
-			}
-		}
+func words(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
+	})
+}
+
+func phrase(text, query string) bool {
+	got, want := words(text), words(query)
+	if len(want) == 0 || len(got) < len(want) {
 		return false
 	}
+	for i := 0; i+len(want) <= len(got); i++ {
+		if slices.Equal(got[i:i+len(want)], want) {
+			return true
+		}
+	}
+	return false
+}
+
+func searchCatalog(entries []catalogEntry, query string) []catalogEntry {
+	q := strings.ToLower(strings.TrimSpace(query))
 	var exact, matches []catalogEntry
 	for _, e := range entries {
-		if q != "" && strings.EqualFold(e.ID, q) {
+		if q != "" && (strings.EqualFold(e.ID, q) || slices.Equal(words(e.ID), words(q))) {
 			exact = append(exact, e)
 			continue
 		}
-		if q == "" || whole(e.ID) || tagMatches(e.Tags, q) || whole(e.Description) {
+		if q == "" || phrase(e.ID, q) || tagMatches(e.Tags, q) || phrase(e.Description, q) {
 			matches = append(matches, e)
 		}
 	}
@@ -115,7 +127,7 @@ func searchCatalog(entries []catalogEntry, query string) []catalogEntry {
 
 func tagMatches(tags []string, q string) bool {
 	for _, t := range tags {
-		if strings.Contains(strings.ToLower(t), q) {
+		if phrase(t, q) {
 			return true
 		}
 	}

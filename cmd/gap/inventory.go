@@ -142,18 +142,6 @@ func componentStatus(home, projectRoot, id string, c component, e lockEntryM1, p
 		}
 	}
 	if row.store != storeOK {
-		if row.store == storeMissing && len(c.Skills) > 0 {
-			selected := false
-			for _, name := range c.Skills {
-				if c.SkillSet[name].Load == "off" {
-					continue
-				}
-				selected = true
-			}
-			if !selected {
-				row.store = storeOK
-			}
-		}
 		return row, nil
 	}
 	dir := storePath(home, id, e.Commit)
