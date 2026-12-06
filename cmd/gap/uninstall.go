@@ -156,22 +156,12 @@ func dropSkillLockEntry(home, name string) error {
 	if err != nil {
 		return err
 	}
-	var root map[string]json.RawMessage
-	if err := json.Unmarshal(b, &root); err != nil {
-		return err
-	}
-	var skills map[string]json.RawMessage
-	if raw, ok := root["skills"]; ok {
-		if err := json.Unmarshal(raw, &skills); err != nil {
-			return err
-		}
-	}
-	if _, ok := skills[name]; !ok {
-		return nil
-	}
 	next, err := dropSkillObject(b, name)
 	if err != nil {
 		return fmt.Errorf("skills.sh lock %s: %w", path, err)
+	}
+	if bytes.Equal(next, b) {
+		return nil
 	}
 	return writeAtomic(path, string(next))
 }
@@ -184,8 +174,7 @@ func dropSkillObject(raw []byte, name string) ([]byte, error) {
 	if err != nil || tok != json.Delim('{') {
 		return nil, errors.New("skills.sh lock: root must be an object")
 	}
-	var span [2]int
-	seen := false
+	var spans [][2]int
 	for dec.More() {
 		key, _, err := jsonMember(dec, raw)
 		if err != nil {
@@ -198,15 +187,18 @@ func dropSkillObject(raw []byte, name string) ([]byte, error) {
 		if key != "skills" {
 			continue
 		}
-		if seen {
-			return nil, errors.New("duplicate skills key")
-		}
-		seen = true
-		span = [2]int{valueAt, valueEnd}
+		spans = append(spans, [2]int{valueAt, valueEnd})
 	}
-	if !seen {
+	if _, err := dec.Token(); err != nil {
+		return nil, err
+	}
+	if len(spans) > 1 {
+		return nil, errors.New("duplicate skills key")
+	}
+	if len(spans) != 1 {
 		return raw, nil
 	}
+	span := spans[0]
 	next, err := dropJSONObjectMember(raw[span[0]:span[1]], name)
 	if err != nil {
 		return nil, err
@@ -223,6 +215,7 @@ func dropJSONObjectMember(raw []byte, name string) ([]byte, error) {
 	if err != nil || tok != json.Delim('{') {
 		return nil, errors.New("skills.sh lock: skills must be an object")
 	}
+	var match *[2]int
 	for dec.More() {
 		key, keyAt, err := jsonMember(dec, raw)
 		if err != nil {
@@ -235,10 +228,16 @@ func dropJSONObjectMember(raw []byte, name string) ([]byte, error) {
 		if key != name {
 			continue
 		}
+		if match != nil {
+			return nil, errors.New("duplicate skill key " + strconv.Quote(name))
+		}
 		from, to := trimJSONMember(raw, keyAt, valueEnd)
-		return append(append([]byte{}, raw[:from]...), raw[to:]...), nil
+		match = &[2]int{from, to}
 	}
-	return raw, nil
+	if match == nil {
+		return raw, nil
+	}
+	return append(append([]byte{}, raw[:match[0]]...), raw[match[1]:]...), nil
 }
 
 func jsonMember(dec *json.Decoder, raw []byte) (string, int, error) {

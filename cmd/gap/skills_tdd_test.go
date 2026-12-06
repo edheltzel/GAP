@@ -79,6 +79,51 @@ func TestDropSkillLockRejectsDuplicateSkillsKey(t *testing.T) {
 	}
 }
 
+// The duplicate check has to walk every skills section before it picks one to
+// edit. encoding/json keeps the first key, so a skill recorded only there can
+// return as soon as that name is found and never see the second section.
+func TestDropSkillLockScansDuplicateSkillsBeforeFirstKey(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	original := "{\n  \"skills\": {\"only-first\": {\"source\": \"example/first\"}},\n  \"skills\": {\"only-second\": {\"source\": \"example/second\"}}\n}\n"
+	write(t, path, original)
+	err := dropSkillLockEntry(home, "only-first")
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("a lock with two skills keys must be rejected before removing a first-key skill, and name %s: %v", path, err)
+	}
+	if got := readString(t, path); got != original {
+		t.Fatalf("the rejected lock was edited:\n got %q\nwant %q", got, original)
+	}
+}
+
+// encoding/json keeps the last repeated key in one object. Removing that skill
+// by the first copy and returning success leaves the later copy, so the lock
+// still records a skill the install no longer owns. An equivalent escaped key
+// is the same name. The path and a duplicate diagnostic are required, and the
+// file stays byte for byte.
+func TestDropSkillLockRejectsDuplicateSkillInOneObject(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	for _, original := range []string{
+		"{\n  \"skills\": {\n    \"keep\": {\"source\": \"example/keep\"},\n    \"drop\": {\"source\": \"example/first\"},\n    \"drop\": {\"source\": \"example/second\"}\n  }\n}\n",
+		"{\n  \"skills\": {\n    \"drop\": {\"source\": \"example/first\"},\n    \"keep\": {\"source\": \"example/keep\"},\n    \"drop\": {\"source\": \"example/second\"}\n  }\n}\n",
+		"{\n  \"skills\": {\n    \"drop\": {\"source\": \"example/first\"},\n    \"\\u0064rop\": {\"source\": \"example/escaped\"}\n  }\n}\n",
+	} {
+		write(t, path, original)
+		err := dropSkillLockEntry(home, "drop")
+		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "duplicate") {
+			t.Fatalf("a repeated skill key must be rejected and name %s: %v\nlock %q", path, err, original)
+		}
+		if got := readString(t, path); got != original {
+			t.Fatalf("the rejected lock was edited:\n got %q\nwant %q", got, original)
+		}
+	}
+}
+
 func TestAdoptSkillKeepsLockBytes(t *testing.T) {
 	home, store := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)

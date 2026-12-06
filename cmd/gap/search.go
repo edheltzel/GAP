@@ -110,19 +110,27 @@ func phrase(text, query string) bool {
 
 func searchCatalog(entries []catalogEntry, query string) []catalogEntry {
 	q := strings.ToLower(strings.TrimSpace(query))
-	var exact, matches []catalogEntry
+	var literal, equivalent, matches []catalogEntry
 	for _, e := range entries {
-		if q != "" && (strings.EqualFold(e.ID, q) || slices.Equal(words(e.ID), words(q))) {
-			exact = append(exact, e)
+		if q != "" && strings.EqualFold(e.ID, q) {
+			literal = append(literal, e)
+			continue
+		}
+		if q != "" && slices.Equal(words(e.ID), words(q)) {
+			equivalent = append(equivalent, e)
 			continue
 		}
 		if q == "" || phrase(e.ID, q) || tagMatches(e.Tags, q) || phrase(e.Description, q) {
 			matches = append(matches, e)
 		}
 	}
-	sort.Slice(exact, func(i, j int) bool { return exact[i].ID < exact[j].ID })
-	sort.Slice(matches, func(i, j int) bool { return matches[i].ID < matches[j].ID })
-	return append(exact, matches...)
+	byID := func(rows []catalogEntry) func(i, j int) bool {
+		return func(i, j int) bool { return rows[i].ID < rows[j].ID }
+	}
+	sort.Slice(literal, byID(literal))
+	sort.Slice(equivalent, byID(equivalent))
+	sort.Slice(matches, byID(matches))
+	return append(append(literal, equivalent...), matches...)
 }
 
 func tagMatches(tags []string, q string) bool {

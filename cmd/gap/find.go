@@ -527,11 +527,27 @@ func indexableSkillNames(home string, e manifestEntry) []string {
 			names = append(names, name)
 			continue
 		}
-		if installed(target, e, name) {
+		if skillInstalledInScope(target, e, name) {
 			names = append(names, name)
 		}
 	}
 	return names
+}
+
+// skillInstalledInScope reports whether any managed harness destination in the
+// skill's current scope holds a usable SKILL.md. A recorded skill stays indexed
+// while one copy remains and drops only when every copy is absent.
+func skillInstalledInScope(home string, e manifestEntry, name string) bool {
+	dests := entryDests(home, e, name)
+	if len(dests) == 0 {
+		return false
+	}
+	for _, d := range dests {
+		if info, err := os.Stat(filepath.Join(d.Dir, "SKILL.md")); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // indexAfterSync refreshes the search index for the packages this sync selected. It never

@@ -141,6 +141,37 @@ func TestSearchPackagesMatchesPhrase(t *testing.T) {
 	}
 }
 
+// A literal case-insensitive package id ranks ahead of an id that only matches
+// once punctuation is stripped. Phrase search still requires adjacent words.
+func TestSearchCatalogLiteralIDBeforePunctuationEquivalent(t *testing.T) {
+	entries := []catalogEntry{
+		{ID: "do.skills", Description: "Dotted id that tokenizes like do-skills", Tags: []string{"other"}},
+		{ID: "do-skills", Description: "The do skill library", Tags: []string{"workflow"}},
+		{ID: "echo", Description: "voice notification server", Tags: []string{"voice", "notifications"}},
+	}
+	var got []string
+	for _, e := range searchCatalog(entries, "do.skills") {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, ",") != "do.skills,do-skills" {
+		t.Fatalf("literal id must rank before the punctuation-equivalent id, got %v", got)
+	}
+	var dashed []string
+	for _, e := range searchCatalog(entries, "do-skills") {
+		dashed = append(dashed, e.ID)
+	}
+	if strings.Join(dashed, ",") != "do-skills,do.skills" {
+		t.Fatalf("literal dashed id must rank before the dotted equivalent, got %v", dashed)
+	}
+	var phrase []string
+	for _, e := range searchCatalog(entries, "voice notification") {
+		phrase = append(phrase, e.ID)
+	}
+	if strings.Join(phrase, ",") != "echo" {
+		t.Fatalf("phrase search must still require adjacent words, got %v", phrase)
+	}
+}
+
 func TestSearchPackagesMatchesExactID(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "catalog.toml"), ""+

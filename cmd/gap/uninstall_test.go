@@ -384,6 +384,37 @@ func TestDropSkillLockEntryKeepsSeparators(t *testing.T) {
 	}
 }
 
+func TestDropSkillLockEntryAbsentSkillDoesNotRewrite(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	original := "{\n  \"skills\": {\n    \"keep\": {\"source\": \"example/keep\"}\n  }\n}\n"
+	write(t, path, original)
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dropSkillLockEntry(home, "missing"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) || readString(t, path) != original {
+		t.Fatalf("dropping an absent skill rewrote the lock: %v same=%v", err, err == nil && os.SameFile(before, after))
+	}
+	malformed := "{\n  \"skills\": {\"keep\": {\"source\": \"example/keep\"}},\n  \"skills\": {\"other\": {\"source\": \"example/other\"}}\n}\n"
+	write(t, path, malformed)
+	if err := dropSkillLockEntry(home, "missing"); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("duplicate skills key must fail before the absent-skill no-op: %v", err)
+	}
+	if got := readString(t, path); got != malformed {
+		t.Fatalf("rejected lock was edited:\n got %q\nwant %q", got, malformed)
+	}
+	write(t, path, "not json")
+	if err := dropSkillLockEntry(home, "missing"); err == nil || readString(t, path) != "not json" {
+		t.Fatalf("malformed lock was ignored or changed: %v", err)
+	}
+}
+
 func TestDropSkillLockEntryPreservesForeignRecordsAndErrors(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", "")
