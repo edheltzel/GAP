@@ -20,7 +20,7 @@ func Lock(dir string) (func(), error) {
 		return nil, err
 	}
 	if !info.IsDir() {
-		return nil, fmt.Errorf("%s is not a plain directory; remove it and run gap reindex", dir)
+		return nil, fmt.Errorf("%s is not a plain directory; remove it and run gap reindex --keywords", dir)
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func tighten(dir string) error {
 		}
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
-			return fmt.Errorf("%s is a link; remove it and run gap reindex", path)
+			return fmt.Errorf("%s is a link; remove it and run gap reindex --keywords", path)
 		case d.IsDir():
 			return os.Chmod(path, 0o700)
 		case d.Type().IsRegular():

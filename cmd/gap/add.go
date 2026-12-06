@@ -1734,6 +1734,7 @@ func (r *addRun) install() error {
 		}
 	}
 	r.report(placed, failed)
+	r.refreshIndex()
 	where := ""
 	if r.scope == "project" {
 		where = " to " + r.projectRoot
@@ -1748,6 +1749,22 @@ func (r *addRun) install() error {
 		return errSkipped
 	}
 	return nil
+}
+
+func (r *addRun) refreshIndex() {
+	repoRoot, home := r.repoRoot, r.home
+	if repoRoot == "" || home == "" {
+		return
+	}
+	stores := newStoreCache()
+	d, lk, err := effectivePinsWith(repoRoot, home, r.projectRoot, "", stores)
+	if err == nil {
+		indexAfterSync(home, r.projectRoot, "", d, lk.Components)
+	} else {
+		msg := "search index: " + err.Error()
+		noteNext([]string{"gap reindex --keywords    " + msg})
+		fmt.Fprintln(os.Stderr, msg)
+	}
 }
 
 func (r *addRun) report(installed map[string][]destResult, failed map[string]error) {

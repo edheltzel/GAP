@@ -3,6 +3,7 @@ package find
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"hash/fnv"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -451,6 +453,216 @@ func TestOpenEmbedderWithoutModel(t *testing.T) {
 	if emb != nil || reason != ReasonNoModel {
 		t.Fatalf("emb = %v reason = %q", emb, reason)
 	}
+	emb, reason = OpenEmbedderReadOnly(t.TempDir())
+	if emb != nil || reason != ReasonNoModel {
+		t.Fatalf("read-only emb = %v reason = %q", emb, reason)
+	}
+}
+
+func TestOpenEmbedderReadOnlyLeavesUnalignedModel(t *testing.T) {
+	dir := t.TempDir()
+	model := ModelDir(dir)
+	if err := os.MkdirAll(model, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	header := []byte(`{"embeddings":{"dtype":"F32","shape":[3,2],"data_offsets":[0,24]}}`)
+	for len(header) < 4104-1 {
+		header = append(header, ' ')
+	}
+	body := binary.LittleEndian.AppendUint64(nil, uint64(len(header)))
+	body = append(body, header...)
+	body = binary.LittleEndian.AppendUint32(body, math.Float32bits(7))
+	body = binary.LittleEndian.AppendUint32(body, math.Float32bits(7))
+	body = binary.LittleEndian.AppendUint32(body, math.Float32bits(3))
+	body = binary.LittleEndian.AppendUint32(body, math.Float32bits(9))
+	body = binary.LittleEndian.AppendUint32(body, math.Float32bits(1))
+	body = binary.LittleEndian.AppendUint32(body, math.Float32bits(1))
+	if (8+len(header))%4096 == 0 {
+		t.Fatal("fixture is already aligned, so it cannot prove the rewrite")
+	}
+	weights := filepath.Join(model, safetensors)
+	if err := os.WriteFile(weights, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tok := `{"model":{"type":"WordPiece","vocab":{"hello":0,"other":1,"[UNK]":2},"unk_token":"[UNK]"}}`
+	if err := os.WriteFile(filepath.Join(model, tokenizer), []byte(tok), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	marker, err := json.Marshal(marker{Revision: ModelRevision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(model, markerName), append(marker, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before, err := fileSHA256(weights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeCopies := modelScratchDirs(t)
+	emb, reason := OpenEmbedderReadOnly(dir)
+	if emb == nil || reason != "" {
+		t.Fatalf("read-only open: emb=%v reason=%q", emb != nil, reason)
+	}
+	norm := func(a, b float32) []float32 {
+		n := float32(math.Hypot(float64(a), float64(b)))
+		return []float32{a / n, b / n}
+	}
+	wantHello, wantMissing := norm(7, 7), norm(3, 9)
+	vecs, err := emb.Embed([]string{"hello", "other"})
+	if err != nil || len(vecs) != 2 || !slices.Equal(vecs[0], wantHello) || !slices.Equal(vecs[1], wantMissing) {
+		t.Fatalf("read-only embed from the scratch copy: %v (%v), want hello %v missing %v", err, vecs, wantHello, wantMissing)
+	}
+	if left := newModelScratchDirs(t, beforeCopies); len(left) != 0 {
+		t.Fatalf("read-only open left temp model copies: %v", left)
+	}
+	after, err := fileSHA256(weights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != after {
+		t.Fatalf("read-only open rewrote model.safetensors: %s -> %s", before, after)
+	}
+	emb, reason = OpenEmbedder(dir)
+	if emb == nil || reason != "" {
+		t.Fatalf("writing open: emb=%v reason=%q", emb != nil, reason)
+	}
+	vecs, err = emb.Embed([]string{"hello"})
+	if err != nil || len(vecs) != 1 || !slices.Equal(vecs[0], wantHello) {
+		t.Fatalf("writing embed: %v (%v)", err, vecs)
+	}
+	rewritten, err := fileSHA256(weights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rewritten == before {
+		t.Fatal("writing open left an unaligned model.safetensors unchanged")
+	}
+	if left := newModelScratchDirs(t, beforeCopies); len(left) != 0 {
+		t.Fatalf("writing open left temp model copies: %v", left)
+	}
+}
+
+func TestOpenEmbedderReadOnlyPanicRemovesScratch(t *testing.T) {
+	dir := t.TempDir()
+	model := ModelDir(dir)
+	if err := os.MkdirAll(model, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{safetensors, tokenizer} {
+		if err := os.WriteFile(filepath.Join(model, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker, err := json.Marshal(marker{Revision: ModelRevision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(model, markerName), append(marker, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := modelScratchDirs(t)
+	old := loadEmbedderHook
+	loadEmbedderHook = func() { panic("loader") }
+	t.Cleanup(func() { loadEmbedderHook = old })
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("loader did not panic")
+			}
+		}()
+		OpenEmbedderReadOnly(dir)
+	}()
+	if left := newModelScratchDirs(t, before); len(left) != 0 {
+		t.Fatalf("loader panic left temp model copies: %v", left)
+	}
+}
+
+func TestModelScratchParentStaysOutsideGap(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	gap := filepath.Join(home, ".gap")
+	inside := filepath.Join(gap, "tmp")
+	if err := os.MkdirAll(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", inside)
+	parent, err := modelScratchParent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, relErr := filepath.Rel(gap, parent)
+	if relErr != nil || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		t.Fatalf("scratch parent %s is inside %s", parent, gap)
+	}
+	dir, err := os.MkdirTemp(parent, "gap-model-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if rel, relErr = filepath.Rel(gap, dir); relErr != nil || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		t.Fatalf("scratch dir %s is inside %s", dir, gap)
+	}
+}
+
+func TestModelScratchParentFollowsTempSymlink(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	outside := filepath.Join(home, "outside")
+	target := filepath.Join(home, ".gap", "tmp")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(outside), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, outside); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", outside)
+	parent, err := modelScratchParent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gap, err := filepath.EvalSymlinks(filepath.Join(home, ".gap"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, relErr := filepath.Rel(gap, got)
+	if relErr != nil || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		t.Fatalf("scratch parent %s resolves inside %s", got, gap)
+	}
+}
+
+func modelScratchDirs(t *testing.T) map[string]bool {
+	t.Helper()
+	tmp := os.TempDir()
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "gap-model-") {
+			found[filepath.Join(tmp, e.Name())] = true
+		}
+	}
+	return found
+}
+
+func newModelScratchDirs(t *testing.T, before map[string]bool) []string {
+	t.Helper()
+	var left []string
+	for path := range modelScratchDirs(t) {
+		if !before[path] {
+			left = append(left, path)
+		}
+	}
+	return left
 }
 
 func writeIndex(t *testing.T, dir string, segs map[string]Segment, revs map[string]string) map[string]string {
@@ -600,6 +812,37 @@ func TestLockRefusesLinks(t *testing.T) {
 	}
 }
 
+func TestStaleRevisionBesideCurrentTurnsVectorsOff(t *testing.T) {
+	emb := &hashEmbedder{rev: "fake-1"}
+	chunks := corpus()
+	dir := t.TempDir()
+	m := NewManifest()
+	curKey := Key(KeyInput{Pkg: "tools", Model: "fake-1"})
+	staleKey := Key(KeyInput{Pkg: "tools", Model: "fake-0"})
+	for key, seg := range map[string]Segment{
+		curKey:   {Chunks: chunks[:2], Vectors: embedChunks(t, emb, chunks[:2])},
+		staleKey: {Chunks: chunks[2:], Vectors: embedChunks(t, emb, chunks[2:])},
+	} {
+		if err := WriteSegment(dir, key, seg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.Segments[curKey] = SegmentInfo{Pkg: "tools", Vectors: "fake-1"}
+	m.Segments[staleKey] = SegmentInfo{Pkg: "tools", Vectors: "fake-0"}
+	m.SetScope(HomeScope, []string{curKey, staleKey})
+	if err := WriteManifest(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	idx, notes := Load(dir, []string{HomeScope})
+	if len(notes) != 0 {
+		t.Fatalf("notes = %v", notes)
+	}
+	resp := Search(idx, emb, "design a logo", 10)
+	if resp.Vector != VectorOff || !strings.Contains(resp.Reason, "run gap reindex") {
+		t.Fatalf("vector = %q reason = %q", resp.Vector, resp.Reason)
+	}
+}
+
 func TestMixedVectorRevisionsTurnVectorsOff(t *testing.T) {
 	emb := &hashEmbedder{rev: "fake-1"}
 	chunks := corpus()
@@ -632,7 +875,7 @@ func TestMixedVectorRevisionsTurnVectorsOff(t *testing.T) {
 				t.Fatalf("vector = %q reason = %q, want on=%v", resp.Vector, resp.Reason, tc.on)
 			}
 			if !tc.on {
-				if !strings.Contains(resp.Reason, "reindex") {
+				if !strings.Contains(resp.Reason, "run gap reindex") {
 					t.Fatalf("reason = %q", resp.Reason)
 				}
 				if emb.calls != 0 {

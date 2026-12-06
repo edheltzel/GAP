@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/edheltzel/gap/internal/find"
 )
 
 type utilityEnv struct {
@@ -129,6 +131,33 @@ func TestUtilityAdd(t *testing.T) {
 	}
 	if !e.exists("installed") {
 		t.Fatal("approved install hook did not run")
+	}
+}
+
+func TestAddIndexesInstalledSkill(t *testing.T) {
+	e := newUtilityEnv(t, hookManifest)
+	quietStdout(t)
+	project := gitProject(t, e.project)
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); !errors.Is(err, errSkipped) {
+		t.Fatalf("add: %v", err)
+	}
+	if !e.exists(".agents/skills/util-skill/SKILL.md") {
+		t.Fatal("add did not install the skill")
+	}
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(project)})
+	if len(notes) != 0 {
+		t.Fatal(notes)
+	}
+	found := false
+	if idx != nil {
+		for _, c := range idx.Chunks {
+			if c.Pkg == "util" && c.Skill == "util-skill" {
+				found = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("add left the new skill out of the local search index")
 	}
 }
 

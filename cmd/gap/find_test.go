@@ -59,9 +59,9 @@ func (e *countingEmbedder) count() int {
 
 func useEmbedder(t *testing.T, open func(string) (find.Embedder, string)) {
 	t.Helper()
-	old := newEmbedder
-	newEmbedder = open
-	t.Cleanup(func() { newEmbedder = old })
+	old, oldQuery, oldSync := newEmbedder, queryEmbedder, syncEmbedder
+	newEmbedder, queryEmbedder, syncEmbedder = open, open, open
+	t.Cleanup(func() { newEmbedder, queryEmbedder, syncEmbedder = old, oldQuery, oldSync })
 }
 
 func fakeEmbedder(emb find.Embedder) func(string) (find.Embedder, string) {
@@ -139,6 +139,15 @@ func (e *findEnv) sync(t *testing.T) {
 	if t.Failed() {
 		t.FailNow()
 	}
+}
+
+func (e *findEnv) index(t *testing.T) {
+	t.Helper()
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	e.build(t, d, pins, e.emb)
 }
 
 func (e *findEnv) manifest(t *testing.T) *find.Manifest {
@@ -244,6 +253,66 @@ func TestSyncBuildsSearchIndexAndReusesIt(t *testing.T) {
 	}
 }
 
+func TestSyncKeepsVectorsWhenModelLoadFails(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	before := e.manifest(t)
+	home := e.keys(t, find.HomeScope)
+	files := map[string][]byte{}
+	for _, key := range home {
+		raw, err := os.ReadFile(filepath.Join(indexDir(e.home), "v1", "segments", key+".gob"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[key] = raw
+		if before.Segments[key].Vectors != "fake-1" {
+			t.Fatalf("setup segment %s has vectors %q", key, before.Segments[key].Vectors)
+		}
+	}
+	writing := func(string) (find.Embedder, string) { return nil, "embedding model: copy failed" }
+	useEmbedder(t, find.OpenEmbedderReadOnly)
+	syncEmbedder = writing
+	e.sync(t)
+	after := e.manifest(t)
+	again := e.keys(t, find.HomeScope)
+	for pkg, key := range home {
+		if again[pkg] != key && !slices.Contains(after.Scopes[find.HomeScope], key) {
+			t.Fatalf("failed model load replaced segment keys: %v -> %v", home, again)
+		}
+	}
+	for key, raw := range files {
+		got, err := os.ReadFile(filepath.Join(indexDir(e.home), "v1", "segments", key+".gob"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(raw) || after.Segments[key].Vectors != "fake-1" {
+			t.Fatalf("failed model load replaced a healthy vector segment %s: vectors %q", key, after.Segments[key].Vectors)
+		}
+	}
+}
+
+func TestSyncUsesWritingLoaderNotScratchCopy(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	before := e.keys(t, find.HomeScope)
+	var scratch, writing int
+	useEmbedder(t, func(string) (find.Embedder, string) {
+		scratch++
+		return nil, "embedding model: copy failed"
+	})
+	syncEmbedder = func(string) (find.Embedder, string) {
+		writing++
+		return e.emb, ""
+	}
+	e.sync(t)
+	if scratch != 0 || writing == 0 {
+		t.Fatalf("sync opened the scratch loader %d times and the writing loader %d times", scratch, writing)
+	}
+	if again := e.keys(t, find.HomeScope); !maps.Equal(again, before) {
+		t.Fatalf("writing loader changed healthy segment keys: %v -> %v", before, again)
+	}
+}
+
 func TestSyncIndexNeverDownloads(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	useEmbedder(t, find.OpenEmbedder)
@@ -329,8 +398,244 @@ func TestIndexKeyChangesRebuildOnlyWhatChanged(t *testing.T) {
 		}
 	}
 	restore("model revision", 2)
-	expect("no model", e.build(t, d, pins, nil), "docs", "tools")
-	restore("no model", 2)
+	none := e.build(t, d, pins, nil)
+	if none.Rebuilt != 0 || none.Reused != 2 || none.Packages != 2 || none.Reused > none.Packages {
+		t.Fatalf("no model: stats %+v, want 0 rebuilt and 2 reused", none)
+	}
+	if now := e.keys(t, find.HomeScope); !maps.Equal(now, base) {
+		t.Fatalf("no model moved keys: %v -> %v", base, now)
+	}
+	for _, key := range base {
+		if v := e.manifest(t).Segments[key].Vectors; v != "fake-1" {
+			t.Fatalf("no model dropped vectors on %s: %q", key, v)
+		}
+	}
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Rebuilt != 0 || res.Reused != 2 || res.Packages != 2 || res.Vector != find.VectorOff {
+		t.Fatalf("reindex --keywords: code %d data %s", code, raw)
+	}
+	if again := e.keys(t, find.HomeScope); !maps.Equal(again, base) {
+		t.Fatalf("reindex --keywords wrote extra segments: %v, want %v", again, base)
+	}
+	if got := e.segmentFiles(t); got != 2 {
+		t.Fatalf("reindex --keywords left %d segment files, want 2", got)
+	}
+	for pkg, key := range base {
+		info := e.manifest(t).Segments[key]
+		if info.Vectors != "fake-1" || !find.HasSegment(indexDir(e.home), key) {
+			t.Fatalf("reindex --keywords dropped the vector segment for %s: %+v", pkg, info)
+		}
+	}
+	restore("keywords", 0)
+	if again := e.keys(t, find.HomeScope); !maps.Equal(again, base) {
+		t.Fatalf("restore after --keywords: %v, want %v", again, base)
+	}
+}
+
+func segmentCounts(t *testing.T, m *find.Manifest) map[string]int {
+	t.Helper()
+	counts := map[string]int{}
+	seen := map[string]bool{}
+	for _, keys := range m.Scopes {
+		for _, key := range keys {
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			counts[m.Segments[key].Pkg]++
+		}
+	}
+	return counts
+}
+
+func bm25Hits(t *testing.T, idx *find.Loaded, query string) []find.Hit {
+	t.Helper()
+	return find.BM25{}.Rank(query, nil, idx)
+}
+
+func TestReindexKeywordsDoesNotDoubleCount(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	before := e.manifest(t)
+	beforeCounts := segmentCounts(t, before)
+	beforeFiles := e.segmentFiles(t)
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+	if len(notes) != 0 || idx == nil {
+		t.Fatalf("load before reindex: idx nil=%v notes %v", idx == nil, notes)
+	}
+	const query = "manage my todo list"
+	want := bm25Hits(t, idx, query)
+	if len(want) == 0 {
+		t.Fatal("the model index returned no BM25 hits")
+	}
+	type chunkID struct{ pkg, skill, path, heading string }
+	idOf := func(c find.Chunk) chunkID {
+		return chunkID{c.Pkg, c.Skill, c.Path, c.Heading}
+	}
+	seen := map[chunkID]int{}
+	wantIDs := make([]chunkID, len(want))
+	for i, hit := range want {
+		id := idOf(idx.Chunks[hit.Chunk])
+		wantIDs[i] = id
+		seen[id]++
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("chunk %+v ranked %d times before reindex: %+v", id, n, want)
+		}
+	}
+	useEmbedder(t, func(string) (find.Embedder, string) {
+		t.Fatal("reindex --keywords opened the embedding model")
+		return nil, ""
+	})
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Rebuilt != 0 || res.Reused != len(beforeCounts) {
+		t.Fatalf("reindex --keywords: code %d data %s", code, raw)
+	}
+	after := e.manifest(t)
+	if got := segmentCounts(t, after); !maps.Equal(got, beforeCounts) {
+		t.Fatalf("segment counts per package = %v, want %v", got, beforeCounts)
+	}
+	if got := e.segmentFiles(t); got != beforeFiles {
+		t.Fatalf("segment files = %d, want %d", got, beforeFiles)
+	}
+	idx, notes = find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+	if len(notes) != 0 || idx == nil {
+		t.Fatalf("load after reindex: idx nil=%v notes %v", idx == nil, notes)
+	}
+	got := bm25Hits(t, idx, query)
+	if len(got) != len(want) {
+		t.Fatalf("BM25 returned %d hits after reindex, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		id := idOf(idx.Chunks[got[i].Chunk])
+		if id != wantIDs[i] || got[i].Score != want[i].Score && !(got[i].Score > want[i].Score-1e-12 && got[i].Score < want[i].Score+1e-12) {
+			t.Fatalf("BM25 rank %d = %+v %+v, want %+v %+v", i, id, got[i], wantIDs[i], want[i])
+		}
+	}
+}
+
+func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
+		"[components.tools.skills.do-extra]\nload = \"project\"\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	a, b := e.project, gitProject(t, t.TempDir())
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["tools"]
+	addProjectSkill(&entry, a, "do-extra")
+	addProjectSkill(&entry, b, "do-extra")
+	state.Components["tools"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	view := func(root string, keywords bool) indexView {
+		v := indexView{d: d, pins: pins, keywordsOnly: keywords}
+		recorded, err := installedSkillSet(e.home, []string{"tools", "docs"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keepInstalledSkills(&v, recorded)
+		return v
+	}
+	t.Chdir(a)
+	if _, err := buildIndex(e.home, a, &indexView{d: d, pins: pins, keywordsOnly: true}, view(a, true), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(b)
+	if _, err := buildIndex(e.home, b, &indexView{d: d, pins: pins}, view(b, false), e.emb, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(b)
+	if _, err := buildIndex(e.home, b, &indexView{d: d, pins: pins, keywordsOnly: true}, view(b, true), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	m := e.manifest(t)
+	scope := find.ProjectScope(b)
+	counts := map[string]int{}
+	var vectorRev string
+	for _, key := range m.Scopes[scope] {
+		info := m.Segments[key]
+		counts[info.Pkg]++
+		if info.Pkg == "tools" {
+			vectorRev = info.Vectors
+			if info.Stale || info.Vectors == "" || info.Vectors == find.NoVectors || !find.ValidSegment(indexDir(e.home), key) {
+				t.Fatalf("tools placement is not the healthy vector segment: %+v", info)
+			}
+		}
+	}
+	if counts["tools"] != 1 || counts["docs"] != 1 {
+		t.Fatalf("project b scope keys per package = %v, want one each: %v", counts, m.Scopes[scope])
+	}
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, scope})
+	if len(notes) != 0 || idx == nil {
+		t.Fatalf("load: idx nil=%v notes %v", idx == nil, notes)
+	}
+	const query = "architecture diagram"
+	hits := bm25Hits(t, idx, query)
+	if len(hits) == 0 {
+		t.Fatal("shared project skill returned no BM25 hits")
+	}
+	type chunkID struct{ pkg, skill, path, heading string }
+	seen := map[chunkID]int{}
+	for _, hit := range hits {
+		c := idx.Chunks[hit.Chunk]
+		seen[chunkID{c.Pkg, c.Skill, c.Path, c.Heading}]++
+	}
+	for id, n := range seen {
+		if n != 1 {
+			t.Fatalf("chunk %+v ranked %d times: %+v", id, n, hits)
+		}
+	}
+	resp := find.Search(idx, e.emb, query, 10)
+	if resp.Vector != find.VectorOn {
+		t.Fatalf("vector search off (%s); tools segment vectors %q", resp.Reason, vectorRev)
+	}
+}
+
+func TestIndexNoModelReuseKeepsHomeVisible(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
+		"[components.tools.skills.do-extra]\nload = \"project\"\n")
+	e.index(t)
+	d, pins := e.pins(t)
+	home := e.keys(t, find.HomeScope)
+	if home["tools"] == "" || home["docs"] == "" {
+		t.Fatalf("home scope after the model build = %v", home)
+	}
+	none := e.build(t, d, pins, nil)
+	if none.Rebuilt != 0 || none.Reused != 2 || none.Packages != 2 {
+		t.Fatalf("no model across both scopes: %+v, want 0 rebuilt and 2 reused", none)
+	}
+	ps := find.ProjectScope(e.project)
+	m := e.manifest(t)
+	if slices.Contains(m.Hidden[ps], "tools") {
+		t.Fatalf("project pass hid tools: hidden %v scopes %v", m.Hidden, m.Scopes)
+	}
+	if again := e.keys(t, find.HomeScope); !maps.Equal(again, home) {
+		t.Fatalf("no model moved the home keys: %v -> %v", home, again)
+	}
+	for pkg, key := range home {
+		if !slices.Contains(m.Scopes[find.HomeScope], key) || !find.HasSegment(indexDir(e.home), key) {
+			t.Fatalf("home segment for %s is gone: key %s scopes %v", pkg, key, m.Scopes)
+		}
+	}
+	noNetwork(t)
+	stdout, _ := captureStd(t, func() {
+		if code := run([]string{"search", "--local", "manage my todo list"}); code != 0 {
+			t.Errorf("search --local exit %d", code)
+		}
+	})
+	if !strings.Contains(stdout, "1\ttools\tdo-todo\t") {
+		t.Fatalf("search --local lost the installed skill:\n%s", stdout)
+	}
 }
 
 func TestIndexProjectScopesStaySeparate(t *testing.T) {
@@ -412,7 +717,7 @@ func TestFindRanksOfflineAndReportsVectors(t *testing.T) {
 		t.Fatalf("top hit = %s", raw)
 	}
 
-	useEmbedder(t, find.OpenEmbedder)
+	useEmbedder(t, find.OpenEmbedderReadOnly)
 	stdout, _ = captureStd(t, func() {
 		if code := run([]string{"find", query}); code != 0 {
 			t.Errorf("find without a model exit %d", code)
@@ -439,15 +744,250 @@ func TestFindRanksOfflineAndReportsVectors(t *testing.T) {
 func TestFindWithoutIndexIsNotFound(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	repo := t.TempDir()
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n")
+	old := sourceRootFor
+	sourceRootFor = repo
+	t.Cleanup(func() { sourceRootFor = old })
 	gitProject(t, t.TempDir())
-	useEmbedder(t, find.OpenEmbedder)
+	useEmbedder(t, find.OpenEmbedderReadOnly)
 	noNetwork(t)
 	env, _, code := agentRun(t, rootCmd(), "find", "anything", "--format", "json")
-	if code != 1 || env.Error == nil || env.Error.Code != codeNotFound || !strings.Contains(env.Error.RetryCmd, "gap reindex") || env.Error.Mutated {
+	if code != 1 || env.Error == nil || env.Error.Code != codeNotFound || !strings.Contains(env.Error.RetryCmd, "reindex --keywords") || !strings.Contains(env.Error.Hint, "reindex --keywords") || strings.Contains(env.Error.Hint, "gap sync") || env.Error.Mutated {
 		t.Fatalf("find without an index: code %d env %+v", code, env)
 	}
 	if entries, _ := os.ReadDir(home); len(entries) != 0 {
 		t.Fatalf("find without an index wrote %v", entries)
+	}
+}
+
+func TestFindMissingIndexBuildsKeywordsOffline(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "docs", []string{"do-review"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	old := syncEmbedder
+	syncEmbedder = func(string) (find.Embedder, string) {
+		t.Fatal("a missing index must not open the embedding model")
+		return nil, ""
+	}
+	t.Cleanup(func() { syncEmbedder = old })
+	noNetwork(t)
+	const query = "manage my todo list"
+	env, _, code := agentRun(t, rootCmd(), "find", query, "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	hint := res.Reason
+	if env.Error != nil {
+		hint += " " + env.Error.Hint + " " + env.Error.Message + " " + env.Error.RetryCmd
+	}
+	if code != 0 || !env.OK || res.Vector != find.VectorOff || len(res.Results) == 0 || res.Results[0].Skill != "do-todo" || res.Results[0].BM25 == nil || res.Results[0].Vector != nil {
+		t.Fatalf("find without an index: code %d hint %q data %s", code, hint, raw)
+	}
+	if strings.Contains(hint, "gap sync") {
+		t.Fatalf("missing-index hint names a sync: %s", hint)
+	}
+	m := e.manifest(t)
+	if len(m.Scopes[find.HomeScope]) == 0 {
+		t.Fatal("find without an index wrote no keyword segments")
+	}
+	for _, key := range m.Scopes[find.HomeScope] {
+		if m.Segments[key].Vectors != find.NoVectors {
+			t.Fatalf("keyword build wrote vectors: %+v", m.Segments[key])
+		}
+	}
+	if _, err := os.Stat(modelsDir(e.home)); !os.IsNotExist(err) {
+		t.Fatalf("keyword build touched %s: %v", modelsDir(e.home), err)
+	}
+}
+
+func TestReindexKeywordsBuildsBM25Offline(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	before := e.keys(t, find.HomeScope)
+	useEmbedder(t, func(string) (find.Embedder, string) {
+		t.Fatal("reindex --keywords opened the embedding model")
+		return nil, ""
+	})
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Vector != find.VectorOff || res.Rebuilt != 0 || res.Reused != len(before) {
+		t.Fatalf("reindex --keywords: code %d data %s", code, raw)
+	}
+	if again := e.keys(t, find.HomeScope); !maps.Equal(again, before) {
+		t.Fatalf("reindex --keywords wrote extra segments: %v, want %v", again, before)
+	}
+	if got := e.segmentFiles(t); got != len(before) {
+		t.Fatalf("reindex --keywords left %d segment files, want %d", got, len(before))
+	}
+	m := e.manifest(t)
+	kept := map[string]bool{}
+	for _, key := range m.Scopes[find.HomeScope] {
+		info := m.Segments[key]
+		if info.Vectors == "fake-1" && find.HasSegment(indexDir(e.home), key) {
+			kept[info.Pkg] = true
+		}
+	}
+	for pkg := range before {
+		if !kept[pkg] {
+			t.Fatalf("reindex --keywords dropped the vector segment for %s: %+v", pkg, m.Segments)
+		}
+	}
+	if _, err := os.Stat(modelsDir(e.home)); !os.IsNotExist(err) {
+		t.Fatalf("reindex --keywords touched %s: %v", modelsDir(e.home), err)
+	}
+}
+
+func TestReindexKeywordsSkipsUninstalledStoreSkills(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	useEmbedder(t, func(string) (find.Embedder, string) {
+		t.Fatal("reindex --keywords opened the embedding model")
+		return nil, ""
+	})
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Vector != find.VectorOff {
+		t.Fatalf("reindex --keywords: code %d data %s", code, raw)
+	}
+	if got := indexedSkills(t, e.home, e.project); slices.Contains(got, "do-review") || !slices.Contains(got, "do-todo") {
+		t.Fatalf("reindex --keywords indexed store skills that were never installed: %v", got)
+	}
+}
+
+func TestAddKeepsKeywordIndexWhenModelFails(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	before := e.keys(t, find.HomeScope)
+	embedded := e.emb.count()
+	useEmbedder(t, func(string) (find.Embedder, string) { return nil, "embedding model: boom" })
+	extra := filepath.Join(t.TempDir(), "extra")
+	write(t, filepath.Join(extra, "skills", "do-notes", "SKILL.md"), "---\nname: do-notes\ndescription: Keep meeting notes\n---\n# Notes\n\nWrite the meeting notes after the call.\n")
+	commitAll(t, extra)
+	quietStdout(t)
+	if code := run([]string{"add", extra, "-g", "-y", "-a", "claude-code", "-a", "codex", "--copy"}); code != 0 {
+		t.Fatalf("add exit %d", code)
+	}
+	if got := e.emb.count(); got != embedded {
+		t.Fatalf("a failed model open embedded %d more texts", got-embedded)
+	}
+	m := e.manifest(t)
+	kept := map[string]bool{}
+	for _, key := range m.Scopes[find.HomeScope] {
+		info := m.Segments[key]
+		if info.Vectors == "fake-1" && !info.Stale && find.HasSegment(indexDir(e.home), key) {
+			kept[info.Pkg] = true
+		}
+	}
+	for pkg := range before {
+		if !kept[pkg] {
+			t.Fatalf("a failed model open lost the vector segment for %s: %+v", pkg, m.Segments)
+		}
+	}
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+	if len(notes) != 0 {
+		t.Fatal(notes)
+	}
+	resp := find.Search(idx, nil, "meeting notes", 10)
+	found := false
+	for _, hit := range resp.Results {
+		if hit.Skill == "do-notes" && hit.BM25Rank != nil {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the new skill is not searchable by keyword: %+v", resp.Results)
+	}
+}
+
+func TestReindexKeywordsRebuildsCorruptSegment(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	m := e.manifest(t)
+	var pkg, key string
+	for _, listed := range m.Scopes[find.HomeScope] {
+		info := m.Segments[listed]
+		if info.Vectors == "fake-1" {
+			pkg, key = info.Pkg, listed
+			break
+		}
+	}
+	if key == "" {
+		t.Fatal("sync wrote no vector segment")
+	}
+	path := filepath.Join(indexDir(e.home), "v1", "segments", key+".gob")
+	if err := os.WriteFile(path, []byte("not a gob"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	useEmbedder(t, func(string) (find.Embedder, string) {
+		t.Fatal("reindex --keywords opened the embedding model")
+		return nil, ""
+	})
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Rebuilt == 0 {
+		t.Fatalf("reindex --keywords: code %d data %s", code, raw)
+	}
+	again := e.manifest(t)
+	rebuilt := false
+	for _, listed := range again.Scopes[find.HomeScope] {
+		info := again.Segments[listed]
+		if info.Pkg == pkg && listed != key && info.Vectors == find.NoVectors && find.ValidSegment(indexDir(e.home), listed) {
+			rebuilt = true
+		}
+	}
+	if !rebuilt {
+		t.Fatalf("corrupt segment %s for %s was reused, not rebuilt: %+v", key, pkg, again.Segments)
+	}
+	if got := e.segmentFiles(t); got != 2 {
+		t.Fatalf("rebuilding the corrupt segment left %d files, want 2", got)
+	}
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+	if len(notes) != 0 || idx == nil {
+		t.Fatalf("load: idx nil=%v notes %v", idx == nil, notes)
+	}
+	if resp := find.Search(idx, nil, "manage my todo list", 10); len(resp.Results) == 0 {
+		t.Fatal("rebuilt index returned no hits")
+	}
+}
+
+func TestColdSearchIndexesOnlyInstalledSkills(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "find", "manage my todo list", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code != 0 || !env.OK {
+		t.Fatalf("cold search: code %d error %+v data %s", code, env.Error, raw)
+	}
+	for _, hit := range res.Results {
+		if hit.Skill == "do-review" || hit.Package == "docs" {
+			t.Fatalf("cold search indexed a skill that was never installed: %s", raw)
+		}
+	}
+	if got := indexedSkills(t, e.home, e.project); slices.Contains(got, "do-review") {
+		t.Fatalf("cold search wrote an uninstalled skill into the index: %v", got)
 	}
 }
 
@@ -553,6 +1093,66 @@ func TestProjectOverrideStaysInItsProject(t *testing.T) {
 	}
 	if got := indexedSkills(t, e.home, b); !slices.Equal(got, []string{"do-review"}) {
 		t.Fatalf("reindex in a undid b's override: %v", got)
+	}
+}
+
+func TestKeywordReindexKeepsGloballyInstalledSkill(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	disabled := e.project
+	write(t, projectConfigFile(disabled), "[components.tools]\nenabled = false\n[components.docs]\nenabled = false\n")
+	noNetwork(t)
+	old := newEmbedder
+	newEmbedder = func(string) (find.Embedder, string) { return nil, find.ReasonNoModel }
+	t.Cleanup(func() { newEmbedder = old })
+	homeSkills := func() []string {
+		t.Helper()
+		idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope})
+		if len(notes) != 0 {
+			t.Fatal(notes)
+		}
+		var names []string
+		if idx != nil {
+			for _, c := range idx.Chunks {
+				names = append(names, c.Skill)
+			}
+		}
+		slices.Sort(names)
+		return slices.Compact(names)
+	}
+	t.Chdir(disabled)
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json"); code != 0 {
+		t.Fatalf("reindex --keywords from the project that disabled tools: exit %d", code)
+	}
+	if got := homeSkills(); !slices.Contains(got, "do-todo") {
+		t.Fatalf("reindex --keywords from the disabling project left the home scope without the global skill: %v", got)
+	}
+	if err := os.RemoveAll(indexDir(e.home)); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(disabled)
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code != 0 || !env.OK {
+		t.Fatalf("cold search: code %d error %+v data %s", code, env.Error, raw)
+	}
+	seen := false
+	for _, hit := range res.Results {
+		if hit.Package == "tools" && hit.Skill == "do-todo" {
+			seen = true
+		}
+	}
+	if !seen {
+		t.Fatalf("cold search from the disabling project missed the global skill: %s", raw)
+	}
+	if got := homeSkills(); !slices.Contains(got, "do-todo") {
+		t.Fatalf("cold search from the disabling project left the home scope without the global skill: %v", got)
 	}
 }
 

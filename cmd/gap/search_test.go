@@ -3,10 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/edheltzel/gap/internal/find"
 )
 
 func TestSearchCatalogParsesRealCatalog(t *testing.T) {
@@ -210,6 +217,183 @@ func TestSearchPackagesMatchesExactID(t *testing.T) {
 	}
 	if second != "alpha" {
 		t.Fatalf("after the exact id, the earlier id that matches through its tag must come next, got %q:\n%s", second, stdout)
+	}
+}
+
+func TestSearchLocalUsesFind(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.index(t)
+	noNetwork(t)
+	const query = "manage my todo list"
+	findOut, _ := captureStd(t, func() {
+		if code := run([]string{"find", query}); code != 0 {
+			t.Errorf("find exit %d", code)
+		}
+	})
+	localOut, _ := captureStd(t, func() {
+		if code := run([]string{"search", "--local", query}); code != 0 {
+			t.Errorf("search --local exit %d", code)
+		}
+	})
+	if localOut != findOut || !strings.Contains(localOut, "1\ttools\tdo-todo\t") {
+		t.Fatalf("search --local must print gap find's output:\nfind:\n%s\nlocal:\n%s", findOut, localOut)
+	}
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", query, "--k", "1", "--format", "json")
+	found, _, findCode := agentRun(t, rootCmd(), "find", query, "--k", "1", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	_, findRaw := decodeData[findResult](t, found)
+	if code != findCode || raw != findRaw {
+		t.Fatalf("search --local json must equal gap find:\nfind (%d):\n%s\nlocal (%d):\n%s", findCode, findRaw, code, raw)
+	}
+	if code != 0 || !env.OK || env.Command != "gap search" || found.Command != "gap find" || res.Query != query || len(res.Results) != 1 || res.Results[0].Skill != "do-todo" || res.Results[0].Package != "tools" {
+		t.Fatalf("search --local json: code %d command %q data %s", code, env.Command, raw)
+	}
+}
+
+func TestSearchLocalDoesNotRewriteModel(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.index(t)
+	old := queryEmbedder
+	queryEmbedder = find.OpenEmbedderReadOnly
+	t.Cleanup(func() { queryEmbedder = old })
+	noNetwork(t)
+	dir := find.ModelDir(modelsDir(e.home))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	header := []byte(`{"embeddings":{"dtype":"F32","shape":[1,1],"data_offsets":[0,4]}`)
+	for len(header) < 4104-1 {
+		header = append(header, ' ')
+	}
+	header = append(header, '}')
+	body := binary.LittleEndian.AppendUint64(nil, uint64(len(header)))
+	body = append(body, header...)
+	body = append(body, 0, 0, 0, 0)
+	weights := filepath.Join(dir, "model.safetensors")
+	if err := os.WriteFile(weights, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tokenizer.json"), []byte(`{"model":{"type":"WordPiece"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	marker, err := json.Marshal(map[string]string{"revision": find.ModelRevision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "verified"), append(marker, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := shaOf(t, weights)
+	beforeScratch := gapModelScratch(t)
+	stdout, _ := captureStd(t, func() {
+		if code := run([]string{"search", "--local", "manage my todo list"}); code != 0 {
+			t.Errorf("search --local exit %d", code)
+		}
+	})
+	if !strings.Contains(stdout, "vector: off") || !strings.Contains(stdout, "1\ttools\tdo-todo\t") {
+		t.Fatalf("search --local with an unaligned model:\n%s", stdout)
+	}
+	if after := shaOf(t, weights); after != before {
+		t.Fatalf("search --local rewrote model.safetensors: %s -> %s", before, after)
+	}
+	if left := newGapModelScratch(t, beforeScratch); len(left) != 0 {
+		t.Fatalf("search --local left temp model copies: %v", left)
+	}
+	if entries, err := os.ReadDir(modelsDir(e.home)); err != nil || len(entries) != 1 || entries[0].Name() != find.ModelName {
+		t.Fatalf("search --local changed the models dir: %v %v", entries, err)
+	}
+}
+
+func gapModelScratch(t *testing.T) map[string]bool {
+	t.Helper()
+	entries, err := os.ReadDir(os.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "gap-model-") {
+			found[e.Name()] = true
+		}
+	}
+	return found
+}
+
+func newGapModelScratch(t *testing.T, before map[string]bool) []string {
+	t.Helper()
+	var left []string
+	for name := range gapModelScratch(t) {
+		if !before[name] {
+			left = append(left, name)
+		}
+	}
+	return left
+}
+
+func shaOf(t *testing.T, path string) string {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		t.Fatal(err)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func TestSearchWithoutLocalStaysCatalog(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	plain, stderr := captureStd(t, func() {
+		if code := run([]string{"search", "recall"}); code != 0 {
+			t.Errorf("plain search exit %d", code)
+		}
+	})
+	if strings.Contains(plain, "do-todo") || !strings.Contains(plain, "recall - ") || stderr != "" {
+		t.Fatalf("plain search changed:\n%s\nstderr %s", plain, stderr)
+	}
+}
+
+func TestSearchLocalValidation(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, args := range [][]string{
+		{"search", "--local"},
+		{"search", "--local", "   "},
+		{"search", "--k", "3"},
+		{"search", "--k", "3", "review"},
+	} {
+		env, _, code := agentRun(t, rootCmd(), append(args, "--format", "json")...)
+		if code != 1 || env.Error == nil || env.Error.Code != codeValidation || env.Error.Mutated || env.Error.Hint == "" {
+			t.Fatalf("%v: code %d env %+v", args, code, env)
+		}
+		if args[1] == "--local" && !strings.Contains(env.Error.Hint, "gap search --local <query>") {
+			t.Fatalf("%v hint = %q", args, env.Error.Hint)
+		}
+		if args[1] == "--k" && !strings.Contains(env.Error.Message, "--k needs --local") {
+			t.Fatalf("%v message = %q", args, env.Error.Message)
+		}
+	}
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "review", "--k", "0", "--format", "json")
+	if code != 1 || env.Error == nil || env.Error.Code != codeValidation || env.Error.Message != "--k must be at least 1" || !strings.Contains(env.Error.Hint, "gap search --local <query> --k 10") || !strings.Contains(env.Error.RetryCmd, "gap search --local review") || strings.Contains(env.Error.Hint+" "+env.Error.RetryCmd, "gap find") {
+		t.Fatalf("search --local --k 0: code %d env %+v", code, env)
+	}
+	dashed, _, dashCode := agentRun(t, rootCmd(), "search", "--local", "--k", "0", "--format", "json", "--", "-review")
+	if dashCode != 1 || dashed.Error == nil || !strings.Contains(dashed.Error.RetryCmd, "gap search --local") || !strings.HasSuffix(dashed.Error.RetryCmd, " -- -review") || strings.Contains(dashed.Error.RetryCmd, " --k ") {
+		t.Fatalf("search --local --k 0 -- -review: code %d env %+v", dashCode, dashed)
+	}
+	found, _, findCode := agentRun(t, rootCmd(), "find", "review", "--k", "0", "--format", "json")
+	if findCode != 1 || found.Error == nil || found.Error.Hint != "gap find <query> --k 10" || !strings.Contains(found.Error.RetryCmd, "gap find review") {
+		t.Fatalf("find --k 0: code %d env %+v", findCode, found)
+	}
+	foundDash, _, findDashCode := agentRun(t, rootCmd(), "find", "--k", "0", "--format", "json", "--", "-review")
+	if findDashCode != 1 || foundDash.Error == nil || !strings.HasSuffix(foundDash.Error.RetryCmd, " -- -review") || strings.Contains(foundDash.Error.RetryCmd, " --k ") {
+		t.Fatalf("find --k 0 -- -review: code %d env %+v", findDashCode, foundDash)
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatalf("validation wrote %v", entries)
 	}
 }
 

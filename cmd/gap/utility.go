@@ -1255,7 +1255,7 @@ func removeUtility(id string) error {
 	}
 	if err := dropFromIndex(home, id); err != nil {
 		msg := "search index: " + err.Error()
-		noteNext([]string{"gap reindex    " + msg})
+		noteNext([]string{"gap reindex --keywords    " + msg})
 		fmt.Fprintln(os.Stderr, msg)
 	}
 	slices.Sort(edited)
