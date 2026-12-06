@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -168,16 +169,147 @@ func dropSkillLockEntry(home, name string) error {
 	if _, ok := skills[name]; !ok {
 		return nil
 	}
-	delete(skills, name)
-	root["skills"], err = json.Marshal(skills)
+	next, err := dropSkillObject(b, name)
 	if err != nil {
 		return err
 	}
-	b, err = json.MarshalIndent(root, "", "  ")
+	return writeAtomic(path, string(next))
+}
+
+// dropSkillObject removes one skill object from the skills table and leaves every other byte as written.
+func dropSkillObject(raw []byte, name string) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return nil, errors.New("skills.sh lock: root must be an object")
+	}
+	for dec.More() {
+		key, _, err := jsonMember(dec, raw)
+		if err != nil {
+			return nil, err
+		}
+		valueAt, valueEnd, err := jsonValueSpan(dec, raw)
+		if err != nil {
+			return nil, err
+		}
+		if key != "skills" {
+			continue
+		}
+		next, err := dropJSONObjectMember(raw[valueAt:valueEnd], name)
+		if err != nil {
+			return nil, err
+		}
+		if bytes.Equal(next, raw[valueAt:valueEnd]) {
+			return raw, nil
+		}
+		return append(append(append([]byte{}, raw[:valueAt]...), next...), raw[valueEnd:]...), nil
+	}
+	return raw, nil
+}
+
+func dropJSONObjectMember(raw []byte, name string) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	tok, err := dec.Token()
+	if err != nil || tok != json.Delim('{') {
+		return nil, errors.New("skills.sh lock: skills must be an object")
+	}
+	for dec.More() {
+		key, keyAt, err := jsonMember(dec, raw)
+		if err != nil {
+			return nil, err
+		}
+		_, valueEnd, err := jsonValueSpan(dec, raw)
+		if err != nil {
+			return nil, err
+		}
+		if key != name {
+			continue
+		}
+		from, to := trimJSONMember(raw, keyAt, valueEnd)
+		return append(append([]byte{}, raw[:from]...), raw[to:]...), nil
+	}
+	return raw, nil
+}
+
+func jsonMember(dec *json.Decoder, raw []byte) (string, int, error) {
+	at := jsonTokenStart(dec, raw)
+	tok, err := dec.Token()
+	if err != nil {
+		return "", 0, err
+	}
+	key, ok := tok.(string)
+	if !ok {
+		return "", 0, errors.New("skills.sh lock: object key must be a string")
+	}
+	return key, at, nil
+}
+
+func jsonValueSpan(dec *json.Decoder, raw []byte) (int, int, error) {
+	at := jsonTokenStart(dec, raw)
+	if err := skipJSONValue(dec); err != nil {
+		return 0, 0, err
+	}
+	return at, int(dec.InputOffset()), nil
+}
+
+func jsonTokenStart(dec *json.Decoder, raw []byte) int {
+	i := int(dec.InputOffset())
+	for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t' || raw[i] == '\n' || raw[i] == '\r' || raw[i] == ',' || raw[i] == ':') {
+		i++
+	}
+	return i
+}
+
+func skipJSONValue(dec *json.Decoder) error {
+	tok, err := dec.Token()
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, string(b)+"\n")
+	delim, ok := tok.(json.Delim)
+	if !ok || (delim != '{' && delim != '[') {
+		return nil
+	}
+	open, close := delim, json.Delim('}')
+	if delim == '[' {
+		close = ']'
+	}
+	depth := 1
+	for depth > 0 {
+		tok, err = dec.Token()
+		if err != nil {
+			return err
+		}
+		switch tok {
+		case open:
+			depth++
+		case close:
+			depth--
+		}
+	}
+	return nil
+}
+
+func trimJSONMember(raw []byte, key, end int) (int, int) {
+	from := key
+	for from > 0 && raw[from-1] != '{' && raw[from-1] != ',' {
+		from--
+	}
+	to := end
+	for to < len(raw) && (raw[to] == ' ' || raw[to] == '\t' || raw[to] == '\n' || raw[to] == '\r') {
+		to++
+	}
+	if to < len(raw) && raw[to] == ',' {
+		to++
+		return from, to
+	}
+	if from > 0 && raw[from-1] == ',' {
+		return from - 1, end
+	}
+	for end < len(raw) && (raw[end] == ' ' || raw[end] == '\t' || raw[end] == '\n' || raw[end] == '\r') {
+		end++
+	}
+	return from, end
 }
 
 // planUninstall reads GAP's records and lists what uninstall would remove. It writes nothing.

@@ -1296,7 +1296,7 @@ func selectedEntries(c component, store, projectRoot string) []manifestEntry {
 	global, project := componentEntry(c, store), componentEntry(c, store)
 	global.Owner, project.Project = c.ID, projectRoot
 	for _, name := range c.Skills {
-		if !renderLoad(c, name, projectRoot) {
+		if !renderLoad(c, name, projectRoot) || c.SkillSet[name].Load == "off" {
 			continue
 		}
 		if c.ProjectOnly || c.SkillSet[name].Load == "project" {

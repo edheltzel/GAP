@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -37,6 +38,40 @@ func commitAll(t *testing.T, dir string) (commit, tree string) {
 	run("-c", "user.name=gap", "-c", "user.email=gap@example.com", "add", "-A")
 	run("-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit", "-q", "--allow-empty", "-m", "utility")
 	return run("rev-parse", "HEAD"), run("rev-parse", "HEAD^{tree}")
+}
+
+// S5: install writes a binary and a checkout, then stops. The lines it prints
+// last must name gap add, the command that gets a first skill onto the machine.
+func TestInstallScriptNamesAdd(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	stub := filepath.Join(dir, "stub.go")
+	write(t, stub, "package main\nimport \"fmt\"\nimport \"os\"\nfunc main() {\nswitch {\ncase len(os.Args) > 2 && os.Args[1] == \"env\" && os.Args[2] == \"GOBIN\":\nfmt.Println("+fmt.Sprintf("%q", bin)+")\ncase len(os.Args) > 2 && os.Args[1] == \"env\" && os.Args[2] == \"GOPATH\":\nfmt.Println("+fmt.Sprintf("%q", dir)+")\n}\n}\n")
+	if out, err := exec.Command("go", "build", "-o", filepath.Join(bin, "stub"), stub).CombinedOutput(); err != nil {
+		t.Fatalf("stub: %v\n%s", err, out)
+	}
+	for _, name := range []string{"go", "gap", "shasum", "curl", "git", "tar"} {
+		if err := os.Link(filepath.Join(bin, "stub"), filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	home := filepath.Join(dir, "home")
+	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "HOME="+home, "GOBIN="+bin, "GOENV=off", "SHELL=/bin/sh")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("S5: installer: %v\n%s", err, out)
+	}
+	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
+	tail := strings.Join(lines[max(0, len(lines)-6):], "\n")
+	if !strings.Contains(tail, "gap add") {
+		t.Fatalf("S5: the installer's final lines must name `gap add`:\n%s", tail)
+	}
 }
 
 func TestReadmeManifestExample(t *testing.T) {

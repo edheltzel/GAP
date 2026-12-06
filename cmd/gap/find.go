@@ -53,7 +53,6 @@ func reindexCmd() *cobra.Command {
 	var noModel bool
 	cmd := &cobra.Command{
 		Use:     "reindex",
-		Hidden:  true,
 		Example: "  gap reindex\n  gap reindex --no-model",
 		Short:   "Rebuild the local search index for gap find",
 		Long: `reindex rebuilds ~/.gap/index from the installed skills, reusing every unchanged
@@ -371,6 +370,9 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				if root == "" && e.Project != "" {
 					continue
 				}
+				if _, err := os.Stat(c.Store); errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
 				key, err := place(id, pin, e)
 				if err != nil {
 					return nil, nil, err
@@ -643,7 +645,7 @@ func runFind(query string, k int) error {
 	}
 	idx, notes := find.Load(indexDir(home), []string{find.HomeScope, find.ProjectScope(projectRoot)})
 	if idx == nil || len(idx.Chunks) == 0 {
-		msg := "No search index yet. Run gap reindex to build it."
+		msg := "No search index yet. Run gap reindex to build it. gap find searches installed skills only; gap search finds one to install."
 		if len(notes) > 0 {
 			msg = "The search index cannot be read (" + strings.Join(notes, "; ") + "). Run gap reindex to rebuild it."
 		}

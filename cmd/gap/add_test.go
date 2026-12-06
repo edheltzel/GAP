@@ -22,7 +22,7 @@ func TestParseAddArgs(t *testing.T) {
 		{args: []string{"o/r", "--copy=true"}, err: "--copy does not take a value"},
 		{args: []string{"o/r", "-a", "-y"}, err: "-a requires an agent name"},
 		{args: []string{"o/r", "--all", "-s", "x"}, source: "o/r", agents: []string{"*"}, skills: []string{"*"}, yes: true},
-		{args: []string{"o/r", "--bogus"}, source: "o/r"},
+		{args: []string{"o/r", "--bogus"}, err: "unknown flag --bogus; did you mean --local?"},
 		{args: []string{"--", "-g"}, source: "-g"},
 		{args: []string{"-gy", "o/r", "-a=codex"}, source: "o/r", agents: []string{"codex"}, global: true, yes: true},
 		{args: []string{"o/r", "-gy"}, source: "o/r", global: true, yes: true},
@@ -496,13 +496,13 @@ func TestAddReAddVerifiesTheStore(t *testing.T) {
 func TestAddKeepsTheSelectedSkill(t *testing.T) {
 	e := newUtilityEnv(t, "")
 	webDesignRemote(t, e)
-	write(t, filepath.Join(e.remote, "skills", "web-lower", "SKILL.md"), "---\nname: web-design\ndescription: lowercase twin\n---\n")
+	write(t, filepath.Join(e.remote, "skills", "web-lower", "SKILL.md"), "---\nname: Web-Design\ndescription: lowercase twin\n---\n")
 	commitAll(t, e.remote)
 	quietStdout(t)
 	if code := run([]string{"add", e.remote, "-g", "-y", "-a", "claude-code", "-s", "Web Design", "-s", "web-design"}); code != 1 {
 		t.Fatalf("two skills for one folder exited %d", code)
 	}
-	if code := run([]string{"add", e.remote, "-g", "-y", "-a", "claude-code", "-s", "web-design"}); code != 0 {
+	if code := run([]string{"add", e.remote, "-g", "-y", "-a", "claude-code", "--skill", "web-design"}); code != 0 {
 		t.Fatalf("add exited %d", code)
 	}
 	if got := readString(t, filepath.Join(e.home, ".claude", "skills", "web-design", "SKILL.md")); !strings.Contains(got, "lowercase twin") {

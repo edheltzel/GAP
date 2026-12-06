@@ -1,0 +1,486 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A package set to enabled = false is left out of every sync, and gap update
+// must not install its skills either: disabling only skips installation while
+// the package stays available to list, update, and remove. An update that finds
+// the skill missing currently puts it back.
+func TestUpdateDoesNotInstallDisabledPackage(t *testing.T) {
+	e := newUtilityEnv(t, declarativeUtility)
+	quietStdout(t)
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+		t.Fatal(err)
+	}
+	config := userConfigFile(e.home)
+	write(t, config, strings.Replace(readString(t, config), "[components.util]\n", "[components.util]\nenabled = false\n", 1))
+	for _, dir := range skillDirs(e.home, "util-skill") {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := updateUtilities("util"); err != nil {
+		t.Fatalf("updating a disabled package: %v", err)
+	}
+	for _, dir := range skillDirs(e.home, "util-skill") {
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			t.Fatalf("gap update reinstalled %s for a package set to enabled = false: %v", dir, err)
+		}
+	}
+}
+
+// gap search matches an id, a tag, or a description. A query that names one
+// field must not also match a different entry just because that word appears
+// inside another field's longer word.
+func TestSearchMatchesWholeWords(t *testing.T) {
+	entries := []catalogEntry{
+		{ID: "review", Description: "reviews a diff"},
+		{ID: "preview", Description: "shows a plan"},
+	}
+	var got []string
+	for _, e := range searchCatalog(entries, "review") {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, ",") != "review" {
+		t.Fatalf("gap search %q matched %v; a query must match a whole word, not a substring of another id", "review", got)
+	}
+}
+
+// The skills.sh lock is the user's. Adopting one skill removes only that
+// skill's entry; every other entry, its key text, and the file's own formatting
+// stay byte for byte. Rewriting the object reorders keys and reformats it.
+func TestAdoptSkillKeepsLockBytes(t *testing.T) {
+	home, store := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	write(t, filepath.Join(store, "skills", "same", "SKILL.md"), "pinned\n")
+	skillsShInstall(t, home, "same", "pinned\n")
+	lock := "{\n  \"version\": 3,\n  \"skills\": {\n    \"unrelated\": {\"source\": \"someone/else\", \"skillFolderHash\": \"abc\"},\n    \"same\": {\"source\": \"a/b\"}\n  },\n  \"dismissed\": {\"x\": true}\n}\n"
+	write(t, skillLockPath(home), lock)
+	entry := manifestEntry{Source: "github.com/a/b", Skills: []string{"same"}, Path: store, Owner: "ab"}
+	if err := adoptSkill(home, entry, "same"); err != nil {
+		t.Fatal(err)
+	}
+	got := readString(t, skillLockPath(home))
+	want := "{\n  \"version\": 3,\n  \"skills\": {\n    \"unrelated\": {\"source\": \"someone/else\", \"skillFolderHash\": \"abc\"}\n  },\n  \"dismissed\": {\"x\": true}\n}\n"
+	if got != want {
+		t.Fatalf("adopting one skill rewrote the skills.sh lock:\ngot  %q\nwant %q", got, want)
+	}
+}
+
+// With a terminal, drift review asks keep, take source, or skip. Enter submits
+// the answer, and an empty answer is not a choice: it must ask again. An empty
+// answer currently counts as skip, so one blank line marks the skill skipped
+// and makes the sync fail.
+func TestDriftEmptyAnswerAsksAgain(t *testing.T) {
+	home, store := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	write(t, filepath.Join(store, "skills", "do-todo", "SKILL.md"), "pinned\n")
+	write(t, filepath.Join(skillDirs(home, "do-todo")[0], "SKILL.md"), "edited\n")
+	write(t, filepath.Join(skillDirs(home, "do-todo")[1], "SKILL.md"), "edited\n")
+	oldIn, oldTerm := os.Stdin, termReady
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.WriteString("\nt\n"); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	os.Stdin, termReady = r, func() bool { return true }
+	t.Cleanup(func() { os.Stdin, termReady = oldIn, oldTerm })
+	entry := manifestEntry{Source: "github.com/a/b", Skills: []string{"do-todo"}, Path: store, Owner: "tools"}
+	ok, driftErr := checkDrift(home, []manifestEntry{entry})
+	if driftErr != nil || !ok {
+		t.Fatalf("a blank line before take source must be asked again, not taken as skip: ok=%v err=%v", ok, driftErr)
+	}
+	if got := readString(t, filepath.Join(skillDirs(home, "do-todo")[0], "SKILL.md")); got != "pinned\n" {
+		t.Fatalf("take source never ran; installed copy is %q", got)
+	}
+}
+
+// A skill selected with load = "off" is not installed by sync or restore.
+// Status uses that same selection, so it must not report the skill as drifted
+// or name it in the repair list.
+func TestStatusOmitsSkillTurnedOff(t *testing.T) {
+	home, repo := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	isolateHarnesses(t)
+	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
+	commit, tree := gitFixture(t, repo, "pinned\n")
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n[components.tools]\nrepo = \""+repo+"\"\nref = \"master\"\nnames = [\"do-todo\"]\n")
+	write(t, filepath.Join(repo, "gap.lock"), "")
+	if err := writeLock(repo, lockFile{Components: map[string]lockEntryM1{"tools": {Ref: "master", Commit: commit, Tree: tree}}}); err != nil {
+		t.Fatal(err)
+	}
+	readyEnvReviewDistro(t, repo)
+	write(t, userConfigFile(home), "[components.tools.skills.do-todo]\nload = \"off\"\n")
+	var code int
+	out, _ := captureStd(t, func() { code = run([]string{"status"}) })
+	if code != 0 || strings.Contains(out, "do-todo") || strings.Contains(out, "drift=1") {
+		t.Fatalf("a skill set to load = \"off\" must not be reported as drift: exit=%d\n%s", code, out)
+	}
+}
+
+// gap find searches the skills installed for this machine and the current
+// project. A skill whose load is "off" is not installed, so it must not come
+// back as a result after the index is rebuilt.
+func TestFindSkipsSkillTurnedOff(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	write(t, userConfigFile(e.home), "[components.tools.skills.do-todo]\nload = \"off\"\n")
+	e.sync(t)
+	var code int
+	out, _ := captureStd(t, func() { code = run([]string{"find", "pinned"}) })
+	if code == 0 && strings.Contains(out, "do-todo") {
+		t.Fatalf("gap find returned a skill whose load is \"off\":\n%s", out)
+	}
+}
+
+// --skill names the skills to install. Two different skills that both match the
+// same name is a mistake, not a request for both: the command must stop and
+// name them instead of installing the two.
+func TestAddRefusesAmbiguousSkillName(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	if err := os.RemoveAll(filepath.Join(e.remote, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	body := func(name string) string { return "---\nname: " + name + "\ndescription: test\n---\n" }
+	write(t, filepath.Join(e.remote, "skills", "alpha", "SKILL.md"), body("Web Design"))
+	write(t, filepath.Join(e.remote, "skills", "beta", "SKILL.md"), body("web design"))
+	commitAll(t, e.remote)
+	err := runAdd(addGlobalArgs(e.remote, "--skill", "web-design"))
+	for _, dir := range skillDirs(e.home, "web-design") {
+		if _, statErr := os.Lstat(dir); !os.IsNotExist(statErr) {
+			t.Fatalf("an ambiguous --skill installed %s instead of stopping", dir)
+		}
+	}
+	if err == nil {
+		t.Fatal("--skill web-design installed both skills that match that name")
+	}
+	for _, name := range []string{"Web Design", "web-design"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Fatalf("the refusal must name both matching skills, got: %v", err)
+		}
+	}
+}
+
+// A drifted skill is one the user edited. gap restore replaces only those, and
+// it says when nothing needs repair. A skill that was never installed is
+// missing, not drifted, so a restore of a clean machine must report nothing to
+// restore and must not create it.
+func TestRestoreLeavesMissingSkill(t *testing.T) {
+	home, repo := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
+	commit, tree := gitFixture(t, repo, "pinned\n")
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n[components.tools]\nrepo = \""+repo+"\"\nref = \"master\"\nnames = [\"do-todo\"]\n")
+	if err := writeLock(repo, lockFile{Components: map[string]lockEntryM1{"tools": {Ref: "master", Commit: commit, Tree: tree}}}); err != nil {
+		t.Fatal(err)
+	}
+	readyEnvReviewDistro(t, repo)
+	var code int
+	out, _ := captureStd(t, func() { code = run([]string{"restore"}) })
+	if code != 0 || !strings.Contains(out, "Nothing to restore") {
+		t.Fatalf("restore of a machine with no installed skills must report nothing to restore: exit=%d\n%s", code, out)
+	}
+	for _, dir := range skillDirs(home, "do-todo") {
+		if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+			t.Fatalf("restore installed %s, which was missing rather than drifted", dir)
+		}
+	}
+}
+
+// helpText is the text a newcomer reads from `gap <args...>`, help and errors together.
+func helpText(t *testing.T, args ...string) string {
+	t.Helper()
+	buf := new(bytes.Buffer)
+	cmd := rootCmd()
+	cmd.SetOut(buf)
+	cmd.SetErr(buf)
+	cmd.SetArgs(args)
+	_ = cmd.Execute()
+	return buf.String()
+}
+
+func indexOf(s, sub string) int {
+	return strings.Index(s, sub)
+}
+
+// S1: gap search is how a newcomer finds a skill. Its help must say it searches
+// skills.sh, and a query must print a gap add line for a skill, not only a package.
+func TestSearchHelpAndResultsNameSkills(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "search", "--help")
+		if !strings.Contains(help, "skills.sh") {
+			t.Fatalf("S1: gap search --help must say it searches skills.sh:\n%s", help)
+		}
+	})
+	var gotQuery string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotQuery = r.URL.Query().Get("q")
+		if gotQuery != "web design" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"skills":[{"id":"vercel-labs/agent-skills/web-design-guidelines","source":"vercel-labs/agent-skills","skillId":"web-design-guidelines","name":"Web Design Guidelines","installs":100}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	old := skillSearchURL
+	skillSearchURL = srv.URL
+	t.Cleanup(func() { skillSearchURL = old })
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"search", "web design"}) })
+	hits, err := searchSkills(context.Background(), "web design", 20)
+	if err != nil || gotQuery != "web design" || len(hits) != 1 || hits[0].Source != "vercel-labs/agent-skills" || hits[0].Skill != "web-design-guidelines" {
+		t.Fatalf("S1: `gap search` must ask the skills.sh stub for %q and the stub must return vercel-labs/agent-skills web-design-guidelines, got query %q hits %+v: %v", "web design", gotQuery, hits, err)
+	}
+	if code != 0 || !strings.Contains(stdout, "gap add vercel-labs/agent-skills --skill web-design-guidelines") {
+		t.Fatalf("S1: `gap search %q` must print `gap add vercel-labs/agent-skills --skill web-design-guidelines`, got %d:\n%s%s", "web design", code, stdout, stderr)
+	}
+}
+
+// S2: a skills.sh page URL is a skill the newcomer already found. The refusal
+// must hand back the gap add command for that owner, repo, and skill.
+func TestSkillsShURLPrintsAddCommand(t *testing.T) {
+	const page = "https://skills.sh/vercel-labs/agent-skills/web-design"
+	_, err := parseSkillSource(page, "/cwd")
+	if err == nil || !strings.Contains(err.Error(), "gap add vercel-labs/agent-skills --skill web-design") {
+		t.Fatalf("S2: the error for %s must contain `gap add vercel-labs/agent-skills --skill web-design`: %v", page, err)
+	}
+}
+
+// S5: the first screen must point at adding a skill before it points at sync,
+// because sync on a fresh home installs nothing.
+func TestFirstScreenNamesAddBeforeSync(t *testing.T) {
+	help := helpText(t, "--help")
+	addAt, syncAt := indexOf(help, "gap add"), indexOf(help, "gap sync")
+	if addAt < 0 || syncAt < 0 || addAt > syncAt {
+		t.Fatalf("S5: gap --help must name `gap add` before `gap sync` (add at %d, sync at %d):\n%s", addAt, syncAt, help)
+	}
+}
+
+// S6: adoption of an existing skills.sh copy is invisible. gap add --help must
+// say it happens, and the drift line must name gap restore instead of "take".
+func TestAddHelpAndDriftNameSkillsSh(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "add", "--help")
+		if !strings.Contains(help, "skills.sh") {
+			t.Fatalf("S6: gap add --help must say what happens to an existing skills.sh copy:\n%s", help)
+		}
+	})
+	home, store := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	write(t, filepath.Join(store, "skills", "do-todo", "SKILL.md"), "pinned\n")
+	write(t, filepath.Join(skillDirs(home, "do-todo")[0], "SKILL.md"), "edited\n")
+	write(t, skillLockPath(home), `{"skills":{"do-todo":{"source":"owner/tools"}}}`)
+	entry := manifestEntry{Source: "github.com/a/b", Skills: []string{"do-todo"}, Path: store, Owner: "tools"}
+	_, stderr := captureStd(t, func() { _, _ = checkDrift(home, []manifestEntry{entry}) })
+	if !strings.Contains(stderr, "gap restore") {
+		t.Fatalf("S6: the skills.sh drift line must name `gap restore`:\n%s", stderr)
+	}
+}
+
+// S7: two install layouts share one name. gap add --help must show both folders
+// and the id --agent accepts.
+func TestAddHelpListsSkillFolders(t *testing.T) {
+	help := helpText(t, "add", "--help")
+	for _, want := range []string{"~/.agents/skills", "~/.claude/skills", "claude-code"} {
+		if !strings.Contains(help, want) {
+			t.Fatalf("S7: gap add --help must list %s next to the other skill folders and the --agent id:\n%s", want, help)
+		}
+	}
+}
+
+// S9: "drift" is undefined where it appears. The prompt must show the path and
+// name gap restore, and gap status --help must say what drift means.
+func TestDriftPromptAndStatusHelp(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "status", "--help")
+		if !strings.Contains(help, "differs from the locked version") {
+			t.Fatalf("S9: gap status --help must explain drift as `differs from the locked version`:\n%s", help)
+		}
+	})
+	home, store := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	write(t, filepath.Join(store, "skills", "do-todo", "SKILL.md"), "pinned\n")
+	write(t, filepath.Join(skillDirs(home, "do-todo")[0], "SKILL.md"), "edited\n")
+	write(t, filepath.Join(skillDirs(home, "do-todo")[1], "SKILL.md"), "edited\n")
+	oldIn, oldTerm := os.Stdin, termReady
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.WriteString("s\n"); err != nil {
+		t.Fatal(err)
+	}
+	w.Close()
+	os.Stdin, termReady = r, func() bool { return true }
+	t.Cleanup(func() { os.Stdin, termReady = oldIn, oldTerm })
+	entry := manifestEntry{Source: "github.com/a/b", Skills: []string{"do-todo"}, Path: store, Owner: "tools"}
+	stdout, _ := captureStd(t, func() { _, _ = checkDrift(home, []manifestEntry{entry}) })
+	dest := skillDirs(home, "do-todo")[0]
+	prompt := ""
+	for _, line := range strings.Split(stdout, "\n") {
+		if strings.Contains(line, "[k]") {
+			prompt = line
+			break
+		}
+	}
+	if !strings.Contains(prompt, dest) || !strings.Contains(prompt, "gap restore") {
+		t.Fatalf("S9: the drift prompt itself must contain the destination %s and `gap restore`:\n%s", dest, prompt)
+	}
+}
+
+// S10: gap remove takes the whole package out of every project. Its help must
+// say so, and an unknown id must point at gap list in the human error.
+func TestRemoveHelpAndUnknownID(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "remove", "--help")
+		if !strings.Contains(help, "every project") {
+			t.Fatalf("S10: gap remove --help must say it removes the package from every project:\n%s", help)
+		}
+	})
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	isolateHarnesses(t)
+	stdout, stderr := captureStd(t, func() { _ = run([]string{"remove", "nosuch"}) })
+	if !strings.Contains(stdout+stderr, "gap list") {
+		t.Fatalf("S10: `gap remove nosuch` must print `gap list`:\nstdout: %s\nstderr: %s", stdout, stderr)
+	}
+}
+
+// S11: a local folder is locked at a commit, which --help never says. The error
+// for a folder outside git already names git (add.go), so only the help is a hole.
+func TestAddHelpAndLocalFolder(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "add", "--help")
+		if !strings.Contains(help, "current commit") {
+			t.Fatalf("S11: gap add --help must say a local folder is locked at its current commit:\n%s", help)
+		}
+	})
+	t.Run("git", func(t *testing.T) {
+		home, dir := t.TempDir(), t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("XDG_STATE_HOME", "")
+		t.Chdir(home)
+		var code int
+		out, errOut := captureStd(t, func() { code = run([]string{"add", dir}) })
+		if code == 0 || !strings.Contains(out+errOut, "is not inside a git repository") {
+			t.Fatalf("S11: `gap add %s` must exit non-zero and say it is not inside a git repository, got %d:\n%s%s", dir, code, out, errOut)
+		}
+		entries, err := os.ReadDir(home)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("S11: `gap add` of a folder outside git wrote into the throwaway home %s: %v", home, entries)
+		}
+	})
+}
+
+// S12: gap find only searches installed skills, and only after gap reindex,
+// which the first screen hides. The no-index message must point at gap search,
+// and gap --help must list reindex.
+func TestFindNoIndexAndHelp(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "--help")
+		if !strings.Contains(help, "reindex") {
+			t.Fatalf("S12: gap --help must list reindex:\n%s", help)
+		}
+	})
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	isolateHarnesses(t)
+	if _, err := git(home, "init", "-q", "-b", "master"); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(home)
+	stdout, stderr := captureStd(t, func() { _ = run([]string{"find", "review my PR"}) })
+	if !strings.Contains(stdout+stderr, "gap search") {
+		t.Fatalf("S12: `gap find` with no index must print `gap search`:\nstdout: %s\nstderr: %s", stdout, stderr)
+	}
+}
+
+// S13: the file says components and the manifest says gap-utility.toml, while
+// the newcomer is told the word is package. gap help concepts must join them.
+func TestConceptsJoinsFileWords(t *testing.T) {
+	help := helpText(t, "help", "concepts")
+	for _, legend := range []string{"components` and `utilities` mean package", "gap-utility.toml` is the package file"} {
+		if !strings.Contains(help, legend) {
+			t.Fatalf("S13: gap help concepts must say `%s`:\n%s", legend, help)
+		}
+	}
+}
+
+// S14: a missing skill name lists the names and stops, with no copy-paste
+// command, and gap add --help never says that -y installs every skill.
+func TestMissingSkillPrintsAddLine(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
+		help := helpText(t, "add", "--help")
+		entry := ""
+		for _, line := range strings.Split(help, "\n") {
+			if strings.Contains(line, "--yes") {
+				entry = line
+				break
+			}
+		}
+		if !strings.Contains(entry, "-y") || !strings.Contains(entry, "installs every skill") {
+			t.Fatalf("S14: the -y entry in gap add --help must say -y installs every skill:\n%s", entry)
+		}
+	})
+	e := newUtilityEnv(t, "")
+	if err := os.Remove(filepath.Join(e.remote, utilityManifestName)); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(e.remote, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.remote, "skills", "web-design-guidelines", "SKILL.md"), "---\nname: web-design-guidelines\ndescription: test\n---\n")
+	commitAll(t, e.remote)
+	err := runAdd(addGlobalArgs(e.remote, "--skill", "web-design"))
+	if err == nil || !strings.Contains(err.Error(), "gap add "+e.remote+" --skill web-design-guidelines") {
+		t.Fatalf("S14: the error for --skill web-design must contain `gap add <source> --skill web-design-guidelines`: %v", err)
+	}
+}
+
+// S15: a misspelled skill query with no skills.sh hit must say so and point at
+// the next step, through the real CLI rather than the catalog helper.
+func TestHumanSearchPrintsHint(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"skills":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	old := skillSearchURL
+	skillSearchURL = srv.URL
+	t.Cleanup(func() { skillSearchURL = old })
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"search", "revieew"}) })
+	out := stdout + stderr
+	if code == 0 || !strings.Contains(out, "No skill matches") || !strings.Contains(out, "gap search") || !strings.Contains(out, "no query") {
+		t.Fatalf("S15: `gap search revieew` must exit non-zero and print the did-you-mean next step to run `gap search` with no query:\n%s", out)
+	}
+}
+
+// S4: an unknown flag is a typo, not a source. The command must stop and name
+// the real flag instead of treating the next word as the package.
+func TestAddUnknownFlagNamesSkill(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Chdir(home)
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"add", "--skil", "foo", "owner/repo"}) })
+	out := stdout + stderr
+	if code == 0 || !strings.Contains(out, "--skill") {
+		t.Fatalf("S4: `gap add --skil foo owner/repo` must exit non-zero and its output must contain `--skill`, got %d:\n%s", code, out)
+	}
+}

@@ -190,8 +190,21 @@ func driftCount(e manifestEntry, home, name string, record bool, git *gitInitCac
 		before = destPrints(src, dests, git)
 	}
 	wants := map[bool]string{}
+	present := false
+	for _, d := range dests {
+		if _, err := os.Lstat(d.Dir); err == nil {
+			present = true
+			break
+		}
+	}
 	n := 0
 	for _, d := range dests {
+		if _, err := os.Lstat(d.Dir); errors.Is(err, os.ErrNotExist) {
+			if e.Project != "" || present {
+				n++
+			}
+			continue
+		}
 		if !record && skillPrintMatches(e, src, name, d, git) {
 			continue
 		}
@@ -394,7 +407,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 			if e.Project == "" {
 				if skills, err := readSkillLock(home); err == nil {
 					if locked, found := skills[name]; found {
-						fmt.Fprintf(os.Stderr, "Skill %s was installed by skills.sh from %s; take source moves it to %s\n", name, lockLabel(locked), cmp.Or(e.Owner, e.Source))
+						fmt.Fprintf(os.Stderr, "Skill %s was installed by skills.sh from %s; gap restore replaces it with the locked copy from %s\n", name, lockLabel(locked), cmp.Or(e.Owner, e.Source))
 					}
 				}
 			}
@@ -412,8 +425,27 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 						fmt.Println("Missing skill destination: " + d.Dir)
 					}
 				}
-				fmt.Printf("%s: [k]eep installed, [t]ake source, [s]kip? ", name)
-				choice = strings.ToLower(strings.TrimSpace(stdinLine()))
+				shown := ""
+				for _, d := range dests {
+					if _, err := os.Stat(d.Dir); err == nil {
+						shown = d.Dir
+						break
+					}
+				}
+				prompt := fmt.Sprintf("Installed copy of %s differs from the locked version at %s. gap restore replaces it. [k]eep installed, [t]ake source, [s]kip? ", name, shown)
+				for {
+					fmt.Print(prompt)
+					line, err := stdinAnswer()
+					if err != nil {
+						choice = "s"
+						break
+					}
+					choice = strings.ToLower(strings.TrimSpace(line))
+					if choice != "" || !termReady() {
+						break
+					}
+					fmt.Println("Answer k, t, or s.")
+				}
 			})
 			switch choice {
 			case "k":
@@ -487,6 +519,9 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 	}
 	for _, d := range dests {
 		if _, err := os.Lstat(d.Dir); errors.Is(err, os.ErrNotExist) {
+			if err := os.MkdirAll(filepath.Dir(d.Dir), 0o755); err != nil {
+				return nil, errors.Join(err, restore())
+			}
 			continue
 		} else if err != nil {
 			return nil, errors.Join(err, restore())

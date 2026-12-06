@@ -361,6 +361,29 @@ func TestUninstallRejectsUnreadableOrMalformedSkillLock(t *testing.T) {
 	}
 }
 
+func TestDropSkillLockEntryKeepsSeparators(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	original := "{\n  \"skills\": {\n    \"alpha\": {\"source\": \"example/alpha\"},\n    \"beta\": {\"source\": \"example/beta\"},\n    \"gamma\": {\"source\": \"example/gamma\"}\n  }\n}\n"
+	want := map[string]string{
+		"alpha": "{\n  \"skills\": {\n    \"beta\": {\"source\": \"example/beta\"},\n    \"gamma\": {\"source\": \"example/gamma\"}\n  }\n}\n",
+		"beta":  "{\n  \"skills\": {\n    \"alpha\": {\"source\": \"example/alpha\"},\n    \"gamma\": {\"source\": \"example/gamma\"}\n  }\n}\n",
+		"gamma": "{\n  \"skills\": {\n    \"alpha\": {\"source\": \"example/alpha\"},\n    \"beta\": {\"source\": \"example/beta\"}\n  }\n}\n",
+	}
+	for _, name := range []string{"alpha", "beta", "gamma"} {
+		t.Run(name, func(t *testing.T) {
+			write(t, path, original)
+			if err := dropSkillLockEntry(home, name); err != nil {
+				t.Fatal(err)
+			}
+			if got := readString(t, path); got != want[name] {
+				t.Fatalf("removing %s joined the next entry onto the previous line:\n got %q\nwant %q", name, got, want[name])
+			}
+		})
+	}
+}
+
 func TestDropSkillLockEntryPreservesForeignRecordsAndErrors(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", "")

@@ -195,6 +195,7 @@ func parseAddArgs(args []string) (addOptions, error) {
 		}
 		f, known := addFlagNamed(t.name)
 		if !known {
+			errs = append(errs, fmt.Errorf("unknown flag %s; did you mean --%s?", t.raw, nearestAddFlag(t.name)))
 			continue
 		}
 		if f.kind == "bool" {
@@ -267,6 +268,37 @@ func parseAddArgs(args []string) (addOptions, error) {
 		opts.Skills, opts.Agents, opts.Yes = []string{"*"}, []string{"*"}, true
 	}
 	return opts, errors.Join(errs...)
+}
+
+// nearestAddFlag is the real flag name closest to a typo, so the error can name it.
+func nearestAddFlag(name string) string {
+	best, score := "skill", len(name)+3
+	for _, f := range addFlags {
+		if d := flagDistance(name, f.name); d < score {
+			best, score = f.name, d
+		}
+	}
+	return best
+}
+
+func flagDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(cur[j-1]+1, prev[j]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
 }
 
 func runAdd(args []string) error {
@@ -871,6 +903,23 @@ func (r *addRun) chooseSkills() error {
 		selected = r.skills
 		logChosenSkills(out, selected)
 	case len(opts.Skills) > 0:
+		for _, requested := range opts.Skills {
+			var exact, named []string
+			for _, s := range r.skills {
+				if strings.EqualFold(s.Name, requested) {
+					exact = append(exact, s.Name)
+				}
+				if normalizeSkillName(s.Name) == normalizeSkillName(requested) {
+					named = append(named, s.Name)
+				}
+			}
+			if len(exact) == 0 && len(named) > 1 {
+				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(named, ", "))
+			}
+			if len(exact) > 1 {
+				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(exact, ", "))
+			}
+		}
 		selected = filterSkills(r.skills, opts.Skills)
 		if opts.JSON {
 			for _, requested := range opts.Skills {
@@ -882,7 +931,7 @@ func (r *addRun) chooseSkills() error {
 		if len(selected) == 0 {
 			var names []string
 			for _, s := range r.skills {
-				names = append(names, "  - "+s.Name)
+				names = append(names, "  - "+s.Name+"\n    gap add "+opts.Source+" --skill "+s.Name)
 			}
 			return fmt.Errorf("No matching skills found for: %s\nAvailable skills:\n%s", strings.Join(opts.Skills, ", "), strings.Join(names, "\n"))
 		}
@@ -912,17 +961,19 @@ func (r *addRun) chooseSkills() error {
 	if opts.Rename != "" && len(selected) != 1 {
 		return fmt.Errorf("--rename installs one skill under a new name, but %d skills were selected.\nPick one skill with --skill <name> or <source>@<skill>.", len(selected))
 	}
+	chosen := make([]addSkill, 0, len(selected))
 	for _, s := range selected {
 		name := s.Name
 		if r.manifest == nil {
 			name = sanitizeName(s.Name)
 		}
 		install := cmp.Or(opts.Rename, name)
-		if i := slices.IndexFunc(r.chosen, func(c addSkill) bool { return c.install == install }); i >= 0 {
-			return fmt.Errorf("skills %q and %q both install as %s; select one of them, or install one under another name with --rename", r.chosen[i].Name, s.Name, install)
+		if i := slices.IndexFunc(chosen, func(c addSkill) bool { return c.install == install }); i >= 0 {
+			return fmt.Errorf("skills %q and %q both install as %s; select one of them, or install one under another name with --rename", chosen[i].Name, s.Name, install)
 		}
-		r.chosen = append(r.chosen, addSkill{discoveredSkill: s, install: install})
+		chosen = append(chosen, addSkill{discoveredSkill: s, install: install})
 	}
+	r.chosen = append(r.chosen, chosen...)
 	return nil
 }
 

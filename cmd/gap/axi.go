@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,6 +52,15 @@ type axiError struct {
 }
 
 func (e *axiError) Error() string { return e.Message }
+
+func writeHumanError(w io.Writer, err error) {
+	var ae *axiError
+	if errors.As(err, &ae) && ae.Hint != "" {
+		fmt.Fprintf(w, "%s. %s\n", err.Error(), ae.Hint)
+		return
+	}
+	fmt.Fprintln(w, err)
+}
 
 func notFoundf(format string, args ...any) error {
 	return &axiError{Code: codeNotFound, Message: fmt.Sprintf(format, args...), Hint: "gap list shows the id of every package", RetryCmd: listRetry()}
@@ -670,14 +680,29 @@ type searchMatch struct {
 	Add         string `json:"add"`
 }
 
-func searchAgent(args []string) error {
+func searchAgent(args []string, packages bool) error {
 	query := strings.Join(args, " ")
+	if !packages && strings.TrimSpace(query) != "" {
+		hits, err := searchSkills(context.Background(), query, 20)
+		if err != nil {
+			return err
+		}
+		if len(hits) == 0 {
+			return &axiError{Code: codeNotFound, Message: fmt.Sprintf("No skill matches %q.", query), Hint: "gap search with no query lists the known packages", RetryCmd: retryCmd("search")}
+		}
+		rows := make([]searchMatch, 0, len(hits))
+		for _, h := range hits {
+			rows = append(rows, searchMatch{ID: h.Skill, Description: h.Name, Add: "gap add " + h.Source + " --skill " + h.Skill})
+		}
+		setResult(&searchData{Query: query, Matches: rows})
+		return nil
+	}
 	matches, distroIDs, err := searchMatches(query)
 	if err != nil {
 		return err
 	}
 	if len(matches) == 0 {
-		return &axiError{Code: codeNotFound, Message: fmt.Sprintf("No package matches %q.", query), Hint: "gap search with no query lists the whole catalog", RetryCmd: retryCmd("search")}
+		return &axiError{Code: codeNotFound, Message: fmt.Sprintf("No package matches %q.", query), Hint: "gap search with no query lists the known packages", RetryCmd: retryCmd("search")}
 	}
 	data := &searchData{Query: query, Matches: []searchMatch{}}
 	for _, e := range matches {
@@ -703,6 +728,9 @@ func classifyError(err error) *axiError {
 	var ae *axiError
 	if errors.As(err, &ae) {
 		c := *ae
+		if !agentMode() && c.Hint != "" && !strings.Contains(c.Message, c.Hint) {
+			c.Message = c.Message + ". " + c.Hint
+		}
 		return &c
 	}
 	msg := err.Error()

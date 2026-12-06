@@ -131,11 +131,11 @@ func newFindEnv(t *testing.T, toolsExtra string) *findEnv {
 
 func (e *findEnv) sync(t *testing.T) {
 	t.Helper()
-	captureStd(t, func() {
-		if code := run([]string{"sync", "--yes"}); code != 0 {
-			t.Errorf("sync exit %d", code)
-		}
-	})
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"sync", "--yes"}) })
+	if code != 0 {
+		t.Errorf("sync exit %d\n%s%s", code, stdout, stderr)
+	}
 	if t.Failed() {
 		t.FailNow()
 	}

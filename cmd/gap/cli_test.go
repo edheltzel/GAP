@@ -52,7 +52,7 @@ func TestHelpUsesUserTerms(t *testing.T) {
 	root := rootCmd()
 	root.InitDefaultHelpCmd()
 	banned := regexp.MustCompile(`(?i)component|utilit|\bpin(s|ned|ning)?\b`)
-	literals := regexp.MustCompile(`(?m)gap-utility\.toml|\[components[^\]]*\]|gap pin\b|\bpin = true|^\s*pin\s+(<id>|Lock )|Help for pin`)
+	literals := regexp.MustCompile(`(?m)gap-utility\.toml|\[components[^\]]*\]|` + "`components`|`utilities`" + `|gap pin\b|\bpin = true|^\s*pin\s+(<id>|Lock )|Help for pin`)
 	var help bytes.Buffer
 	root.SetOut(&help)
 	root.SetErr(&help)

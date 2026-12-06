@@ -70,7 +70,7 @@ func TestMCPServerReadParity(t *testing.T) {
 		name  string
 		args  []string
 		field string
-	}{{"source", []string{"source"}, "path"}, {"list", []string{"list"}, "packages"}, {"search", []string{"search", "fixture"}, "matches"}, {"dashboard", []string{"axi"}, "source"}, {"describe", []string{"describe", "status"}, "purpose"}, {"status", []string{"status"}, "packages"}} {
+	}{{"source", []string{"source"}, "path"}, {"list", []string{"list"}, "packages"}, {"search", []string{"search", "--packages", "fixture"}, "matches"}, {"dashboard", []string{"axi"}, "source"}, {"describe", []string{"describe", "status"}, "purpose"}, {"status", []string{"status"}, "packages"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			env, _, code := agentRun(t, rootCmd(), append(tc.args, "--format=json")...)
 			if code != 0 {

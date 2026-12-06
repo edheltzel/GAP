@@ -114,6 +114,32 @@ func TestSearchIgnoresLocalStateAndStaysPlainWhenPiped(t *testing.T) {
 	}
 }
 
+func TestSearchPackagesMatchesExactID(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "catalog.toml"), ""+
+		"[utilities.do-skills]\nrepo = \"github.com/edheltzel/Do-Skills\"\ndescription = \"The do skill library\"\ntags = [\"workflow\"]\n\n"+
+		"[utilities.skills]\nrepo = \"github.com/example/skills\"\ndescription = \"A skills package\"\ntags = [\"skills\"]\n\n"+
+		"[utilities.do]\nrepo = \"github.com/example/do\"\ndescription = \"Does things\"\ntags = [\"do\"]\n")
+	write(t, filepath.Join(root, "gap.toml"), "schema = \"2\"\n")
+	sourceRootFor = root
+	t.Cleanup(func() { sourceRootFor = "" })
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"search", "--packages", "do-skills"}) })
+	if code != 0 {
+		t.Fatalf("gap search --packages do-skills exit %d:\n%s%s", code, stdout, stderr)
+	}
+	id := ""
+	for _, line := range strings.Split(stdout, "\n") {
+		if strings.Contains(line, " - ") {
+			id = strings.TrimSpace(strings.SplitN(line, " - ", 2)[0])
+			break
+		}
+	}
+	if id != "do-skills" {
+		t.Fatalf("exact package id do-skills must rank first, got %q:\n%s", id, stdout)
+	}
+}
+
 func TestAddCommandForNonDistroEntry(t *testing.T) {
 	e := catalogEntry{ID: "tool", Repo: "github.com/someone/tool"}
 	if got := addCommand(e, map[string]bool{}); got != "gap add github.com/someone/tool" {

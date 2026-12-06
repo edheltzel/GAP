@@ -354,6 +354,11 @@ func parseSourceInput(input, original, cwd string) (skillSource, error) {
 	}
 	if strings.HasPrefix(input, "http://") || strings.HasPrefix(input, "https://") {
 		if u, ok := webURL(input); ok && !slices.Contains([]string{"github.com", "gitlab.com", "raw.githubusercontent.com"}, u.Hostname()) && !strings.HasSuffix(input, ".git") {
+			if u.Hostname() == "skills.sh" || u.Hostname() == "www.skills.sh" {
+				if parts := slices.DeleteFunc(strings.Split(webPath(u), "/"), func(s string) bool { return s == "" }); len(parts) >= 3 && githubName.MatchString(parts[0]) && githubName.MatchString(parts[1]) && githubName.MatchString(parts[2]) {
+					return skillSource{}, fmt.Errorf("gap add installs from git repositories and local folders; %s is a well-known source. Run: gap add %s/%s --skill %s", original, parts[0], parts[1], parts[2])
+				}
+			}
 			return skillSource{}, refuseSource(original, "well-known")
 		}
 	}
