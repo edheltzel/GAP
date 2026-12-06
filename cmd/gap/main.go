@@ -125,7 +125,7 @@ func syncAll(opts syncOptions) error {
 		return err
 	}
 	for id, c := range d.Components {
-		if sel[id] && managesEcko(c.Repo, state.Components[id]) {
+		if sel[id] && managesEcko(id, c.Repo, state.Components[id]) {
 			if err := checkEckoLifecycle(home, registered.Components); err != nil {
 				return err
 			}

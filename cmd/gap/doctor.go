@@ -149,8 +149,9 @@ const (
 
 func eckoRepo(repo string) bool {
 	if filepath.IsAbs(repo) {
-		origin, ok := eckoOrigin(repo)
-		if !ok || filepath.IsAbs(origin) {
+		origins, err := gitOutput(repo, "config", "--local", "--includes", "--null", "--get-all", "remote.origin.url")
+		origin := strings.Split(origins, "\x00")[0]
+		if err != nil || origin == "" || filepath.IsAbs(origin) {
 			return false
 		}
 		repo = origin
@@ -188,16 +189,23 @@ func eckoSourceIdentity(repo string) string {
 	return p
 }
 
-func managesEcko(repo string, entry stateEntry) bool {
-	return entry.Installed != "" && entry.Service == "ecko" || eckoRepo(repo)
+func managesEcko(id, repo string, entry stateEntry) bool {
+	if entry.Installed != "" && entry.Service == "ecko" || eckoRepo(repo) {
+		return true
+	}
+	if entry.Installed == "" || id != "echo" && id != "ecko" || !filepath.IsAbs(repo) {
+		return false
+	}
+	info, err := os.Stat(repo)
+	return err != nil || !info.IsDir()
 }
 
 func eckoInstalledOwner(components map[string]component, state stateFile, id, repo string) string {
-	if !managesEcko(repo, state.Components[id]) {
+	if !managesEcko(id, repo, state.Components[id]) {
 		return ""
 	}
 	for _, oid := range sortedIDs(components) {
-		if oid != id && state.Components[oid].Installed != "" && managesEcko(components[oid].Repo, state.Components[oid]) {
+		if oid != id && state.Components[oid].Installed != "" && managesEcko(oid, components[oid].Repo, state.Components[oid]) {
 			return oid
 		}
 	}
@@ -251,11 +259,11 @@ func eckoSafeSource(source string) string {
 }
 
 func eckoOwner(components map[string]component, state stateFile, id, repo string) string {
-	if !managesEcko(repo, state.Components[id]) {
+	if !managesEcko(id, repo, state.Components[id]) {
 		return ""
 	}
 	for _, oid := range sortedIDs(components) {
-		if oid != id && managesEcko(components[oid].Repo, state.Components[oid]) {
+		if oid != id && managesEcko(oid, components[oid].Repo, state.Components[oid]) {
 			return oid
 		}
 	}

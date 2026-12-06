@@ -16,3 +16,4 @@ x 2026-11-29 2026-11-29 Check landing popover lightbox in Safari and iOS +gap @s
 x 2026-12-06 2026-12-06 Fix confirmed Ecko rename review findings G1-G15 with scratch-home regression tests and open an unmerged PR +gap id:ecko-review-fixes pr:https://github.com/edheltzel/GAP/pull/228
 x 2026-12-06 2026-12-06 Fix GAP PR #228 doctor source validation under Git mirror rewrites with regression test +gap @code
 x 2026-12-06 2026-12-06 Fix PR #228 hidden and moved Ecko lifecycle owners and ambiguous origins; regression tests, vet, full tests, push and reply +gap id:ecko-review-ownership
+2026-12-06 Finish PR #228 legacy Ecko recovery, included origins, unrelated installs, site CI; test, push and reply +gap id:ecko-review-final

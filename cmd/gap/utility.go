@@ -379,8 +379,14 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 	if err != nil {
 		return err
 	}
-	if err := checkEckoLifecycle(home, registered.Components); err != nil {
+	state, err := readState(home)
+	if err != nil {
 		return err
+	}
+	if managesEcko(id, c.Repo, state.Components[id]) {
+		if err := checkEckoLifecycle(home, registered.Components); err != nil {
+			return err
+		}
 	}
 	d.Components = map[string]component{id: c}
 	pins, err := lockFor(d, lk)
@@ -407,7 +413,7 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 		return err
 	}
 	skillsOK := true
-	state, err := readState(home)
+	state, err = readState(home)
 	if err != nil {
 		return err
 	}
