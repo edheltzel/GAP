@@ -15,7 +15,7 @@ func TestSearchCatalogParsesRealCatalog(t *testing.T) {
 	}
 	want := map[string]string{
 		"do-skills": "github.com/edheltzel/Do-Skills",
-		"echo":      "github.com/edheltzel/Echo",
+		"ecko":      "github.com/edheltzel/Ecko",
 		"forge":     "github.com/edheltzel/Forge",
 		"muse":      "github.com/edheltzel/Muse",
 		"recall":    "github.com/edheltzel/Recall",
@@ -90,7 +90,7 @@ func TestSearchIgnoresLocalStateAndStaysPlainWhenPiped(t *testing.T) {
 		t.Fatalf("piped output is styled:\n%s", out)
 	}
 	for _, want := range []string{
-		"echo - ",
+		"ecko - ",
 		"recall - ",
 		"forge - ",
 		"do-skills - ",
@@ -99,7 +99,7 @@ func TestSearchIgnoresLocalStateAndStaysPlainWhenPiped(t *testing.T) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
-	for _, repo := range []string{"Forge", "Do-Skills", "Echo", "Recall", "Muse"} {
+	for _, repo := range []string{"Forge", "Do-Skills", "Ecko", "Recall", "Muse"} {
 		if !strings.Contains(out, "gap add github.com/edheltzel/"+repo+"\n") {
 			t.Fatalf("search must suggest gap add for non-distro utility %s:\n%s", repo, out)
 		}

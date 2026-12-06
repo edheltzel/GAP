@@ -11,8 +11,8 @@ repo        = "github.com/edheltzel/Do-Skills"
 description = "The do-* skill library plus marketing and SEO skills"
 tags        = ["skills", "workflow", "git", "review", "seo", "marketing"]
 
-[utilities.echo]
-repo        = "github.com/edheltzel/Echo"
+[utilities.ecko]
+repo        = "github.com/edheltzel/Ecko"
 description = "Local voice notification server for coding agents (macOS)"
 tags        = ["macos", "voice", "notifications", "adapters"]
 
