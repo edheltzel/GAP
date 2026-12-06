@@ -209,7 +209,7 @@ func checkEckoLifecycle(components map[string]component) error {
 }
 
 func eckoSourceMatches(dir, repo string) bool {
-	origin, err := git(dir, "remote", "get-url", "origin")
+	origin, err := git(dir, "config", "--get", "remote.origin.url")
 	if err != nil {
 		return false
 	}

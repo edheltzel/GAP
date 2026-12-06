@@ -55,6 +55,42 @@ func TestEckoReviewIdentity(t *testing.T) {
 	}
 }
 
+func TestEckoReviewMirrorRewriteAfterRefetch(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	write(t, config, "[url \""+e.remote+"\"]\n\tinsteadOf = https://github.com/edheltzel/Ecko.git\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	d, lk, err := registeredPins(e.repo, e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := lk.Components["ecko"]
+	fetched, err := fetchCommit(e.home, d.Components["ecko"], pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origin, err := git(fetched, "remote", "get-url", "origin")
+	if err != nil || origin != e.remote {
+		t.Fatalf("mirror rewrite not active: origin=%q err=%v", origin, err)
+	}
+	store := storePath(e.home, "ecko", pin.Commit)
+	if err := os.Rename(store, filepath.Join(e.home, "previous-store")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(fetched, store); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"doctor"}); code != 0 {
+		t.Fatalf("doctor rejected refetched store with mirror rewrite: exit %d", code)
+	}
+	commit, adapters, present := voiceAdapters(t, e.home, "ecko")
+	if !e.exists("probed") || !present || commit != pin.Commit || strings.Join(adapters, ",") != "claude,codex" {
+		t.Fatalf("refetched store not probed: present=%v commit=%s adapters=%v", present, commit, adapters)
+	}
+}
+
 func TestEckoReviewRepoOnlyTrustChange(t *testing.T) {
 	e := newEckoEnv(t, eckoInstaller, false)
 	e.tty, e.answers = true, []string{"y"}
