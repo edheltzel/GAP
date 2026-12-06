@@ -604,6 +604,51 @@ func TestEckoReviewUnrelatedUpdateWithMissingOwner(t *testing.T) {
 	}
 }
 
+func TestEckoReviewHealthyBareSource(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "local", e.remote)
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	bare := filepath.Join(t.TempDir(), "local.git \t")
+	if _, err := git(e.project, "clone", "--bare", e.remote, bare); err != nil {
+		t.Fatal(err)
+	}
+	text, err := updatedConfig(userConfigFile(e.home), "", "local", func(cc componentConfig, declared bool) componentConfig {
+		cc.Repo = bare
+		return cc
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(e.home), text)
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["local"]
+	entry.Installed = ""
+	state.Components["local"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	e.tty, e.answers = true, []string{"y"}
+	if err := updateUtilities("local"); err != nil {
+		t.Fatalf("bare source did not install: %v", err)
+	}
+	if err := removeUtility("ecko"); err != nil {
+		t.Fatalf("healthy bare source blocked Ecko removal: %v", err)
+	}
+	if !e.exists("uninstalled") {
+		t.Fatal("last Ecko owner did not uninstall")
+	}
+	state, err = readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Components["local"].Installed == "" || readConfigComponents(t, userConfigFile(e.home))["local"] == nil {
+		t.Fatal("Ecko removal changed the unrelated bare-source installation")
+	}
+}
+
 func TestEckoReviewLocalOriginDoesNotGrantTrust(t *testing.T) {
 	e := newEckoEnv(t, eckoInstaller, false)
 	if _, err := git(e.remote, "remote", "add", "origin", "https://github.com/edheltzel/Echo.git"); err != nil {

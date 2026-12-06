@@ -19,3 +19,4 @@ x 2026-12-06 2026-12-06 Fix PR #228 hidden and moved Ecko lifecycle owners and a
 x 2026-12-06 2026-12-06 Finish PR #228 legacy Ecko recovery, included origins, unrelated installs, site CI; test, push and reply +gap id:ecko-review-final
 x 2026-12-06 2026-12-06 Address Pullfrog post-fix ownership ambiguity for moved unrelated and custom-id local packages in PR #228 +gap id:ecko-review-recovery-safety
 x 2026-12-06 2026-12-06 Scope Ecko recovery to selected updates and recognize unusable replacement checkouts in PR #228 +gap id:ecko-review-recovery-scope
+x 2026-12-06 2026-12-06 Keep healthy absolute-path bare Git sources available during Ecko recovery checks +gap id:ecko-review-bare-source

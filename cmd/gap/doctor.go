@@ -203,7 +203,15 @@ func unavailableLegacySource(repo string, entry stateEntry) bool {
 	}
 	root, err := gitRoot(repo)
 	if err != nil {
-		return true
+		bare, bareErr := git(repo, "rev-parse", "--is-bare-repository")
+		if bareErr != nil || bare != "true" {
+			return true
+		}
+		root, err = gitOutput(repo, "rev-parse", "--absolute-git-dir")
+		root = strings.TrimSuffix(root, "\n")
+		if err != nil {
+			return true
+		}
 	}
 	rootInfo, err := os.Stat(root)
 	return err != nil || !os.SameFile(info, rootInfo)
