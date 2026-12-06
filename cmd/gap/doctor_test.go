@@ -13,7 +13,7 @@ func TestDoctorRunsComponentAndReportsHarnesses(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", "/usr/bin:/bin")
-	repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+	repo, _ := voiceFixture(t, home, "ecko", "#!/bin/sh\nexit 0\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
 	code := 0
@@ -29,7 +29,7 @@ func TestDoctorRunsComponentAndReportsHarnesses(t *testing.T) {
 func TestDoctorFailsWhenComponentFails(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	repo, commit := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+	repo, commit := voiceFixture(t, home, "ecko", "#!/bin/sh\nexit 0\n")
 	store := storePath(home, "ecko", commit)
 	write(t, filepath.Join(store, "scripts", "ecko-doctor"), "#!/bin/sh\nexit 3\n")
 	tree, err := treeHash(store)
@@ -46,34 +46,40 @@ func TestDoctorFailsWhenComponentFails(t *testing.T) {
 	}
 }
 
-// echoFixture is a pinned ecko store whose scripts/install.sh is the given script.
+// echoFixture is a pinned echo store whose scripts/install.sh is the given script.
 // The store is a real git worktree so ensureStore accepts it offline.
 func echoFixture(t *testing.T, home, script string) (repo, commit string) {
+	t.Helper()
+	return voiceFixture(t, home, "echo", script)
+}
+
+func voiceFixture(t *testing.T, home, id, script string) (repo, commit string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
 	}
 	remote := filepath.Join(t.TempDir(), "remote")
+	doctor := filepath.Join("scripts", id+"-doctor")
 	write(t, filepath.Join(remote, "scripts", "install.sh"), script)
-	write(t, filepath.Join(remote, "scripts", "ecko-doctor"), "#!/bin/sh\necho fixture-ok\nexit 0\n")
+	write(t, filepath.Join(remote, doctor), "#!/bin/sh\necho fixture-ok\nexit 0\n")
 	if err := os.Chmod(filepath.Join(remote, "scripts", "install.sh"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chmod(filepath.Join(remote, "scripts", "ecko-doctor"), 0o755); err != nil {
+	if err := os.Chmod(filepath.Join(remote, doctor), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	commit, tree := gitFixture(t, remote, "unused\n")
 	repo = t.TempDir()
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
-	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n[components.ecko]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = []\ndoctor = \"scripts/ecko-doctor\"\n")
-	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.ecko]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
-	if _, err := ensureStore(home, component{ID: "ecko", Repo: remote, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree}); err != nil {
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n[components."+id+"]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = []\ndoctor = \""+doctor+"\"\n")
+	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components."+id+"]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	if _, err := ensureStore(home, component{ID: id, Repo: remote, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree}); err != nil {
 		t.Fatal(err)
 	}
 	return repo, commit
 }
 
-func echoAdapters(t *testing.T, home string) (commit string, adapters []string, present bool) {
+func voiceAdapters(t *testing.T, home, id string) (commit string, adapters []string, present bool) {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(home, ".gap", "state.json"))
 	if os.IsNotExist(err) {
@@ -86,7 +92,7 @@ func echoAdapters(t *testing.T, home string) (commit string, adapters []string, 
 	if err := json.Unmarshal(b, &state); err != nil {
 		t.Fatal(err)
 	}
-	entry, ok := state.Components["ecko"]
+	entry, ok := state.Components[id]
 	if !ok {
 		return "", nil, false
 	}
@@ -96,13 +102,13 @@ func echoAdapters(t *testing.T, home string) (commit string, adapters []string, 
 func TestDoctorRecordsAdapters(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	repo, commit := echoFixture(t, home, "#!/bin/sh\nif [ \"$1\" = --list-installed ]; then printf 'codex\\nclaude\\n'; exit 0; fi\nexit 0\n")
+	repo, commit := voiceFixture(t, home, "ecko", "#!/bin/sh\nif [ \"$1\" = --list-installed ]; then printf 'codex\\nclaude\\n'; exit 0; fi\nexit 0\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
 	if code := run([]string{"doctor"}); code != 0 {
 		t.Fatalf("doctor: %d", code)
 	}
-	gotCommit, got, present := echoAdapters(t, home)
+	gotCommit, got, present := voiceAdapters(t, home, "ecko")
 	if !present || gotCommit != commit || strings.Join(got, ",") != "claude,codex" {
 		t.Fatalf("state.json: present=%v commit=%s adapters=%v", present, gotCommit, got)
 	}
@@ -111,7 +117,7 @@ func TestDoctorRecordsAdapters(t *testing.T) {
 func TestDoctorLedgerReplaces(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	repo, commit := echoFixture(t, home, "#!/bin/sh\nif [ \"$1\" = --list-installed ]; then printf 'codex\\nclaude\\n'; exit 0; fi\nexit 0\n")
+	repo, commit := voiceFixture(t, home, "ecko", "#!/bin/sh\nif [ \"$1\" = --list-installed ]; then printf 'codex\\nclaude\\n'; exit 0; fi\nexit 0\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
 	if code := run([]string{"doctor"}); code != 0 {
@@ -128,7 +134,7 @@ func TestDoctorLedgerReplaces(t *testing.T) {
 	if code := run([]string{"doctor"}); code != 0 {
 		t.Fatalf("second doctor: %d", code)
 	}
-	gotCommit, got, present := echoAdapters(t, home)
+	gotCommit, got, present := voiceAdapters(t, home, "ecko")
 	if !present || gotCommit != commit || strings.Join(got, ",") != "pi" {
 		t.Fatalf("ledger was not replaced: present=%v commit=%s adapters=%v", present, gotCommit, got)
 	}
@@ -137,13 +143,13 @@ func TestDoctorLedgerReplaces(t *testing.T) {
 func TestDoctorLedgerNoFlag(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	repo, _ := echoFixture(t, home, "#!/bin/sh\necho \"Unknown argument: $1\" >&2\nexit 2\n")
+	repo, _ := voiceFixture(t, home, "ecko", "#!/bin/sh\necho \"Unknown argument: $1\" >&2\nexit 2\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
 	if code := run([]string{"doctor"}); code != 0 {
 		t.Fatalf("a missing flag must not fail the doctor: %d", code)
 	}
-	if _, _, present := echoAdapters(t, home); present {
+	if _, _, present := voiceAdapters(t, home, "ecko"); present {
 		t.Fatal("ecko reported nothing, but state.json has an ecko entry")
 	}
 }
@@ -152,33 +158,16 @@ func TestDoctorRecordsLegacyEchoAdapters(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	repo, commit := echoFixture(t, home, "#!/bin/sh\nif [ \"$1\" = --list-installed ]; then printf 'codex\\nclaude\\n'; exit 0; fi\nexit 0\n")
-	write(t, filepath.Join(repo, "gap.toml"), strings.ReplaceAll(readString(t, filepath.Join(repo, "gap.toml")), "components.ecko", "components.echo"))
-	write(t, filepath.Join(repo, "gap.lock"), strings.ReplaceAll(readString(t, filepath.Join(repo, "gap.lock")), "components.ecko", "components.echo"))
-	legacy := storePath(home, "echo", commit)
-	if err := os.MkdirAll(filepath.Dir(legacy), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(storePath(home, "ecko", commit), legacy); err != nil {
-		t.Fatal(err)
-	}
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
 	if code := run([]string{"doctor"}); code != 0 {
 		t.Fatalf("doctor: %d", code)
 	}
-	b, err := os.ReadFile(filepath.Join(home, ".gap", "state.json"))
-	if err != nil {
-		t.Fatal(err)
+	gotCommit, got, present := voiceAdapters(t, home, "echo")
+	if !present || gotCommit != commit || strings.Join(got, ",") != "claude,codex" {
+		t.Fatalf("legacy state: present=%v commit=%s adapters=%v", present, gotCommit, got)
 	}
-	var state stateFile
-	if err := json.Unmarshal(b, &state); err != nil {
-		t.Fatal(err)
-	}
-	entry, ok := state.Components["echo"]
-	if !ok || entry.Commit != commit || strings.Join(entry.Adapters, ",") != "claude,codex" {
-		t.Fatalf("legacy state: present=%v commit=%s adapters=%v", ok, entry.Commit, entry.Adapters)
-	}
-	if _, renamed := state.Components["ecko"]; renamed {
+	if _, _, renamed := voiceAdapters(t, home, "ecko"); renamed {
 		t.Fatal("legacy id wrote state under ecko")
 	}
 }
