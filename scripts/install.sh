@@ -14,7 +14,7 @@ need() {
 path_hint() {
 	case ":$PATH:" in
 	*":$1:"*)
-		echo "Your shell can find it. Next: gap sync"
+		echo "Your shell can find it. Next: gap search, then gap add"
 		;;
 	*)
 		echo "Your shell cannot find it yet. Add this line to your shell config, then open a new terminal:"
