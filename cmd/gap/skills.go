@@ -586,54 +586,6 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 	return nil, errors.Join(installErr, cleanErr)
 }
 
-type skillLockSnap struct {
-	path, name string
-	hadFile    bool
-	hadSkill   bool
-	entry      json.RawMessage
-}
-
-func restoreSkillLock(snap skillLockSnap) error {
-	if !snap.hadFile {
-		if _, err := os.Lstat(snap.path); err == nil {
-			return os.Remove(snap.path)
-		}
-		return nil
-	}
-	b, err := os.ReadFile(snap.path)
-	if err != nil {
-		if !snap.hadSkill {
-			return nil
-		}
-		b = []byte(`{"skills":{}}`)
-	}
-	var root map[string]json.RawMessage
-	if err := json.Unmarshal(b, &root); err != nil {
-		return err
-	}
-	skills := map[string]json.RawMessage{}
-	if raw := root["skills"]; len(raw) > 0 {
-		if err := json.Unmarshal(raw, &skills); err != nil {
-			return err
-		}
-	}
-	if snap.hadSkill {
-		skills[snap.name] = snap.entry
-	} else {
-		delete(skills, snap.name)
-	}
-	encoded, err := json.Marshal(skills)
-	if err != nil {
-		return err
-	}
-	root["skills"] = encoded
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(snap.path, append(out, '\n'), 0o644)
-}
-
 // findSkillDir returns the folder named name that holds a regular SKILL.md, searching each base under checkout in order.
 // Within one base the shallowest match wins, and a tie goes to the first path in lexical order,
 // so a repo that ships several copies of a skill always resolves to the same one.

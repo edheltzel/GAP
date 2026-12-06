@@ -211,11 +211,13 @@ func dropSkillObject(raw []byte, name string) ([]byte, error) {
 
 func dropJSONObjectMember(raw []byte, name string) ([]byte, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	tok, err := dec.Token()
 	if err != nil || tok != json.Delim('{') {
 		return nil, errors.New("skills.sh lock: skills must be an object")
 	}
 	var match *[2]int
+	seen := map[string]bool{}
 	for dec.More() {
 		key, keyAt, err := jsonMember(dec, raw)
 		if err != nil {
@@ -225,11 +227,12 @@ func dropJSONObjectMember(raw []byte, name string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		if seen[key] {
+			return nil, errors.New("duplicate skill key " + strconv.Quote(key))
+		}
+		seen[key] = true
 		if key != name {
 			continue
-		}
-		if match != nil {
-			return nil, errors.New("duplicate skill key " + strconv.Quote(name))
 		}
 		from, to := trimJSONMember(raw, keyAt, valueEnd)
 		match = &[2]int{from, to}

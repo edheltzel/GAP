@@ -124,6 +124,113 @@ func TestDropSkillLockRejectsDuplicateSkillInOneObject(t *testing.T) {
 	}
 }
 
+// gap remove of an unshared global skill edits the skills.sh lock. A lock
+// with two skills tables is ambiguous: removing the package's own skill must
+// reject it, leave both tables byte for byte, and move nothing first.
+func TestRemoveRejectsDuplicateSkillsTables(t *testing.T) {
+	e := newUtilityEnv(t, declarativeUtility)
+	quietStdout(t)
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+		t.Fatal(err)
+	}
+	path := skillLockPath(e.home)
+	original := "{\n  \"skills\": {\"keep-first\": {\"source\": \"example/keep\"}},\n  \"skills\": {\"util-skill\": {\"source\": \"example/util\"}}\n}\n"
+	write(t, path, original)
+	err := removeUtility("util")
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("removing a package with two skills tables must be rejected and name %s: %v", path, err)
+	}
+	if got := readString(t, path); got != original {
+		t.Fatalf("the rejected lock was rewritten and lost the first skills table:\n got %q\nwant %q", got, original)
+	}
+	if !e.exists(".agents/skills/util-skill/SKILL.md") {
+		t.Fatal("the lock was rejected after the installed skill was already moved")
+	}
+}
+
+// A valid lock still loses only the removed skill. The other skill, its key
+// text, and the surrounding formatting stay byte for byte.
+func TestRemoveDropsOnlyItsSkillFromAValidLock(t *testing.T) {
+	e := newUtilityEnv(t, declarativeUtility)
+	quietStdout(t)
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\""+e.remote+"\"]\n")
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "util")); err != nil {
+		t.Fatal(err)
+	}
+	path := skillLockPath(e.home)
+	write(t, path, "{\n  \"version\": 3,\n  \"skills\": {\n    \"keep\": {\"source\": \"example/keep\"},\n    \"util-skill\": {\"source\": \"example/util\"}\n  }\n}\n")
+	if err := removeUtility("util"); err != nil {
+		t.Fatal(err)
+	}
+	want := "{\n  \"version\": 3,\n  \"skills\": {\n    \"keep\": {\"source\": \"example/keep\"}\n  }\n}\n"
+	if got := readString(t, path); got != want {
+		t.Fatalf("removing one skill rewrote the rest of the lock:\n got %q\nwant %q", got, want)
+	}
+}
+
+// A repeated skill name is invalid even when it is not the skill being
+// removed. The scan used to keep looking only at the requested name, so a
+// second copy of a different name was skipped and the lock was rewritten.
+// A valid lock that simply lacks the requested skill stays untouched.
+func TestDropSkillLockRejectsUnrelatedDuplicateSkillKey(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	original := "{\n  \"skills\": {\n    \"drop\": {\"source\": \"example/drop\"},\n    \"keep\": {\"source\": \"example/first\"},\n    \"keep\": {\"source\": \"example/second\"}\n  }\n}\n"
+	write(t, path, original)
+	err := dropSkillLockEntry(home, "drop")
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("a repeated skill key that is not the removal target must be rejected and name %s: %v", path, err)
+	}
+	if got := readString(t, path); got != original {
+		t.Fatalf("the rejected lock was edited:\n got %q\nwant %q", got, original)
+	}
+	absent := "{\n  \"skills\": {\n    \"keep\": {\"source\": \"example/first\"},\n    \"other\": {\"source\": \"example/other\"}\n  }\n}\n"
+	write(t, path, absent)
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := dropSkillLockEntry(home, "missing"); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(path)
+	if err != nil || !os.SameFile(before, after) || readString(t, path) != absent {
+		t.Fatalf("a valid lock without the requested skill was rewritten: %v", err)
+	}
+}
+
+// The scan only needs each value's byte span. A later entry whose value is a
+// JSON number outside float64 range, such as 1e400, is still valid JSON.
+// Decoding it as a float rejects the whole lock and leaves the requested
+// skill recorded.
+func TestDropSkillLockKeepsOversizedUnrelatedNumber(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	path := skillLockPath(home)
+	original := "{\n  \"skills\": {\n    \"drop\": {\"source\": \"example/drop\"},\n    \"keep\": 1e400\n  }\n}\n"
+	write(t, path, original)
+	if err := dropSkillLockEntry(home, "drop"); err != nil {
+		t.Fatalf("an unrelated number outside float64 range must not block removal: %v", err)
+	}
+	want := "{\n  \"skills\": {\n    \"keep\": 1e400\n  }\n}\n"
+	if got := readString(t, path); got != want {
+		t.Fatalf("removing one skill changed the oversized number:\n got %q\nwant %q", got, want)
+	}
+	duplicate := "{\n  \"skills\": {\n    \"keep\": 1e400,\n    \"keep\": {\"source\": \"example/second\"}\n  }\n}\n"
+	write(t, path, duplicate)
+	err := dropSkillLockEntry(home, "missing")
+	if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("a repeated skill key must still be rejected when its value is an oversized number: %v", err)
+	}
+	if got := readString(t, path); got != duplicate {
+		t.Fatalf("the rejected lock was edited:\n got %q\nwant %q", got, duplicate)
+	}
+}
+
 func TestAdoptSkillKeepsLockBytes(t *testing.T) {
 	home, store := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
