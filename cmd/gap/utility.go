@@ -375,7 +375,11 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 	if !ok {
 		return nil
 	}
-	if err := checkEckoLifecycle(d.Components); err != nil {
+	registered, _, err := registeredPins(repoRoot, home)
+	if err != nil {
+		return err
+	}
+	if err := checkEckoLifecycle(home, registered.Components); err != nil {
 		return err
 	}
 	d.Components = map[string]component{id: c}
@@ -526,9 +530,6 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	if err != nil {
 		return err
 	}
-	if err := checkEckoLifecycle(d.Components); err != nil {
-		return err
-	}
 	if ref != "" {
 		if err := checkSharedRef(home, repoRoot, projectRoot, id, ref); err != nil {
 			return err
@@ -547,36 +548,18 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		}
 	}
 	work.end()
-	if id != "" && len(ids) == 0 {
-		if _, distroID := d.Components[id]; distroID {
-			_, err := updateDistro(id)
-			return err
-		}
-		return notFoundf("package %s is not added; run gap add owner/repo", id)
-	}
 	totalSteps := 0
 	if len(ids) > 0 {
 		totalSteps = 1 + 4*len(ids)
 	}
 	bar := startProgress("update", totalSteps)
 	defer bar.stop()
-	if id == "" {
-		if _, err := updateDistro(""); err != nil {
-			return err
-		}
-	}
 	out := newReport(os.Stdout)
-	if len(ids) == 0 {
-		bar.step("", nil)
-		if slices.ContainsFunc(sortedIDs(d.Components), func(cid string) bool { return d.Components[cid].User }) {
-			out.println("Every added package has pin = true; name one to update it.")
-			return nil
-		}
-		out.println("No packages added; gap add owner/repo adds one.")
-		return nil
-	}
 	checked, updated := 0, 0
 	defer func() {
+		if len(ids) == 0 {
+			return
+		}
 		work.end()
 		for _, cid := range ids[checked:] {
 			out.done(false, cid+" was not checked; update stopped")
@@ -597,6 +580,34 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		}
 		out.done(resultErr == nil, summary)
 	}()
+	registered, _, err := registeredPins(repoRoot, home)
+	if err != nil {
+		return err
+	}
+	if err := checkEckoLifecycle(home, registered.Components); err != nil {
+		return err
+	}
+	if id != "" && len(ids) == 0 {
+		if _, distroID := d.Components[id]; distroID {
+			_, err := updateDistro(id)
+			return err
+		}
+		return notFoundf("package %s is not added; run gap add owner/repo", id)
+	}
+	if id == "" {
+		if _, err := updateDistro(""); err != nil {
+			return err
+		}
+	}
+	if len(ids) == 0 {
+		bar.step("", nil)
+		if slices.ContainsFunc(sortedIDs(d.Components), func(cid string) bool { return d.Components[cid].User }) {
+			out.println("Every added package has pin = true; name one to update it.")
+			return nil
+		}
+		out.println("No packages added; gap add owner/repo adds one.")
+		return nil
+	}
 	lk, err := readLock(userConfigDir(home))
 	if err != nil {
 		return err

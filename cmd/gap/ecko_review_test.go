@@ -257,3 +257,184 @@ func TestEckoReviewSelectedSync(t *testing.T) {
 		t.Fatalf("selected sync bypassed full service ownership: %v", err)
 	}
 }
+
+func TestEckoReviewDisabledInstalledOwner(t *testing.T) {
+	for _, action := range []string{"sync", "install", "update"} {
+		t.Run(action, func(t *testing.T) {
+			e := newEckoEnv(t, eckoInstaller, true)
+			e.addAs(t, "echo", "github.com/edheltzel/Echo")
+			e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry := state.Components["ecko"]
+			entry.Installed = ""
+			state.Components["ecko"] = entry
+			if err := writeState(e.home, state); err != nil {
+				t.Fatal(err)
+			}
+			write(t, projectConfigFile(e.project), "[components.echo]\nenabled = false\n")
+			if _, err := git(e.repo, "init", "-q", "-b", "master"); err != nil {
+				t.Fatal(err)
+			}
+			commitAll(t, e.repo)
+			for _, args := range [][]string{{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"}, {"update-ref", "refs/remotes/origin/master", "HEAD"}} {
+				if _, err := git(e.repo, args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := readString(t, statePath(e.home))
+			switch action {
+			case "sync":
+				err = syncAll(syncOptions{Only: []string{"ecko"}, Yes: true})
+			case "install":
+				err = installUtility(e.home, e.repo, e.project, "ecko", "", nil)
+			case "update":
+				err = updateUtilities("ecko")
+			}
+			if err == nil || !strings.Contains(err.Error(), "redundant") {
+				t.Fatalf("%s hid installed Echo owner behind project override: %v", action, err)
+			}
+			if got := readString(t, statePath(e.home)); got != before {
+				t.Fatal("refused lifecycle changed installed state")
+			}
+		})
+	}
+}
+
+func TestEckoReviewMovedLocalOwner(t *testing.T) {
+	for _, action := range []string{"add", "remove-old", "remove-new"} {
+		t.Run(action, func(t *testing.T) {
+			e := newEckoEnv(t, eckoInstaller, true)
+			if _, err := git(e.remote, "remote", "add", "origin", "https://github.com/edheltzel/Echo.git"); err != nil {
+				t.Fatal(err)
+			}
+			if err := runAdd(addGlobalArgs(e.remote, "--id", "echo")); err != nil {
+				t.Fatal(err)
+			}
+			moved := filepath.Join(t.TempDir(), "moved-echo")
+			if err := os.Rename(e.remote, moved); err != nil {
+				t.Fatal(err)
+			}
+			if action == "add" {
+				err := runAdd(addGlobalArgs("github.com/edheltzel/Ecko", "--id", "ecko"))
+				if err == nil || !strings.Contains(err.Error(), "already added as echo") {
+					t.Fatalf("moved installed checkout lost duplicate protection: %v", err)
+				}
+				return
+			}
+			lk, err := readLock(userConfigDir(e.home))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pin := lk.Components["echo"]
+			write(t, userConfigFile(e.home), readString(t, userConfigFile(e.home))+"\n[components.ecko]\nrepo = \"github.com/edheltzel/Ecko\"\nref = \"master\"\n")
+			if err := setUserPin(e.home, "ecko", pin); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(storePath(e.home, "ecko", pin.Commit)), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := copyTree(storePath(e.home, "echo", pin.Commit), storePath(e.home, "ecko", pin.Commit)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := git(storePath(e.home, "ecko", pin.Commit), "remote", "set-url", "origin", "https://github.com/edheltzel/Ecko.git"); err != nil {
+				t.Fatal(err)
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			state.Components["ecko"] = stateEntry{Installed: pin.Commit}
+			if err := writeState(e.home, state); err != nil {
+				t.Fatal(err)
+			}
+			id := "echo"
+			if action == "remove-new" {
+				id = "ecko"
+			}
+			if err := removeUtility(id); err != nil {
+				t.Fatal(err)
+			}
+			if e.exists("uninstalled") {
+				t.Fatal("moving local owner allowed shared service uninstall")
+			}
+		})
+	}
+}
+
+func TestEckoReviewSingleStoreOrigin(t *testing.T) {
+	for _, origin := range []string{"missing", "matching-first", "matching-last", "duplicate", "global-only"} {
+		t.Run(origin, func(t *testing.T) {
+			e := newEckoEnv(t, eckoInstaller, true)
+			e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+			lk, err := readLock(userConfigDir(e.home))
+			if err != nil {
+				t.Fatal(err)
+			}
+			store := storePath(e.home, "ecko", lk.Components["ecko"].Commit)
+			url := "https://github.com/edheltzel/Ecko.git"
+			switch origin {
+			case "matching-first":
+				_, err = git(store, "config", "--add", "remote.origin.url", "https://github.com/someone/Ecko.git")
+			case "matching-last":
+				if _, err := git(store, "config", "remote.origin.url", "https://github.com/someone/Ecko.git"); err != nil {
+					t.Fatal(err)
+				}
+				_, err = git(store, "config", "--add", "remote.origin.url", url)
+			case "duplicate":
+				_, err = git(store, "config", "--add", "remote.origin.url", url)
+			case "missing", "global-only":
+				_, err = git(store, "config", "--unset-all", "remote.origin.url")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if origin == "global-only" {
+				config := filepath.Join(t.TempDir(), "gitconfig")
+				write(t, config, "[remote \"origin\"]\nurl = "+url+"\n")
+				t.Setenv("GIT_CONFIG_GLOBAL", config)
+			}
+			if eckoSourceMatches(store, "github.com/edheltzel/Ecko") {
+				t.Fatal("accepted missing or ambiguous repository-local origin")
+			}
+		})
+	}
+}
+
+func TestEckoReviewBackfillsLocalService(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", e.remote)
+	if _, err := git(e.remote, "remote", "add", "origin", "https://github.com/edheltzel/Echo.git"); err != nil {
+		t.Fatal(err)
+	}
+	if err := installUtility(e.home, e.repo, e.project, "echo", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(e.remote, filepath.Join(t.TempDir(), "moved-echo")); err != nil {
+		t.Fatal(err)
+	}
+	err := runAdd(addGlobalArgs("github.com/edheltzel/Ecko"))
+	if err == nil || !strings.Contains(err.Error(), "already added as echo") {
+		t.Fatalf("existing installed registration lost ownership after sync and move: %v", err)
+	}
+}
+
+func TestEckoReviewLocalOriginDoesNotGrantTrust(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, false)
+	if _, err := git(e.remote, "remote", "add", "origin", "https://github.com/edheltzel/Echo.git"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(e.home), "[trust]\nrepos = [\"edheltzel/*\"]\n")
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "echo")); err == nil {
+		t.Fatal("canonical origin granted trust to an unapproved local source")
+	}
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry := state.Components["echo"]; entry.Installed != "" || entry.Service != "" {
+		t.Fatalf("unapproved local hook recorded lifecycle ownership: %+v", entry)
+	}
+}

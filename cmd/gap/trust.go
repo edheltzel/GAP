@@ -104,14 +104,17 @@ func (g *hookGate) approve(c component, hook, command string) bool {
 	return approved
 }
 
-func (g *hookGate) recordInstalled(home, id, commit string) error {
+func (g *hookGate) recordInstalled(home string, c component, commit string) error {
 	fresh, err := readState(home)
 	if err != nil {
 		return err
 	}
-	entry := fresh.Components[id]
+	entry := fresh.Components[c.ID]
 	entry.Installed = commit
-	fresh.Components[id] = entry
+	if eckoRepo(c.Repo) {
+		entry.Service = "ecko"
+	}
+	fresh.Components[c.ID] = entry
 	if err := writeState(home, fresh); err != nil {
 		return err
 	}

@@ -1233,7 +1233,7 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 // componentEntries turns pinned components into manifest entries installed from the store.
 // It resolves each component's manifest into d, runs an install or update hook once per pin, and reports false when a hook was not approved.
 func componentEntries(home, projectRoot string, d distro, pins map[string]lockEntryM1) ([]manifestEntry, bool, error) {
-	if err := checkEckoLifecycle(d.Components); err != nil {
+	if err := checkEckoLifecycle(home, d.Components); err != nil {
 		return nil, false, err
 	}
 	gate, err := newHookGate(home)
@@ -1255,6 +1255,11 @@ func componentEntries(home, projectRoot string, d distro, pins map[string]lockEn
 		c.Store = dir
 		d.Components[id] = c
 		state := gate.state.Components[id]
+		if state.Installed != "" && state.Service == "" && eckoRepo(c.Repo) {
+			if err := gate.recordInstalled(home, c, state.Installed); err != nil {
+				return nil, false, err
+			}
+		}
 		hook, command := installHook(c, state)
 		if command != "" && state.Installed != pins[id].Commit {
 			if !gate.approve(c, hook, command) {
@@ -1269,7 +1274,7 @@ func componentEntries(home, projectRoot string, d distro, pins map[string]lockEn
 					return nil, false, fmt.Errorf("package %s %s: %w", id, hook, err)
 				}
 				out.result(true, fmt.Sprintf("%s %s hook finished in %s", id, hook, time.Since(start).Round(100*time.Millisecond)))
-				if err := gate.recordInstalled(home, id, pins[id].Commit); err != nil {
+				if err := gate.recordInstalled(home, c, pins[id].Commit); err != nil {
 					return nil, false, err
 				}
 			}

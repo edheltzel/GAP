@@ -23,6 +23,7 @@ type stateEntry struct {
 	Commit        string                         `json:"commit"`
 	Adapters      []string                       `json:"adapters"`
 	Installed     string                         `json:"installed,omitempty"`
+	Service       string                         `json:"service,omitempty"`
 	Skills        []string                       `json:"skills,omitempty"`
 	Commands      []string                       `json:"commands,omitempty"`
 	SkillCopies   map[string]string              `json:"skillCopies,omitempty"`
@@ -148,8 +149,8 @@ const (
 
 func eckoRepo(repo string) bool {
 	if filepath.IsAbs(repo) {
-		origin, err := git(repo, "remote", "get-url", "origin")
-		if err != nil || filepath.IsAbs(origin) {
+		origin, ok := eckoOrigin(repo)
+		if !ok || filepath.IsAbs(origin) {
 			return false
 		}
 		repo = origin
@@ -187,30 +188,47 @@ func eckoSourceIdentity(repo string) string {
 	return p
 }
 
+func managesEcko(repo string, entry stateEntry) bool {
+	return entry.Installed != "" && entry.Service == "ecko" || eckoRepo(repo)
+}
+
 func eckoInstalledOwner(components map[string]component, state stateFile, id, repo string) string {
-	if !eckoRepo(repo) {
+	if !managesEcko(repo, state.Components[id]) {
 		return ""
 	}
 	for _, oid := range sortedIDs(components) {
-		if oid != id && state.Components[oid].Installed != "" && eckoRepo(components[oid].Repo) {
+		if oid != id && state.Components[oid].Installed != "" && managesEcko(components[oid].Repo, state.Components[oid]) {
 			return oid
 		}
 	}
 	return ""
 }
 
-func checkEckoLifecycle(components map[string]component) error {
+func checkEckoLifecycle(home string, components map[string]component) error {
+	state, err := readState(home)
+	if err != nil {
+		return err
+	}
 	for _, id := range sortedIDs(components) {
-		if owner := eckoOwner(components, id, components[id].Repo); owner != "" {
+		if owner := eckoOwner(components, state, id, components[id].Repo); owner != "" {
 			return fmt.Errorf("%s and %s both manage the Ecko service; retire the redundant user package with gap remove before installing or updating", id, owner)
 		}
 	}
 	return nil
 }
 
+func eckoOrigin(dir string) (string, bool) {
+	out, err := gitOutput(dir, "config", "--local", "--null", "--get-all", "remote.origin.url")
+	origins := strings.Split(out, "\x00")
+	if err != nil || len(origins) != 2 || origins[0] == "" || origins[1] != "" {
+		return "", false
+	}
+	return origins[0], true
+}
+
 func eckoSourceMatches(dir, repo string) bool {
-	origin, err := git(dir, "config", "--get", "remote.origin.url")
-	if err != nil {
+	origin, ok := eckoOrigin(dir)
+	if !ok {
 		return false
 	}
 	want, err := cloneURL(repo)
@@ -232,12 +250,12 @@ func eckoSafeSource(source string) string {
 	return source
 }
 
-func eckoOwner(components map[string]component, id, repo string) string {
-	if !eckoRepo(repo) {
+func eckoOwner(components map[string]component, state stateFile, id, repo string) string {
+	if !managesEcko(repo, state.Components[id]) {
 		return ""
 	}
 	for _, oid := range sortedIDs(components) {
-		if oid != id && eckoRepo(components[oid].Repo) {
+		if oid != id && managesEcko(components[oid].Repo, state.Components[oid]) {
 			return oid
 		}
 	}
