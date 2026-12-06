@@ -1,0 +1,223 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestEckoReviewNeverInstalledSurvivor(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["ecko"]
+	entry.Installed = ""
+	state.Components["ecko"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUtility("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if !e.exists("uninstalled") {
+		t.Fatal("installed owner was retired without uninstalling; survivor never installed")
+	}
+}
+
+func TestEckoReviewCredentialFreeRefusal(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	var err error
+	_, stderr := captureStd(t, func() { err = runAdd(addGlobalArgs("https://alice:review-secret@github.com/edheltzel/Ecko.git")) })
+	if err == nil {
+		t.Fatal("duplicate accepted")
+	}
+	if strings.Contains(err.Error()+stderr, "review-secret") || strings.Contains(err.Error()+stderr, "alice:") {
+		t.Fatalf("credentials exposed: %v %s", err, stderr)
+	}
+}
+
+func TestEckoReviewIdentity(t *testing.T) {
+	for _, repo := range []string{"ssh://git@github.com:22/edheltzel/Ecko.git", "ssh://git@github.com:0022/edheltzel/Ecko.git", "https://github.com:443/edheltzel/Echo.git", "https://github.com:0443/edheltzel/Echo.git", "https://alice:secret@github.com/edheltzel/Ecko.git", "git@github.com:edheltzel/Ecko.git"} {
+		if !eckoRepo(repo) {
+			t.Errorf("identity bypass: %s", repo)
+		}
+	}
+	for _, repo := range []string{"https://github.com.evil/edheltzel/Ecko", "ssh://git@github.com:2222/edheltzel/Ecko.git", "github.com/someone/Ecko"} {
+		if eckoRepo(repo) {
+			t.Errorf("foreign source accepted: %s", repo)
+		}
+	}
+}
+
+func TestEckoReviewRepoOnlyTrustChange(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, false)
+	e.tty, e.answers = true, []string{"y"}
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "ecko")); err != nil {
+		t.Fatal(err)
+	}
+	path := userConfigFile(e.home)
+	write(t, path, strings.ReplaceAll(readString(t, path), e.remote, "github.com/edheltzel/Ecko")+"\n[trust]\nrepos = [\"edheltzel/*\"]\n")
+	e.tty = false
+	if err := doctorAll(); err == nil {
+		t.Fatal("doctor accepted source whose origin differs from trusted repository")
+	}
+	if e.exists("probed") {
+		t.Fatal("old local installer executed under official repository trust")
+	}
+}
+
+func TestEckoReviewLocalOriginDuplicate(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	if _, err := git(e.remote, "remote", "add", "origin", "ssh://git@github.com:22/edheltzel/Ecko.git"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAdd(addGlobalArgs(e.remote, "--id", "local-ecko")); err == nil {
+		t.Fatal("local canonical-origin checkout bypassed service ownership")
+	}
+}
+
+func TestEckoReviewSymlinkReport(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	script := filepath.Join(e.remote, "scripts", "install.sh")
+	external := filepath.Join(t.TempDir(), "report.sh")
+	write(t, external, eckoInstallScript)
+	if err := os.Chmod(external, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(script); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, script); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, e.remote)
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	if err := doctorAll(); err == nil {
+		t.Fatal("doctor accepted a report executable outside the verified tree")
+	}
+	if e.exists("probed") {
+		t.Fatal("external report executable ran")
+	}
+}
+
+func TestEckoReviewSkipsUnusedHistoricalStore(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["echo"]
+	entry.Installed = strings.Repeat("a", 40)
+	state.Components["echo"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUtility("echo"); err != nil {
+		t.Fatalf("redundant removal fetched an unused historical store: %v", err)
+	}
+	if e.exists("uninstalled") {
+		t.Fatal("surviving service uninstalled")
+	}
+}
+
+func TestEckoReviewRetirementBeforeCleanupFailure(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	path := filepath.Join(e.home, ".gap", "published.json")
+	write(t, path, "broken ledger")
+	if err := removeUtility("echo"); err == nil {
+		t.Fatal("expected interrupted cleanup")
+	}
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Components["echo"].Installed != "" {
+		t.Fatal("retired alias still claims installed lifecycle ownership")
+	}
+	if e.exists("uninstalled") {
+		t.Fatal("surviving service uninstalled")
+	}
+	write(t, path, "{}\n")
+	if err := removeUtility("echo"); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUtility("ecko"); err != nil {
+		t.Fatal(err)
+	}
+	if !e.exists("uninstalled") {
+		t.Fatal("final owner lost cleanup responsibility")
+	}
+}
+
+func TestEckoReviewRefusesDualLifecycle(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	d, lk, err := registeredPins(e.repo, e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := componentEntries(e.home, e.project, d, lk.Components); err == nil {
+		t.Fatal("dual service owners accepted by install lifecycle")
+	}
+	before := readString(t, filepath.Join(userConfigDir(e.home), "gap.lock"))
+	if err := updateUtilities("echo"); err == nil || !strings.Contains(err.Error(), "redundant") {
+		t.Fatalf("update did not refuse dual owners before fetching: %v", err)
+	}
+	if got := readString(t, filepath.Join(userConfigDir(e.home), "gap.lock")); got != before {
+		t.Fatal("refused update changed the lock")
+	}
+}
+
+func TestEckoReviewExplicitPortAdd(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	for _, source := range []string{"ssh://git@github.com:22/edheltzel/Ecko.git", "https://github.com:443/edheltzel/Ecko.git"} {
+		err := runAdd(addGlobalArgs(source, "--id", "new-ecko"))
+		if err == nil || !strings.Contains(err.Error(), "already added as echo") {
+			t.Fatalf("explicit port bypassed duplicate refusal: %v", err)
+		}
+	}
+}
+
+func TestEckoReviewDefaultOwnerRepair(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	write(t, filepath.Join(e.repo, "gap.toml"), "schema = \"2\"\n[components.echo]\nrepo = \"github.com/edheltzel/Echo\"\nref = \"master\"\n")
+	err := runAdd(addGlobalArgs("github.com/edheltzel/Ecko"))
+	if err == nil || !strings.Contains(err.Error(), "default package") || strings.Contains(err.Error(), "gap remove echo") {
+		t.Fatalf("default owner has an impossible repair: %v", err)
+	}
+	if strings.Contains(err.Error(), "latest Ecko") || !strings.Contains(err.Error(), "selected ref") {
+		t.Fatalf("repair promises to ignore pinned refs: %v", err)
+	}
+}
+
+func TestEckoReviewSelectedSync(t *testing.T) {
+	e := newEckoEnv(t, eckoInstaller, true)
+	e.addAs(t, "echo", "github.com/edheltzel/Echo")
+	e.addAs(t, "ecko", "github.com/edheltzel/Ecko")
+	if _, err := git(e.repo, "init", "-q", "-b", "master"); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, e.repo)
+	for _, args := range [][]string{{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"}, {"update-ref", "refs/remotes/origin/master", "HEAD"}} {
+		if _, err := git(e.repo, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := syncAll(syncOptions{Only: []string{"echo"}, Yes: true})
+	if err == nil || !strings.Contains(err.Error(), "redundant") {
+		t.Fatalf("selected sync bypassed full service ownership: %v", err)
+	}
+}

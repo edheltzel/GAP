@@ -375,6 +375,9 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 	if !ok {
 		return nil
 	}
+	if err := checkEckoLifecycle(d.Components); err != nil {
+		return err
+	}
 	d.Components = map[string]component{id: c}
 	pins, err := lockFor(d, lk)
 	if err != nil {
@@ -521,6 +524,9 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 	}
 	d, err = mergeOverrides(d, home, repoRoot, projectRoot, "", nil)
 	if err != nil {
+		return err
+	}
+	if err := checkEckoLifecycle(d.Components); err != nil {
 		return err
 	}
 	if ref != "" {
@@ -986,7 +992,13 @@ func removeUtility(id string) error {
 		c.Store = dir
 	}
 	entry := gate.state.Components[id]
-	if entry.Installed != "" {
+	owner := eckoInstalledOwner(d.Components, gate.state, id, c.Repo)
+	if entry.Installed != "" && owner != "" {
+		fmt.Fprintf(os.Stderr, "%s: skipped its uninstall hook; %s still manages the same Ecko service\n", id, owner)
+		if err := markUninstalled(home, id); err != nil {
+			return err
+		}
+	} else if entry.Installed != "" {
 		pin, err := pinCommit(home, c, entry.Installed, entry.Installed, lk.Components[id])
 		if err != nil {
 			return err
@@ -1000,9 +1012,7 @@ func removeUtility(id string) error {
 			return err
 		}
 		work.end()
-		if owner := eckoOwner(d.Components, id, c.Repo); hooks.Uninstall != "" && owner != "" {
-			fmt.Fprintf(os.Stderr, "%s: skipped its uninstall hook; %s still manages the same Ecko service\n", id, owner)
-		} else if hooks.Uninstall != "" {
+		if hooks.Uninstall != "" {
 			if agentMode() && !gate.trusted(c) {
 				return untrustedHook(c, fmt.Sprintf("%s: uninstall hook not approved; %s is not trusted; nothing removed", id, repoIdentity(c.Repo)))
 			}

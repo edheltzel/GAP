@@ -513,7 +513,7 @@ func ensureStore(home string, c component, l lockEntryM1) (string, error) {
 		return "", fmt.Errorf("package %s: commit and tree must be 40 hex digits", c.ID)
 	}
 	dest := storePath(home, c.ID, l.Commit)
-	if checkedStore(dest, l.Tree) {
+	if checkedStore(dest, l.Tree) && (!c.User || !eckoRepo(c.Repo) || eckoSourceMatches(dest, c.Repo)) {
 		return dest, nil
 	}
 	tmp, err := fetchCommit(home, c, l)
@@ -1195,6 +1195,10 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 		os.RemoveAll(tmp)
 		return "", err
 	}
+	if _, err := git(tmp, "remote", "add", "origin", url); err != nil {
+		os.RemoveAll(tmp)
+		return "", err
+	}
 	if _, err := spin("Fetching "+c.ID+" "+l.Commit[:min(7, len(l.Commit))], func() (string, error) {
 		if _, err := git(tmp, "fetch", "--depth", "1", url, l.Commit); err != nil {
 			if _, err2 := git(tmp, "fetch", url, l.Commit); err2 != nil {
@@ -1217,7 +1221,6 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 	}
 	if fileExists(filepath.Join(tmp, ".gitmodules")) {
 		if _, err := spin("Fetching submodules of "+c.ID, func() (string, error) {
-			_, _ = git(tmp, "remote", "add", "origin", url)
 			return git(tmp, "submodule", "update", "--init", "--recursive", "--depth", "1")
 		}); err != nil {
 			os.RemoveAll(tmp)
@@ -1230,6 +1233,9 @@ func fetchCommit(home string, c component, l lockEntryM1) (string, error) {
 // componentEntries turns pinned components into manifest entries installed from the store.
 // It resolves each component's manifest into d, runs an install or update hook once per pin, and reports false when a hook was not approved.
 func componentEntries(home, projectRoot string, d distro, pins map[string]lockEntryM1) ([]manifestEntry, bool, error) {
+	if err := checkEckoLifecycle(d.Components); err != nil {
+		return nil, false, err
+	}
 	gate, err := newHookGate(home)
 	if err != nil {
 		return nil, false, err

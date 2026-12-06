@@ -179,6 +179,13 @@ func doctorAll() error {
 			}
 			continue
 		}
+		if c.User && eckoRepo(c.Repo) && !eckoSourceMatches(dir, c.Repo) {
+			detail := "locked source origin is missing or differs from configured repository; inspect the source configuration, then run gap sync --only " + cliArg(id) + " to refetch before doctor"
+			rows = append(rows, []string{id, detail})
+			data.add(id, "source mismatch", detail)
+			bad = true
+			continue
+		}
 		if c.Doctor == "" {
 			rows = append(rows, []string{id, "no doctor configured"})
 			data.add(id, "none", "no doctor configured")

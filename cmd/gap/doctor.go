@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -144,13 +147,89 @@ const (
 )
 
 func eckoRepo(repo string) bool {
-	r := strings.ToLower(strings.TrimRight(repo, "/"))
-	r = strings.TrimSuffix(r, ".git")
-	for _, prefix := range []string{"https://", "http://", "ssh://", "git@"} {
-		r = strings.TrimPrefix(r, prefix)
+	if filepath.IsAbs(repo) {
+		origin, err := git(repo, "remote", "get-url", "origin")
+		if err != nil || filepath.IsAbs(origin) {
+			return false
+		}
+		repo = origin
 	}
-	r = strings.Replace(r, "github.com:", "github.com/", 1)
-	return r == "github.com/edheltzel/ecko" || r == "github.com/edheltzel/echo"
+	identity := eckoSourceIdentity(repo)
+	return identity == "edheltzel/ecko" || identity == "edheltzel/echo"
+}
+
+func eckoSourceIdentity(repo string) string {
+	r := strings.ToLower(strings.TrimRight(repo, "/"))
+	if strings.HasPrefix(r, "git@github.com:") {
+		r = "ssh://git@github.com/" + strings.TrimPrefix(r, "git@github.com:")
+	}
+	if strings.HasPrefix(r, "github.com/") {
+		r = "https://" + r
+	}
+	u, ok := webURL(r)
+	if !ok || u.Hostname() != "github.com" || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	if u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "ssh" {
+		return ""
+	}
+	if u.Port() != "" {
+		port, err := strconv.Atoi(u.Port())
+		defaults := map[string]int{"http": 80, "https": 443, "ssh": 22}
+		if err != nil || port != defaults[u.Scheme] {
+			return ""
+		}
+	}
+	p := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
+	if strings.Count(p, "/") != 1 {
+		return ""
+	}
+	return p
+}
+
+func eckoInstalledOwner(components map[string]component, state stateFile, id, repo string) string {
+	if !eckoRepo(repo) {
+		return ""
+	}
+	for _, oid := range sortedIDs(components) {
+		if oid != id && state.Components[oid].Installed != "" && eckoRepo(components[oid].Repo) {
+			return oid
+		}
+	}
+	return ""
+}
+
+func checkEckoLifecycle(components map[string]component) error {
+	for _, id := range sortedIDs(components) {
+		if owner := eckoOwner(components, id, components[id].Repo); owner != "" {
+			return fmt.Errorf("%s and %s both manage the Ecko service; retire the redundant user package with gap remove before installing or updating", id, owner)
+		}
+	}
+	return nil
+}
+
+func eckoSourceMatches(dir, repo string) bool {
+	origin, err := git(dir, "remote", "get-url", "origin")
+	if err != nil {
+		return false
+	}
+	want, err := cloneURL(repo)
+	if err != nil {
+		return false
+	}
+	if origin == want {
+		return true
+	}
+	identity := eckoSourceIdentity(want)
+	return identity != "" && identity == eckoSourceIdentity(origin)
+}
+
+func eckoSafeSource(source string) string {
+	if u, err := url.Parse(source); err == nil && u.Host != "" {
+		u.User = nil
+		return u.String()
+	}
+	return source
 }
 
 func eckoOwner(components map[string]component, id, repo string) string {
@@ -177,9 +256,26 @@ func recordEckoAdapters(home, id, dir string, lk lockFile) error {
 		fmt.Printf("%s: no locked store; no adapters recorded\n", id)
 		return nil
 	}
-	script := filepath.Join(dir, eckoInstaller)
+	pin := lk.Components[id]
+	tracked, err := git(dir, "ls-tree", pin.Commit, "--", eckoInstaller)
+	if err != nil || !strings.HasPrefix(tracked, "100755 blob ") {
+		return fmt.Errorf("%s: adapter report requires a tracked regular executable", id)
+	}
+	scratch, err := os.MkdirTemp(filepath.Join(home, ".gap"), "ecko-report-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+	verified, state, err := gapCaptureStore(context.Background(), home, dir, scratch, pin.Commit, pin.Tree)
+	if err != nil {
+		return err
+	}
+	if state != storeOK {
+		return fmt.Errorf("%s: source changed before adapter report", id)
+	}
+	script := filepath.Join(verified, eckoInstaller)
 	cmd := exec.Command(script, eckoReportFlag)
-	cmd.Dir = dir
+	cmd.Dir = verified
 	out, err := cmd.Output()
 	if err != nil {
 		fmt.Printf("%s reported nothing; no adapters recorded\n", id)
