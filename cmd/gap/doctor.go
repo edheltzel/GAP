@@ -137,6 +137,30 @@ func writeState(home string, state stateFile) error {
 	return writeAtomic(statePath(home), text)
 }
 
+const eckoServiceNote = "Echo was renamed to Ecko; both install the same voice service"
+
+func eckoRepo(repo string) bool {
+	r := strings.ToLower(strings.TrimRight(repo, "/"))
+	r = strings.TrimSuffix(r, ".git")
+	for _, prefix := range []string{"https://", "http://", "ssh://", "git@"} {
+		r = strings.TrimPrefix(r, prefix)
+	}
+	r = strings.Replace(r, "github.com:", "github.com/", 1)
+	return r == "github.com/edheltzel/ecko" || r == "github.com/edheltzel/echo"
+}
+
+func eckoOwner(components map[string]component, id, repo string) string {
+	if !eckoRepo(repo) {
+		return ""
+	}
+	for _, oid := range sortedIDs(components) {
+		if oid != id && eckoRepo(components[oid].Repo) {
+			return oid
+		}
+	}
+	return ""
+}
+
 func recordEckoAdapters(home, id, dir string, lk lockFile) error {
 	if dir == "" {
 		fmt.Printf("%s: no locked store; no adapters recorded\n", id)

@@ -690,6 +690,9 @@ func (r *addRun) resolve() error {
 	if r.d, r.lk, err = registeredPins(r.repoRoot, r.home); err != nil {
 		return err
 	}
+	if owner := eckoOwner(r.d.Components, r.id, r.repo); owner != "" && !r.opts.List {
+		return fmt.Errorf("%s is already added as %s. %s, so gap keeps one package for it.\nKeep %s: run gap update %s to move it to the latest Ecko.\nTo use another id instead: run gap remove %s, then gap add %s", r.repo, owner, eckoServiceNote, owner, owner, owner, r.opts.Source)
+	}
 	existing, registered := r.d.Components[r.id]
 	r.readd = registered
 	r.prev = r.lk.Components[r.id]

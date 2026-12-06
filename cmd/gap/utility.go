@@ -1000,7 +1000,9 @@ func removeUtility(id string) error {
 			return err
 		}
 		work.end()
-		if hooks.Uninstall != "" {
+		if owner := eckoOwner(d.Components, id, c.Repo); hooks.Uninstall != "" && owner != "" {
+			fmt.Fprintf(os.Stderr, "%s: skipped its uninstall hook; %s still manages the same Ecko service\n", id, owner)
+		} else if hooks.Uninstall != "" {
 			if agentMode() && !gate.trusted(c) {
 				return untrustedHook(c, fmt.Sprintf("%s: uninstall hook not approved; %s is not trusted; nothing removed", id, repoIdentity(c.Repo)))
 			}
