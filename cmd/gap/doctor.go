@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +23,7 @@ type stateEntry struct {
 	Commit        string                         `json:"commit"`
 	Adapters      []string                       `json:"adapters"`
 	Installed     string                         `json:"installed,omitempty"`
+	Service       string                         `json:"service,omitempty"`
 	Skills        []string                       `json:"skills,omitempty"`
 	Commands      []string                       `json:"commands,omitempty"`
 	SkillCopies   map[string]string              `json:"skillCopies,omitempty"`
@@ -144,21 +148,175 @@ const (
 )
 
 func eckoRepo(repo string) bool {
-	r := strings.ToLower(strings.TrimRight(repo, "/"))
-	r = strings.TrimSuffix(r, ".git")
-	for _, prefix := range []string{"https://", "http://", "ssh://", "git@"} {
-		r = strings.TrimPrefix(r, prefix)
+	if filepath.IsAbs(repo) {
+		origins, err := gitOutput(repo, "config", "--local", "--includes", "--null", "--get-all", "remote.origin.url")
+		origin := strings.Split(origins, "\x00")[0]
+		if err != nil || origin == "" || filepath.IsAbs(origin) {
+			return false
+		}
+		repo = origin
 	}
-	r = strings.Replace(r, "github.com:", "github.com/", 1)
-	return r == "github.com/edheltzel/ecko" || r == "github.com/edheltzel/echo"
+	identity := eckoSourceIdentity(repo)
+	return identity == "edheltzel/ecko" || identity == "edheltzel/echo"
 }
 
-func eckoOwner(components map[string]component, id, repo string) string {
-	if !eckoRepo(repo) {
+func eckoSourceIdentity(repo string) string {
+	r := strings.ToLower(strings.TrimRight(repo, "/"))
+	if strings.HasPrefix(r, "git@github.com:") {
+		r = "ssh://git@github.com/" + strings.TrimPrefix(r, "git@github.com:")
+	}
+	if strings.HasPrefix(r, "github.com/") {
+		r = "https://" + r
+	}
+	u, ok := webURL(r)
+	if !ok || u.Hostname() != "github.com" || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	if u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "ssh" {
+		return ""
+	}
+	if u.Port() != "" {
+		port, err := strconv.Atoi(u.Port())
+		defaults := map[string]int{"http": 80, "https": 443, "ssh": 22}
+		if err != nil || port != defaults[u.Scheme] {
+			return ""
+		}
+	}
+	p := strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
+	if strings.Count(p, "/") != 1 {
+		return ""
+	}
+	return p
+}
+
+func identifiedEcko(repo string, entry stateEntry) bool {
+	return entry.Installed != "" && entry.Service == "ecko" || eckoRepo(repo)
+}
+
+func unavailableLegacySource(repo string, entry stateEntry) bool {
+	if entry.Installed == "" || entry.Service != "" || !filepath.IsAbs(repo) {
+		return false
+	}
+	info, err := os.Stat(repo)
+	if err != nil || !info.IsDir() {
+		return true
+	}
+	root, err := gitRoot(repo)
+	if err != nil {
+		bare, bareErr := git(repo, "rev-parse", "--is-bare-repository")
+		if bareErr != nil || bare != "true" {
+			return true
+		}
+		root, err = gitOutput(repo, "rev-parse", "--absolute-git-dir")
+		root = strings.TrimSuffix(root, "\n")
+		if err != nil {
+			return true
+		}
+	}
+	rootInfo, err := os.Stat(root)
+	return err != nil || !os.SameFile(info, rootInfo)
+}
+
+func managesEcko(id, repo string, entry stateEntry) bool {
+	return identifiedEcko(repo, entry) || (id == "echo" || id == "ecko") && unavailableLegacySource(repo, entry)
+}
+
+func checkEckoRecovery(components map[string]component, state stateFile, id, repo string) error {
+	unknown := unavailableLegacySource(repo, state.Components[id])
+	if !unknown && !managesEcko(id, repo, state.Components[id]) {
+		return nil
+	}
+	for _, oid := range sortedIDs(components) {
+		if oid == id || state.Components[oid].Installed == "" {
+			continue
+		}
+		unverified := ""
+		if unavailableLegacySource(components[oid].Repo, state.Components[oid]) {
+			unverified = oid
+		} else if unknown && identifiedEcko(components[oid].Repo, state.Components[oid]) {
+			unverified = id
+		}
+		if unverified != "" {
+			source := components[unverified].Repo
+			if unverified == id {
+				source = repo
+			}
+			return fmt.Errorf("cannot verify whether %s owns the Ecko service; restore its local source at %q and retry; nothing changed", unverified, source)
+		}
+	}
+	return nil
+}
+
+func eckoInstalledOwner(components map[string]component, state stateFile, id, repo string) string {
+	if !identifiedEcko(repo, state.Components[id]) {
 		return ""
 	}
 	for _, oid := range sortedIDs(components) {
-		if oid != id && eckoRepo(components[oid].Repo) {
+		if oid != id && state.Components[oid].Installed != "" && identifiedEcko(components[oid].Repo, state.Components[oid]) {
+			return oid
+		}
+	}
+	return ""
+}
+
+func checkEckoLifecycle(home string, components map[string]component, ids ...string) error {
+	state, err := readState(home)
+	if err != nil {
+		return err
+	}
+	if len(ids) == 0 {
+		ids = sortedIDs(components)
+	}
+	for _, id := range ids {
+		if err := checkEckoRecovery(components, state, id, components[id].Repo); err != nil {
+			return err
+		}
+		if owner := eckoOwner(components, state, id, components[id].Repo); owner != "" {
+			return fmt.Errorf("%s and %s both manage the Ecko service; retire the redundant user package with gap remove before installing or updating", id, owner)
+		}
+	}
+	return nil
+}
+
+func eckoOrigin(dir string) (string, bool) {
+	out, err := gitOutput(dir, "config", "--local", "--null", "--get-all", "remote.origin.url")
+	origins := strings.Split(out, "\x00")
+	if err != nil || len(origins) != 2 || origins[0] == "" || origins[1] != "" {
+		return "", false
+	}
+	return origins[0], true
+}
+
+func eckoSourceMatches(dir, repo string) bool {
+	origin, ok := eckoOrigin(dir)
+	if !ok {
+		return false
+	}
+	want, err := cloneURL(repo)
+	if err != nil {
+		return false
+	}
+	if origin == want {
+		return true
+	}
+	identity := eckoSourceIdentity(want)
+	return identity != "" && identity == eckoSourceIdentity(origin)
+}
+
+func eckoSafeSource(source string) string {
+	if u, err := url.Parse(source); err == nil && u.Host != "" {
+		u.User = nil
+		return u.String()
+	}
+	return source
+}
+
+func eckoOwner(components map[string]component, state stateFile, id, repo string) string {
+	if !managesEcko(id, repo, state.Components[id]) {
+		return ""
+	}
+	for _, oid := range sortedIDs(components) {
+		if oid != id && managesEcko(oid, components[oid].Repo, state.Components[oid]) {
 			return oid
 		}
 	}
@@ -177,9 +335,26 @@ func recordEckoAdapters(home, id, dir string, lk lockFile) error {
 		fmt.Printf("%s: no locked store; no adapters recorded\n", id)
 		return nil
 	}
-	script := filepath.Join(dir, eckoInstaller)
+	pin := lk.Components[id]
+	tracked, err := git(dir, "ls-tree", pin.Commit, "--", eckoInstaller)
+	if err != nil || !strings.HasPrefix(tracked, "100755 blob ") {
+		return fmt.Errorf("%s: adapter report requires a tracked regular executable", id)
+	}
+	scratch, err := os.MkdirTemp(filepath.Join(home, ".gap"), "ecko-report-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+	verified, state, err := gapCaptureStore(context.Background(), home, dir, scratch, pin.Commit, pin.Tree)
+	if err != nil {
+		return err
+	}
+	if state != storeOK {
+		return fmt.Errorf("%s: source changed before adapter report", id)
+	}
+	script := filepath.Join(verified, eckoInstaller)
 	cmd := exec.Command(script, eckoReportFlag)
-	cmd.Dir = dir
+	cmd.Dir = verified
 	out, err := cmd.Output()
 	if err != nil {
 		fmt.Printf("%s reported nothing; no adapters recorded\n", id)

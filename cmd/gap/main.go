@@ -116,6 +116,21 @@ func syncAll(opts syncOptions) error {
 	if opts.RemoveLegacy && !sel["policy"] {
 		return errors.New("--remove-codex-legacy needs the policy group")
 	}
+	registered, _, err := registeredPins(repoRoot, home)
+	if err != nil {
+		return err
+	}
+	state, err := readState(home)
+	if err != nil {
+		return err
+	}
+	for id, c := range d.Components {
+		if sel[id] && managesEcko(id, c.Repo, state.Components[id]) {
+			if err := checkEckoLifecycle(home, registered.Components, id); err != nil {
+				return err
+			}
+		}
+	}
 	if configured {
 		noteProject(projectRoot)
 	}

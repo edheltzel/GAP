@@ -13,3 +13,10 @@ x 2026-11-29 2026-11-29 Make landing lightbox Prev/Next keyboard reachable witho
 x 2026-11-29 2026-11-29 Check landing popover lightbox in Safari and iOS +gap @site
 (C) 2026-11-29 Re-add of a user package compares against its registered ref, not the project's override, so gap add loops after gap update in that project id:gap-readd-override +gap
 (C) 2026-11-29 TUI lock-repair hint for another project should name that project's folder, not the TUI's start folder id:gap-tui-hint-folder +gap
+x 2026-12-06 2026-12-06 Fix confirmed Ecko rename review findings G1-G15 with scratch-home regression tests and open an unmerged PR +gap id:ecko-review-fixes pr:https://github.com/edheltzel/GAP/pull/228
+x 2026-12-06 2026-12-06 Fix GAP PR #228 doctor source validation under Git mirror rewrites with regression test +gap @code
+x 2026-12-06 2026-12-06 Fix PR #228 hidden and moved Ecko lifecycle owners and ambiguous origins; regression tests, vet, full tests, push and reply +gap id:ecko-review-ownership
+x 2026-12-06 2026-12-06 Finish PR #228 legacy Ecko recovery, included origins, unrelated installs, site CI; test, push and reply +gap id:ecko-review-final
+x 2026-12-06 2026-12-06 Address Pullfrog post-fix ownership ambiguity for moved unrelated and custom-id local packages in PR #228 +gap id:ecko-review-recovery-safety
+x 2026-12-06 2026-12-06 Scope Ecko recovery to selected updates and recognize unusable replacement checkouts in PR #228 +gap id:ecko-review-recovery-scope
+x 2026-12-06 2026-12-06 Keep healthy absolute-path bare Git sources available during Ecko recovery checks +gap id:ecko-review-bare-source

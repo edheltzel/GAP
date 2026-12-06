@@ -690,8 +690,21 @@ func (r *addRun) resolve() error {
 	if r.d, r.lk, err = registeredPins(r.repoRoot, r.home); err != nil {
 		return err
 	}
-	if owner := eckoOwner(r.d.Components, r.id, r.repo); owner != "" && !r.opts.List {
-		return fmt.Errorf("%s is already added as %s. %s, so gap keeps one package for it.\nKeep %s: run gap update %s to move it to the latest Ecko.\nTo use another id instead: run gap remove %s, then gap add %s", r.repo, owner, eckoServiceNote, owner, owner, owner, r.opts.Source)
+	state, err := readState(r.home)
+	if err != nil {
+		return err
+	}
+	if !r.opts.List {
+		if err := checkEckoRecovery(r.d.Components, state, r.id, r.repo); err != nil {
+			return err
+		}
+	}
+	if owner := eckoOwner(r.d.Components, state, r.id, r.repo); owner != "" && !r.opts.List {
+		keep := fmt.Sprintf("%s is already added as %s. %s, so gap keeps one package for it.\nKeep %s: run gap update %s to update its selected ref (a tag or commit stays pinned).", eckoSafeSource(r.repo), owner, eckoServiceNote, owner, cliArg(owner))
+		if !r.d.Components[owner].User {
+			return fmt.Errorf("%s\n%s is a default package and cannot be removed; keep it, or change its declaration in your GAP fork before adding another id. Disabling it alone does not release the registration.", keep, owner)
+		}
+		return fmt.Errorf("%s\nTo use another id instead: run gap remove %s, transfer any project/profile overrides to the new id, then retry the original gap add with a credential-free source.", keep, cliArg(owner))
 	}
 	existing, registered := r.d.Components[r.id]
 	r.readd = registered

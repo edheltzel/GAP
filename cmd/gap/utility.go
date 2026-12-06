@@ -375,6 +375,19 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 	if !ok {
 		return nil
 	}
+	registered, _, err := registeredPins(repoRoot, home)
+	if err != nil {
+		return err
+	}
+	state, err := readState(home)
+	if err != nil {
+		return err
+	}
+	if managesEcko(id, c.Repo, state.Components[id]) {
+		if err := checkEckoLifecycle(home, registered.Components, id); err != nil {
+			return err
+		}
+	}
 	d.Components = map[string]component{id: c}
 	pins, err := lockFor(d, lk)
 	if err != nil {
@@ -400,7 +413,7 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 		return err
 	}
 	skillsOK := true
-	state, err := readState(home)
+	state, err = readState(home)
 	if err != nil {
 		return err
 	}
@@ -541,36 +554,18 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		}
 	}
 	work.end()
-	if id != "" && len(ids) == 0 {
-		if _, distroID := d.Components[id]; distroID {
-			_, err := updateDistro(id)
-			return err
-		}
-		return notFoundf("package %s is not added; run gap add owner/repo", id)
-	}
 	totalSteps := 0
 	if len(ids) > 0 {
 		totalSteps = 1 + 4*len(ids)
 	}
 	bar := startProgress("update", totalSteps)
 	defer bar.stop()
-	if id == "" {
-		if _, err := updateDistro(""); err != nil {
-			return err
-		}
-	}
 	out := newReport(os.Stdout)
-	if len(ids) == 0 {
-		bar.step("", nil)
-		if slices.ContainsFunc(sortedIDs(d.Components), func(cid string) bool { return d.Components[cid].User }) {
-			out.println("Every added package has pin = true; name one to update it.")
-			return nil
-		}
-		out.println("No packages added; gap add owner/repo adds one.")
-		return nil
-	}
 	checked, updated := 0, 0
 	defer func() {
+		if len(ids) == 0 {
+			return
+		}
 		work.end()
 		for _, cid := range ids[checked:] {
 			out.done(false, cid+" was not checked; update stopped")
@@ -591,6 +586,42 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		}
 		out.done(resultErr == nil, summary)
 	}()
+	registered, _, err := registeredPins(repoRoot, home)
+	if err != nil {
+		return err
+	}
+	var selected []string
+	for _, cid := range sortedIDs(d.Components) {
+		if cid == id || id == "" && !d.Components[cid].Pin {
+			selected = append(selected, cid)
+		}
+	}
+	if len(selected) > 0 {
+		if err := checkEckoLifecycle(home, registered.Components, selected...); err != nil {
+			return err
+		}
+	}
+	if id != "" && len(ids) == 0 {
+		if _, distroID := d.Components[id]; distroID {
+			_, err := updateDistro(id)
+			return err
+		}
+		return notFoundf("package %s is not added; run gap add owner/repo", id)
+	}
+	if id == "" {
+		if _, err := updateDistro(""); err != nil {
+			return err
+		}
+	}
+	if len(ids) == 0 {
+		bar.step("", nil)
+		if slices.ContainsFunc(sortedIDs(d.Components), func(cid string) bool { return d.Components[cid].User }) {
+			out.println("Every added package has pin = true; name one to update it.")
+			return nil
+		}
+		out.println("No packages added; gap add owner/repo adds one.")
+		return nil
+	}
 	lk, err := readLock(userConfigDir(home))
 	if err != nil {
 		return err
@@ -974,6 +1005,9 @@ func removeUtility(id string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkEckoRecovery(d.Components, gate.state, id, c.Repo); err != nil {
+		return err
+	}
 	out := newReport(os.Stdout)
 	if pin, pinned := lk.Components[id]; pinned {
 		dir, err := ensureStore(home, c, pin)
@@ -986,7 +1020,13 @@ func removeUtility(id string) error {
 		c.Store = dir
 	}
 	entry := gate.state.Components[id]
-	if entry.Installed != "" {
+	owner := eckoInstalledOwner(d.Components, gate.state, id, c.Repo)
+	if entry.Installed != "" && owner != "" {
+		fmt.Fprintf(os.Stderr, "%s: skipped its uninstall hook; %s still manages the same Ecko service\n", id, owner)
+		if err := markUninstalled(home, id); err != nil {
+			return err
+		}
+	} else if entry.Installed != "" {
 		pin, err := pinCommit(home, c, entry.Installed, entry.Installed, lk.Components[id])
 		if err != nil {
 			return err
@@ -1000,9 +1040,7 @@ func removeUtility(id string) error {
 			return err
 		}
 		work.end()
-		if owner := eckoOwner(d.Components, id, c.Repo); hooks.Uninstall != "" && owner != "" {
-			fmt.Fprintf(os.Stderr, "%s: skipped its uninstall hook; %s still manages the same Ecko service\n", id, owner)
-		} else if hooks.Uninstall != "" {
+		if hooks.Uninstall != "" {
 			if agentMode() && !gate.trusted(c) {
 				return untrustedHook(c, fmt.Sprintf("%s: uninstall hook not approved; %s is not trusted; nothing removed", id, repoIdentity(c.Repo)))
 			}

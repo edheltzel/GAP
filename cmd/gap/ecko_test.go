@@ -40,6 +40,17 @@ func (e *utilityEnv) addAs(t *testing.T, id, repo string) {
 	if got := readConfigComponents(t, config)[id].(map[string]any)["repo"]; got != repo {
 		t.Fatalf("%s repo = %v", id, got)
 	}
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	url, err := cloneURL(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(storePath(e.home, id, lk.Components[id].Commit), "remote", "set-url", "origin", url); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAddRefusesSecondEckoRegistration(t *testing.T) {

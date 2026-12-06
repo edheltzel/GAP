@@ -123,19 +123,18 @@ func TestDoctorLedgerReplaces(t *testing.T) {
 	if code := run([]string{"doctor"}); code != 0 {
 		t.Fatalf("doctor: %d", code)
 	}
-	// Update the lock to accept the fixture store's changed tree without fetching.
-	store := filepath.Join(home, ".gap", "store", "ecko", commit)
+	store := storePath(home, "ecko", commit)
 	write(t, filepath.Join(store, "scripts", "install.sh"), "#!/bin/sh\nif [ \"$1\" = --list-installed ]; then printf 'pi\\n'; exit 0; fi\nexit 0\n")
-	tree, err := treeHash(store)
-	if err != nil {
+	nextCommit, tree := commitAll(t, store)
+	if err := os.Rename(store, storePath(home, "ecko", nextCommit)); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.ecko]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.ecko]\nref = \"master\"\ncommit = \""+nextCommit+"\"\ntree = \""+tree+"\"\n")
 	if code := run([]string{"doctor"}); code != 0 {
 		t.Fatalf("second doctor: %d", code)
 	}
 	gotCommit, got, present := voiceAdapters(t, home, "ecko")
-	if !present || gotCommit != commit || strings.Join(got, ",") != "pi" {
+	if !present || gotCommit != nextCommit || strings.Join(got, ",") != "pi" {
 		t.Fatalf("ledger was not replaced: present=%v commit=%s adapters=%v", present, gotCommit, got)
 	}
 }
