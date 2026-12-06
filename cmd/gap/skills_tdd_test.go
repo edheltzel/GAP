@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -698,9 +699,90 @@ func TestMissingSkillPrintsAddLine(t *testing.T) {
 	write(t, filepath.Join(e.remote, "skills", "web-design-guidelines", "SKILL.md"), "---\nname: web-design-guidelines\ndescription: test\n---\n")
 	commitAll(t, e.remote)
 	err := runAdd(addGlobalArgs(e.remote, "--skill", "web-design"))
-	if err == nil || !strings.Contains(err.Error(), "gap add "+e.remote+" --skill web-design-guidelines") {
-		t.Fatalf("S14: the error for --skill web-design must contain `gap add <source> --skill web-design-guidelines`: %v", err)
+	want := skillRetryLine(e.remote, "web-design-guidelines")
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("S14: the error for --skill web-design must contain %q: %v", want, err)
 	}
+}
+
+// A skill name comes from the repository's SKILL.md. The retry line is meant
+// to be pasted, so a name with a space or a shell metacharacter must arrive as
+// one argument. A raw join runs the metacharacter before gap add sees it.
+func TestMissingSkillRetryLineIsOneArgument(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	if err := os.Remove(filepath.Join(e.remote, utilityManifestName)); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(e.remote, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.remote, "skills", "web design", "SKILL.md"), "---\nname: \"web design; touch pwned\"\ndescription: test\n---\n")
+	write(t, filepath.Join(e.remote, "skills", "review", "SKILL.md"), "---\nname: \"-review\"\ndescription: test\n---\n")
+	write(t, filepath.Join(e.remote, "skills", "equals", "SKILL.md"), "---\nname: \"=git\"\ndescription: test\n---\n")
+	write(t, filepath.Join(e.remote, "skills", "slash", "SKILL.md"), "---\nname: \"trail\\\\\"\ndescription: test\n---\n")
+	commitAll(t, e.remote)
+	err := runAdd(addGlobalArgs(e.remote, "--skill", "missing"))
+	if err == nil {
+		t.Fatal("a missing skill installed instead of stopping")
+	}
+	shells := []string{"sh"}
+	if _, err := exec.LookPath("zsh"); err == nil {
+		shells = append(shells, "zsh")
+	}
+	for _, skill := range []string{"web design; touch pwned", "-review", "=git", `trail\`} {
+		line := retryLineOf(t, err.Error(), skill)
+		want := skillRetryArgs(e.remote, skill)
+		for _, shell := range shells {
+			if got := pastedArgs(t, shell, line); !slices.Equal(got, want) {
+				t.Fatalf("pasting the printed retry for %q in %s parsed as %q, want %q", skill, shell, got, want)
+			}
+		}
+		if _, lookErr := exec.LookPath("fish"); lookErr == nil {
+			fishLine := fishRetryLine(e.remote, skill)
+			if got := pastedArgs(t, "fish", fishLine); !slices.Equal(got, want) {
+				t.Fatalf("pasting the fish retry %q for %q parsed as %q, want %q (printed %q)", fishLine, skill, got, want, line)
+			}
+		}
+	}
+}
+
+// retryLineOf returns the whole printed gap add line that names skill, so the
+// paste test runs the line the user sees rather than one built beside it.
+func retryLineOf(t *testing.T, msg, skill string) string {
+	t.Helper()
+	args := skillRetryArgs("placeholder", skill)
+	tail := retryQuote(args[len(args)-1])
+	found := ""
+	for _, line := range strings.Split(msg, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "gap 'add' ") && strings.HasSuffix(line, tail) {
+			found = line
+		}
+	}
+	if found == "" {
+		t.Fatalf("the error has no retry line for %q:\n%s", skill, msg)
+	}
+	return found
+}
+
+// pastedArgs runs line under a gap stand-in and returns the arguments the
+// shell actually handed it, so a metacharacter in the line shows up here.
+func pastedArgs(t *testing.T, shell, line string) []string {
+	t.Helper()
+	dir := t.TempDir()
+	src := filepath.Join(dir, "main.go")
+	write(t, src, "package main\nimport (\n\"fmt\"\n\"os\"\n)\nfunc main() { for _, a := range os.Args[1:] { fmt.Println(a) } }\n")
+	bin := filepath.Join(dir, "gap")
+	if out, err := exec.Command("go", "build", "-o", bin, src).CombinedOutput(); err != nil {
+		t.Fatalf("building the gap stand-in: %v\n%s", err, out)
+	}
+	cmd := exec.Command(shell, "-c", strings.Replace(line, "gap ", shellQuote(bin)+" ", 1))
+	cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("pasting %q as %q: %v\n%s", line, cmd.Args, err, out)
+	}
+	return strings.Split(strings.TrimRight(string(out), "\n"), "\n")
 }
 
 // S15: a misspelled skill query with no skills.sh hit must say so and point at

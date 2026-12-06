@@ -931,7 +931,7 @@ func (r *addRun) chooseSkills() error {
 		if len(selected) == 0 {
 			var names []string
 			for _, s := range r.skills {
-				names = append(names, "  - "+s.Name+"\n    gap add "+opts.Source+" --skill "+s.Name)
+				names = append(names, "  - "+s.Name+"\n    "+skillRetryLine(opts.Source, s.Name))
 			}
 			return fmt.Errorf("No matching skills found for: %s\nAvailable skills:\n%s", strings.Join(opts.Skills, ", "), strings.Join(names, "\n"))
 		}
@@ -975,6 +975,60 @@ func (r *addRun) chooseSkills() error {
 	}
 	r.chosen = append(r.chosen, chosen...)
 	return nil
+}
+
+// skillRetryLine is the gap add command printed when a requested skill is
+// missing. A name that starts with a dash is bound with --skill=, because a
+// separate argument would be read as another flag.
+func skillRetryLine(source, name string) string {
+	return retryCommandLine(skillRetryArgs(source, name))
+}
+
+func skillRetryArgs(source, name string) []string {
+	if strings.HasPrefix(name, "-") {
+		return []string{"add", source, "--skill=" + name}
+	}
+	return []string{"add", source, "--skill", name}
+}
+
+// retryCommandLine quotes every argument for sh, zsh, and fish. A plain single
+// quote leaves a leading "=" for zsh to expand and a trailing backslash for
+// fish to read as an escaped quote.
+func retryCommandLine(args []string) string {
+	parts := []string{"gap"}
+	for _, a := range args {
+		parts = append(parts, retryQuote(a))
+	}
+	return strings.Join(parts, " ")
+}
+
+func retryQuote(value string) string {
+	return quoteWord(value, `'\\'`)
+}
+
+func fishRetryLine(source, name string) string {
+	parts := []string{"gap"}
+	for _, a := range skillRetryArgs(source, name) {
+		parts = append(parts, quoteWord(a, "\\\\"))
+	}
+	return strings.Join(parts, " ")
+}
+
+func quoteWord(value, slash string) string {
+	var b strings.Builder
+	b.WriteByte('\'')
+	for _, r := range value {
+		switch r {
+		case '\'':
+			b.WriteString(`'\''`)
+		case '\\':
+			b.WriteString(slash)
+		default:
+			b.WriteRune(r)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
 }
 
 func (r *addRun) chooseAgents() error {
