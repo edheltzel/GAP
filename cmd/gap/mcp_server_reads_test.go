@@ -548,3 +548,14 @@ func TestListNamesCheckIsValidation(t *testing.T) {
 		t.Fatalf("gap_list: %s", wire)
 	}
 }
+
+func TestListBadSkillLoadIsValidation(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	for _, load := range []string{"false", "\"secret-word\""} {
+		write(t, projectConfigFile(f.project), "[components.util.skills.util-skill]\nload = "+load+"\n")
+		failed, wire := f.mcpList(t)
+		if !failed || !strings.Contains(wire, codeValidation) || !strings.Contains(wire, projectConfigFile(f.project)) || !strings.Contains(wire, "util-skill") || strings.Contains(wire, "secret-word") {
+			t.Fatalf("gap_list for load = %s: %s", load, wire)
+		}
+	}
+}

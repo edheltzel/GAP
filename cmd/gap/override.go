@@ -204,7 +204,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				}
 				s, set, err := overrideSkill(c.SkillSet[name], spec, !user && c.User && c.ProjectOnly)
 				if err != nil {
-					return distro{}, fmt.Errorf("%s: skill %s: %w", path, name, err)
+					return distro{}, &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: package %s skill %s: %s", path, id, name, err)}
 				}
 				_, known := c.SkillSet[name]
 				if !set && (c.Named || known) {
@@ -256,7 +256,7 @@ func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bo
 		switch load {
 		case "always", "listed", "project", "command", "off":
 		default:
-			return skillSpec{}, false, fmt.Errorf("invalid load %q", load)
+			return skillSpec{}, false, errors.New("load must be always, listed, project, command, or off")
 		}
 		if sameLoad(load, s.Load) {
 			load = s.Load
