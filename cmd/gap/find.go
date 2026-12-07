@@ -508,11 +508,21 @@ func projectDisables(scope, id string) (bool, error) {
 	if !ok || root == "" {
 		return false, nil
 	}
-	d, err := mergeOverride(distro{Components: map[string]component{id: {ID: id, User: true}}}, projectConfigFile(root), false)
-	if err != nil {
-		return false, fmt.Errorf("read %s to keep its search exclusions: %w", projectConfigFile(root), err)
+	path := projectConfigFile(root)
+	b, err := readRegular(path)
+	if os.IsNotExist(err) {
+		return false, nil
 	}
-	return d.Components[id].Disabled, nil
+	if err == nil {
+		var doc map[string]any
+		if doc, err = parseTOML(string(b)); err == nil {
+			tables, _ := doc["components"].(map[string]any)
+			table, _ := tables[id].(map[string]any)
+			enabled, set := table["enabled"].(bool)
+			return set && !enabled, nil
+		}
+	}
+	return false, fmt.Errorf("read %s to keep its search exclusions: %w", path, err)
 }
 
 // dropFromIndex removes a package's segments from every scope after it is removed.

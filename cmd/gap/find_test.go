@@ -818,8 +818,8 @@ func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n")
 			d, pins := e.pins(t)
+			write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n[components.tools.skills.do-review]\nload = \"project\"\n")
 			local := d
 			local.Components = maps.Clone(d.Components)
 			delete(local.Components, "tools")
@@ -849,6 +849,10 @@ func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
 				if c.Pkg == "tools" {
 					t.Fatalf("project that disables tools sees %s", c.Skill)
 				}
+			}
+			idx, _ = find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(other)})
+			if !slices.ContainsFunc(idx.Chunks, func(c find.Chunk) bool { return c.Pkg == "tools" }) {
+				t.Fatal("returned package is missing from the other project")
 			}
 		})
 	}
