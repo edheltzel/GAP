@@ -149,6 +149,16 @@ func (m *Manifest) SetStaleIn(scope string, pkgs []string) {
 	m.StaleIn[scope] = pkgs
 }
 
+func (m *Manifest) KeepPackages(keep func(pkg string) bool) {
+	drop := func(p string) bool { return !keep(p) }
+	for scope, pkgs := range m.Hidden {
+		m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), drop))
+	}
+	for scope, pkgs := range m.StaleIn {
+		m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), drop))
+	}
+}
+
 // DropPackage removes every segment of pkg from every scope.
 func (m *Manifest) DropPackage(pkg string) bool {
 	dropped := false

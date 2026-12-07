@@ -286,6 +286,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				m.DropPackage(info.Pkg)
 			}
 		}
+		m.KeepPackages(func(pkg string) bool { return known[pkg] })
 	}
 	scopes := []string{find.HomeScope}
 	if projectRoot != "" {
