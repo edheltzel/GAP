@@ -433,7 +433,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		for id := range known {
 			ids[id] = true
 		}
-		var hidden []string
+		var hidden, staleIn []string
 		for _, id := range slices.Sorted(maps.Keys(ids)) {
 			_, placed := local.d.Components[id]
 			hide := wasHidden[id]
@@ -448,6 +448,13 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				hide = !slices.Equal(globalKeys[id], localKeys[id])
 			}
 			if !hide {
+				if localStale[id] && slices.ContainsFunc(next[find.HomeScope], func(k string) bool { return m.Segments[k].Pkg == id }) {
+					staleIn = append(staleIn, id)
+					if !stale[id] {
+						stale[id] = true
+						stats.Stale++
+					}
+				}
 				continue
 			}
 			hidden = append(hidden, id)
@@ -456,6 +463,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			}
 		}
 		m.SetHidden(ps, hidden)
+		m.SetStaleIn(ps, staleIn)
 	}
 	stats.Packages = len(packages)
 	for _, s := range scopes {

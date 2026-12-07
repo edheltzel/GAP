@@ -750,6 +750,39 @@ func TestFindPickerPolicyOnlySkipsIndex(t *testing.T) {
 	}
 }
 
+func TestFindScopeStaleInheritedReportsStale(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	d, pins := e.pins(t)
+	d.Components = maps.Clone(d.Components)
+	tools := d.Components["tools"]
+	tools.Store = ""
+	d.Components["tools"] = tools
+	stats, err := buildIndex(e.home, e.project, nil, indexView{d: d, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Stale != 1 {
+		t.Fatalf("stale packages = %d, want 1", stats.Stale)
+	}
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+	if len(notes) != 0 || idx == nil {
+		t.Fatalf("load: %v", notes)
+	}
+	for _, c := range idx.Chunks {
+		if (c.Pkg == "tools") != c.Stale {
+			t.Fatalf("chunk %s/%s stale = %v", c.Pkg, c.Skill, c.Stale)
+		}
+	}
+	other := gitProject(t, t.TempDir())
+	idx, _ = find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(other)})
+	for _, c := range idx.Chunks {
+		if c.Stale {
+			t.Fatalf("other project sees %s as stale", c.Pkg)
+		}
+	}
+}
+
 func TestFindScopeExclusionWithoutSegment(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)

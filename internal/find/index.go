@@ -102,6 +102,7 @@ type Manifest struct {
 	Scopes   map[string][]string    `json:"scopes"`
 	Segments map[string]SegmentInfo `json:"segments"`
 	Hidden   map[string][]string    `json:"hidden,omitempty"`
+	StaleIn  map[string][]string    `json:"stale_in,omitempty"`
 }
 
 func NewManifest() *Manifest {
@@ -134,6 +135,20 @@ func (m *Manifest) SetHidden(scope string, pkgs []string) {
 	m.Hidden[scope] = pkgs
 }
 
+func (m *Manifest) SetStaleIn(scope string, pkgs []string) {
+	pkgs = slices.Clone(pkgs)
+	slices.Sort(pkgs)
+	pkgs = slices.Compact(pkgs)
+	if len(pkgs) == 0 {
+		delete(m.StaleIn, scope)
+		return
+	}
+	if m.StaleIn == nil {
+		m.StaleIn = map[string][]string{}
+	}
+	m.StaleIn[scope] = pkgs
+}
+
 // DropPackage removes every segment of pkg from every scope.
 func (m *Manifest) DropPackage(pkg string) bool {
 	dropped := false
@@ -148,6 +163,12 @@ func (m *Manifest) DropPackage(pkg string) bool {
 		if slices.Contains(pkgs, pkg) {
 			dropped = true
 			m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return p == pkg }))
+		}
+	}
+	for scope, pkgs := range m.StaleIn {
+		if slices.Contains(pkgs, pkg) {
+			dropped = true
+			m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return p == pkg }))
 		}
 	}
 	m.prune()
@@ -310,10 +331,14 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 	idx := &Loaded{}
 	seen := map[string]bool{}
 	hidden := map[string]bool{}
+	staleIn := map[string]bool{}
 	for _, scope := range scopes {
 		if scope != HomeScope {
 			for _, pkg := range m.Hidden[scope] {
 				hidden[pkg] = true
+			}
+			for _, pkg := range m.StaleIn[scope] {
+				staleIn[pkg] = true
 			}
 		}
 	}
@@ -337,7 +362,7 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 				rev = NoVectors
 			}
 			for i, c := range seg.Chunks {
-				c.Stale = info.Stale
+				c.Stale = info.Stale || staleIn[info.Pkg]
 				idx.Chunks = append(idx.Chunks, c)
 				var v []float32
 				if seg.Vectors != nil {
