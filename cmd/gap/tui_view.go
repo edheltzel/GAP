@@ -30,7 +30,14 @@ func (m *tuiModel) chromeRows() int {
 }
 
 func (m *tuiModel) bodyHeight() int {
-	return max(m.height-m.headHeight()-m.chromeRows(), 6)
+	room := m.height - m.headHeight() - m.chromeRows()
+	if m.mode == modeConfirm {
+		room -= 2
+	}
+	if m.lockText() != "" || m.mode == modeConfirm {
+		return max(room, 1)
+	}
+	return max(room, 6)
 }
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
@@ -42,22 +49,55 @@ func (m *tuiModel) retainedLock() *retainedMutation {
 	return nil
 }
 
+func (m *tuiModel) lockText() string {
+	if m.lockWarn != nil {
+		return m.lockWarn()
+	}
+	return m.retainedLock().warning()
+}
+
+func (m *tuiModel) lockWarnRows() int {
+	room := m.height - m.chromeRows() - 1
+	cap := 2
+	if m.width < 40 {
+		cap = 4
+	}
+	return max(min(room, cap), 1)
+}
+
 func (m *tuiModel) lockWarning() string {
-	text := m.retainedLock().warning()
+	text := m.lockText()
 	if text == "" {
 		return ""
 	}
 	width := max(m.width, 1)
 	lines := strings.Split(ansi.Wrap(text, width, ""), "\n")
-	if rows := max(m.height-m.chromeRows()-6, 1); len(lines) > rows {
-		lines = append(lines[:rows-1], ansi.Truncate(lockRecovery, width, "\u2026"))
+	cap := m.lockWarnRows()
+	if m.mode == modeConfirm && m.width >= 24 {
+		cap = min(cap, 2)
 	}
-	return m.st.bad.Render(strings.Join(lines, "\n"))
+	keep := "Quit and reopen gap"
+	if len(lines) > cap {
+		head := max(cap-1, 0)
+		tail := lines[len(lines)-1]
+		if !strings.Contains(tail, keep) {
+			tail = keep
+		}
+		lines = append(lines[:head], tail)
+		last := len(lines) - 1
+		if ansi.StringWidth(lines[last]) > width {
+			lines[last] = ansi.Truncate(lines[last], max(width-1, 1), "\u2026")
+		}
+	}
+	for i, line := range lines {
+		lines[i] = m.st.bad.Render(line)
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (m *tuiModel) headHeight() int {
-	if warning := m.lockWarning(); warning != "" {
-		return lipgloss.Height(warning)
+	if rendered := m.lockWarning(); rendered != "" {
+		return lipgloss.Height(rendered)
 	}
 	if m.bannerOn() {
 		return bannerRows
@@ -326,15 +366,15 @@ func (m *tuiModel) helpKeys() []key.Binding {
 		return []key.Binding{k.Help, k.Up, k.Down, k.Top, k.Bottom, k.Back}
 	}
 	if m.sideOn() {
-		return []key.Binding{k.Help, key.NewBinding(key.WithKeys("j"), key.WithHelp("j/k", "scroll")), k.Top, k.Bottom, key.NewBinding(key.WithKeys("h"), key.WithHelp("h/esc", "back to list"))}
+		return []key.Binding{k.Help, k.Quit, key.NewBinding(key.WithKeys("j"), key.WithHelp("j/k", "scroll")), k.Top, k.Bottom, key.NewBinding(key.WithKeys("h"), key.WithHelp("h/esc", "back to list"))}
 	}
 	switch m.tab {
 	case tabItems:
-		return []key.Binding{k.Help, k.Up, k.Down, k.Open, k.Filter, k.Cmd, k.Update, k.Sync, k.Mark, k.Quit}
+		return []key.Binding{k.Help, k.Quit, k.Up, k.Down, k.Open, k.Filter, k.Cmd, k.Update, k.Sync, k.Mark}
 	case tabProjects:
-		return []key.Binding{k.Help, k.Up, k.Down, k.Open, k.Filter, k.Cmd, k.Add, k.Sync, k.Tab, k.Quit}
+		return []key.Binding{k.Help, k.Quit, k.Up, k.Down, k.Open, k.Filter, k.Cmd, k.Add, k.Sync, k.Tab}
 	}
-	return []key.Binding{k.Help, k.Up, k.Down, k.Cmd, k.Sync, k.Refresh, k.Tab, k.Quit}
+	return []key.Binding{k.Help, k.Quit, k.Up, k.Down, k.Cmd, k.Sync, k.Refresh, k.Tab}
 }
 
 func (m *tuiModel) helpGroups() [][]key.Binding {
@@ -413,16 +453,22 @@ func (m *tuiModel) helpBody(width int) string {
 func (m *tuiModel) openHelp() {
 	m.showHelp, m.chord = true, ""
 	m.helpVP.SetWidth(max(m.width-4, 1))
-	m.sizeHelp()
 	m.helpVP.SetContent(m.helpBody(max(m.width-4, 1)))
 	m.helpVP.GotoTop()
+	m.sizeHelp()
 }
 
 func (m *tuiModel) sizeHelp() {
-	if height := max(m.bodyHeight()-4, 1); m.showHelp && m.helpVP.Height() != height {
-		m.helpVP.SetHeight(height)
-		m.helpVP.SetYOffset(m.helpVP.YOffset())
+	if !m.showHelp {
+		return
 	}
+	height := max(m.bodyHeight()-4, 1)
+	if m.helpVP.Height() == height {
+		return
+	}
+	offset := m.helpVP.YOffset()
+	m.helpVP.SetHeight(height)
+	m.helpVP.SetYOffset(offset)
 }
 
 func (m *tuiModel) helpView() string {
@@ -750,15 +796,27 @@ func (m *tuiModel) centered(lines []string) string {
 	return m.boxed(m.wrapLines(lines))
 }
 
+func (m *tuiModel) paintConfirm() {
+	_, _, _, m.confirmShown = m.confirmParts()
+}
+
 func (m *tuiModel) confirmParts() (head, rows, foot []string, shown int) {
 	for _, id := range m.confirmIDs {
 		rows = append(rows, m.wrapLines([]string{"  " + id})...)
 	}
 	title := m.st.selected.Render(m.confirmTitle)
-	hint := m.st.faint.Render("enter confirms, esc goes back")
+	hintText := "enter confirms, esc goes back"
+	if m.lockWarning() != "" {
+		hintText = ansi.Truncate(hintText, max(m.width-4, 1), "\u2026")
+	}
+	hint := m.st.faint.Render(hintText)
 	for _, compact := range []bool{false, true} {
 		if compact {
-			head, foot = m.wrapLines([]string{title}), m.wrapLines([]string{hint})
+			head = []string{ansi.Truncate(title, max(m.width-4, 1), "\u2026")}
+			foot = nil
+			if m.width >= 24 {
+				foot = m.wrapLines([]string{hint})
+			}
 		} else {
 			head = m.wrapLines([]string{title, ""})
 			var tail []string
@@ -767,7 +825,13 @@ func (m *tuiModel) confirmParts() (head, rows, foot []string, shown int) {
 			}
 			foot = m.wrapLines(append(append(tail, m.confirmNote...), "", hint))
 		}
-		room := m.bodyHeight() - 2 - len(head) - len(foot)
+		room := m.bodyHeight() - len(head) - len(foot)
+		if m.mode != modeConfirm {
+			room -= 2
+		}
+		if m.width < 24 && m.lockText() != "" {
+			room = min(room, 2-len(head)-len(foot))
+		}
 		if len(rows) == 0 || len(rows) <= room {
 			return head, rows, foot, len(rows)
 		}
@@ -779,6 +843,7 @@ func (m *tuiModel) confirmParts() (head, rows, foot []string, shown int) {
 }
 
 func (m *tuiModel) confirmView() string {
+	m.paintConfirm()
 	head, rows, foot, shown := m.confirmParts()
 	top := max(min(m.confirmTop, len(rows)-shown), 0)
 	w := max(m.width-4, 1)

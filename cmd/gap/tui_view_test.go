@@ -274,6 +274,7 @@ func TestTUIConfirmBlockedWhenNoTargetFits(t *testing.T) {
 		t.Fatalf("started %v mode %v note %q\n%s", f.started, m.mode, m.note, screen(m))
 	}
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 11})
+	m.render()
 	press(m, "enter")
 	if len(f.started) != 1 {
 		t.Fatal("enter after enlarging did not start")
@@ -348,6 +349,100 @@ func TestTUIHelpResizesWithLockWarning(t *testing.T) {
 	raw = strings.Split(m.render(), "\n")
 	if want := m.bodyHeight() - 4; m.helpVP.Height() != want || len(raw) > 16 {
 		t.Fatalf("help height %d, want %d; %d lines:\n%s", m.helpVP.Height(), want, len(raw), ansi.Strip(strings.Join(raw, "\n")))
+	}
+}
+
+func holdLockWarning(m *tuiModel) {
+	m.lockWarn = func() string {
+		return "Lock held: group 4242 exit unconfirmed. Quit and reopen gap to release it."
+	}
+}
+
+func TestTUILockWarningFitsShortTerminal(t *testing.T) {
+	m, _ := tuiFixture(t)
+	holdLockWarning(m)
+	m.Update(tea.WindowSizeMsg{Width: 32, Height: 11})
+	raw := strings.Split(m.render(), "\n")
+	if len(raw) > 11 {
+		t.Fatalf("browse is %d lines:\n%s", len(raw), ansi.Strip(strings.Join(raw, "\n")))
+	}
+	text := ansi.Strip(strings.Join(raw, "\n"))
+	for _, want := range []string{"Lock held", "group 4242", "Quit and reopen gap", "1 Items", "q quit"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q:\n%s", want, text)
+		}
+	}
+	for i, l := range raw {
+		if lw := ansi.StringWidth(l); lw > 32 {
+			t.Errorf("line %d is %d cols: %q", i, lw, ansi.Strip(l))
+		}
+	}
+	press(m, "j", "space", "space", "d")
+	m.Update(tea.WindowSizeMsg{Width: 32, Height: 12})
+	raw = strings.Split(m.render(), "\n")
+	if len(raw) > 12 {
+		t.Fatalf("confirm is %d lines", len(raw))
+	}
+	text = ansi.Strip(strings.Join(raw, "\n"))
+	flat := strings.Join(strings.Fields(strings.ReplaceAll(text, "│", " ")), " ")
+	for _, want := range []string{"Remove 2 packages?", "ua", "ub", "enter confirms, esc goes"} {
+		if !strings.Contains(flat, want) {
+			t.Errorf("confirm missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Too small to list") {
+		t.Fatalf("packages fit but were hidden:\n%s", text)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 20, Height: 12})
+	m.render()
+	narrow := screen(m)
+	if !strings.Contains(narrow, "Quit and reopen gap") {
+		t.Fatalf("the recovery instruction was cut off:\n%s", narrow)
+	}
+	if !strings.Contains(narrow, "Too small") || strings.Contains(narrow, "ua") || strings.Contains(narrow, "ub") || m.confirmShown != 0 {
+		t.Fatalf("narrow confirm listed the packages:\n%s", narrow)
+	}
+	m.lockWarn = nil
+	press(m, "enter")
+	if m.mode != modeConfirm || !strings.Contains(m.note, "Enlarge the terminal") {
+		t.Fatalf("enter used the cleared warning, mode %v note %q", m.mode, m.note)
+	}
+	cleared := screen(m)
+	if !strings.Contains(cleared, "ua") || !strings.Contains(cleared, "ub") {
+		t.Fatalf("cleared warning did not show the packages:\n%s", cleared)
+	}
+	press(m, "enter")
+	if m.mode != modeRun {
+		t.Fatal("second enter did not start")
+	}
+}
+
+func TestTUIHelpResizesWhenLockWarningClears(t *testing.T) {
+	m, _ := tuiFixture(t)
+	holdLockWarning(m)
+	m.Update(tea.WindowSizeMsg{Width: 32, Height: 14})
+	press(m, "?")
+	if !m.showHelp {
+		t.Fatal("help did not open")
+	}
+	before := m.helpVP.Height()
+	m.helpVP.SetYOffset(2)
+	m.lockWarn = nil
+	if held := m.retainedLock(); held != nil {
+		held.clear()
+	}
+	view := m.render()
+	if strings.Contains(ansi.Strip(view), "Lock held") {
+		t.Fatal("warning still shown")
+	}
+	if got := m.helpVP.Height(); got <= before {
+		t.Fatalf("help height %d, was %d", got, before)
+	}
+	if m.helpVP.YOffset() != 2 {
+		t.Fatalf("scroll offset %d, want 2", m.helpVP.YOffset())
+	}
+	if lines := strings.Split(view, "\n"); len(lines) > 15 {
+		t.Fatalf("help is %d lines", len(lines))
 	}
 }
 
