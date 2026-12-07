@@ -93,12 +93,9 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 			checkout, state, err = "", "", errors.New("private checkout replaced during verification")
 		}
 	}()
-	state, e = verifyCapturedStore(ctx, path, commit, tree)
+	state, e = verifyCapturedStore(ctx, path, dst, commit, tree)
 	if e != nil {
 		return "", "", e
-	}
-	if state == storeMissing {
-		return "", "", errors.New("private checkout changed during verification")
 	}
 	if state != storeOK {
 		return "", state, nil
@@ -123,15 +120,44 @@ func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree strin
 	return path, storeOK, nil
 }
 
-func verifyCapturedStore(ctx context.Context, path, commit, tree string) (string, error) {
+func verifyCapturedStore(ctx context.Context, path string, root *os.Root, commit, tree string) (string, error) {
 	actual, err := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
-	if err != nil || tree != "" && tree != actual {
-		return storeChanged, ctx.Err()
+	if err == nil && tree != "" && tree != actual {
+		return storeChanged, nil
 	}
-	if _, err := gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit); err != nil {
-		return storeChanged, ctx.Err()
+	if err == nil {
+		_, err = gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit)
 	}
-	return gapStoreCheck(ctx, path, actual)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if e := privateGitPresent(root); e != nil {
+			return "", e
+		}
+		return storeChanged, nil
+	}
+	state, err := gapStoreCheckRoot(ctx, path, root, actual)
+	if err == nil {
+		err = privateGitPresent(root)
+	}
+	if err != nil {
+		return "", err
+	}
+	return state, nil
+}
+
+func privateGitPresent(root *os.Root) error {
+	for _, name := range []string{".git", ".git/objects"} {
+		st, err := root.Lstat(name)
+		if err != nil {
+			return fmt.Errorf("private checkout metadata: %w", err)
+		}
+		if !st.IsDir() {
+			return fmt.Errorf("private checkout metadata: %s is not a directory", name)
+		}
+	}
+	return nil
 }
 
 var errCaptureChanged = errors.New("checkout changed during capture")
@@ -178,7 +204,7 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string, c
 		}
 		return info, captureReadError(err)
 	}
-	e := fs.WalkDir(src.FS(), ".", func(name string, d fs.DirEntry, e error) error {
+	e := walkRoot(src, func(name string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return captureReadError(e)
 		}

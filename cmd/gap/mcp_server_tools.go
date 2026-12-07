@@ -99,7 +99,7 @@ func (s *gapMCPService) dispatch(parent context.Context, name string, raw json.R
 				}
 				return a.manage(ctx, manage, s.options.AllowHooks)
 			})
-			if r.State == "unknown" {
+			if r.State == "unknown" && !r.lookup {
 				s.uncertain.Store(true)
 			}
 			if r.Code == "" {

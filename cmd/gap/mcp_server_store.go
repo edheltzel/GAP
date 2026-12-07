@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -27,6 +28,15 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 	if e != nil || !meta.IsDir() {
 		return storeChanged, nil
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return gapStoreCheckRoot(ctx, dir, root, tree)
+}
+
+func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree string) (string, error) {
 	raw, err := gapGit(ctx, dir, "ls-tree", "-rz", tree)
 	if err != nil {
 		return "", err
@@ -45,16 +55,19 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 	}
 	changed := errors.New("store changed")
 	var n int64
-	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, e error) error {
+	err = walkRoot(root, func(name string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return e
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		rel, _ := filepath.Rel(dir, path)
+		rel := filepath.FromSlash(name)
 		if rel == ".git" {
-			return filepath.SkipDir
+			if !d.IsDir() {
+				return errors.New("checkout metadata: .git is not a directory")
+			}
+			return fs.SkipDir
 		}
 		if d.IsDir() {
 			return nil
@@ -80,7 +93,7 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 				return errors.New("store byte limit exceeded")
 			}
 			fmt.Fprintf(h, "blob %d\x00", st.Size())
-			f, e := os.Open(path)
+			f, e := root.Open(rel)
 			if e != nil {
 				return e
 			}
@@ -93,11 +106,11 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 			if fields[0] != "120000" {
 				return changed
 			}
-			target, e := os.Readlink(path)
+			target, e := root.Readlink(rel)
 			if e != nil {
 				return e
 			}
-			if !gapContainedLink(ctx, dir, rel, target) {
+			if !gapContainedLink(ctx, root, rel, target) {
 				return changed
 			}
 
@@ -119,12 +132,56 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 	return storeOK, nil
 }
 
-func gapContainedLink(ctx context.Context, dir, rel, target string) bool {
-	root, e := os.OpenRoot(dir)
-	if e != nil {
-		return false
+func walkRoot(root *os.Root, fn fs.WalkDirFunc) error {
+	st, err := root.Stat(".")
+	if err != nil {
+		return fn(".", nil, err)
 	}
-	defer root.Close()
+	err = walkRootDir(root, ".", fs.FileInfoToDirEntry(st), fn)
+	if errors.Is(err, fs.SkipDir) || errors.Is(err, fs.SkipAll) {
+		return nil
+	}
+	return err
+}
+
+func walkRootDir(root *os.Root, name string, d fs.DirEntry, fn fs.WalkDirFunc) error {
+	if err := fn(name, d, nil); err != nil || !d.IsDir() {
+		if errors.Is(err, fs.SkipDir) && d.IsDir() {
+			err = nil
+		}
+		return err
+	}
+	f, err := root.Open(name)
+	var entries []fs.DirEntry
+	if err == nil {
+		entries, err = f.ReadDir(-1)
+		f.Close()
+	}
+	if err != nil {
+		if err = fn(name, d, err); err != nil {
+			if errors.Is(err, fs.SkipDir) {
+				err = nil
+			}
+			return err
+		}
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	for _, entry := range entries {
+		child := entry.Name()
+		if name != "." {
+			child = name + "/" + child
+		}
+		if err := walkRootDir(root, child, entry, fn); err != nil {
+			if errors.Is(err, fs.SkipDir) {
+				break
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func gapContainedLink(ctx context.Context, root *os.Root, rel, target string) bool {
 	parent := filepath.Dir(rel)
 	parts := strings.Split(filepath.ToSlash(target), "/")
 	if filepath.IsAbs(target) || filepath.VolumeName(target) != "" {

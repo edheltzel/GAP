@@ -87,6 +87,7 @@ type gapMutationReceipt struct {
 	Manual    bool            `json:"manual_review_required"`
 	RetrySafe bool            `json:"retry_safe"`
 	Data      json.RawMessage `json:"data,omitempty"`
+	lookup    bool
 }
 
 func (r gapMutationReceipt) fail(code string, ambiguous bool) gapMutationReceipt {
@@ -149,6 +150,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 	}
 	dir, err := gapJournal(req.Home, false)
 	if err != nil && !os.IsNotExist(err) {
+		r.lookup = true
 		return r.fail(codeIO, pending)
 	}
 	if dir != nil {
@@ -178,6 +180,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 			return old
 		}
 		if !os.IsNotExist(err) {
+			r.lookup = true
 			return r.fail("", true)
 		}
 	}

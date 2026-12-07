@@ -413,7 +413,11 @@ func (s refSnapshot) matchStageMode(tmp string) error {
 	if stage.Mode().Perm() == mode {
 		return nil
 	}
-	f, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	flag := os.O_RDONLY
+	if stage.Mode().Perm()&0o400 == 0 {
+		flag = os.O_WRONLY
+	}
+	f, err := os.OpenFile(tmp, flag|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
