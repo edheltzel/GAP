@@ -64,6 +64,9 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 		}
 		rel := filepath.FromSlash(name)
 		if rel == ".git" {
+			if !d.IsDir() {
+				return errors.New("checkout metadata: .git is not a directory")
+			}
 			return fs.SkipDir
 		}
 		if d.IsDir() {

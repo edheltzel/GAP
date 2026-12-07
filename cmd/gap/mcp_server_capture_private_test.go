@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -20,10 +21,15 @@ func TestMCPServerPrivateGitLossIsIO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, which := range []string{"rev-parse", "fsck", "ls-tree"} {
+	for _, which := range []string{"rev-parse", "fsck", "ls-tree", "ls-tree file"} {
 		t.Run(which, func(t *testing.T) {
+			cmd, replace := strings.CutSuffix(which, " file")
+			after := "rm -rf .git || exit 1"
+			if replace {
+				after += "; printf 'gitdir: elsewhere\\n' > .git || exit 1"
+			}
 			shim := filepath.Join(t.TempDir(), "git")
-			write(t, shim, "#!/bin/sh\n"+shellQuote(git)+" \"$@\" || exit $?\nfor arg do\n if [ \"$arg\" = "+which+" ]; then rm -rf .git || exit 1; fi\ndone\n")
+			write(t, shim, "#!/bin/sh\n"+shellQuote(git)+" \"$@\" || exit $?\nfor arg do\n if [ \"$arg\" = "+cmd+" ]; then "+after+"; fi\ndone\n")
 			if err := os.Chmod(shim, 0700); err != nil {
 				t.Fatal(err)
 			}
