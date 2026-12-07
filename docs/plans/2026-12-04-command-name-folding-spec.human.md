@@ -24,7 +24,7 @@ One command basename must not replace another package's file when the volume tre
 
 ## Next
 
-Probe only inside a private directory on that volume, wherever the plan writes a command or changes a claim (pin-only updates too). Every claim is checked in every destination; no path, symlinked or literal, narrows it. Cost: a rare partial install can cause a safe false refusal. Any failed probe refuses. The CLI probes too, before it saves a pin, so a deleted owner's claim still blocks another spelling. MCP repeats the check inside its apply step. Hard links with different names are not aliases. Check the owner before the bytes, on MCP and CLI, at plan time and write time. The proof GAP wrote a file is the SHA-256 already in the ledger; it counts only when the whole alias group agrees. No new ledger field, no migration.
+Probe only inside a private directory on that volume, wherever the plan writes a command or changes a claim (pin-only updates too). Every claim is checked in every destination; no path, symlinked or literal, narrows it. Cost: a rare partial install can cause a safe false refusal. Any failed probe refuses. The CLI probes too, on the fetched tree before the store or pin changes, so a deleted owner's claim still blocks another spelling. MCP repeats the check inside its apply step. Each probe is bound to the folder it ran in; if the folder moves before the write, refuse. Hard links with different names are not aliases. Check the owner before the bytes, on MCP and CLI, at plan time and write time. The proof GAP wrote a file is the SHA-256 already in the ledger; it counts only when the whole alias group agrees. No new ledger field, no migration.
 
 Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` names the folder, the step, and any probe file left behind. Both reach the MCP client. A write-time refusal after the store and lock landed is a partial receipt, not `not_started`.
 
@@ -41,11 +41,12 @@ Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` na
 | Same owner renames `Guide.md` to `guide.md` | One digest per alias group; a split old ledger is untracked (was a hole) |
 | First owner's file deleted, new spelling arrives | Claim still checked by probe key on CLI and MCP (was a hole) |
 | Conflict after store and lock landed | Partial receipt (was a hole) |
-| NTFS 8.3 short names | Probe never decides a `~1`-shaped name, new or recorded; live check or refuse |
+| NTFS 8.3 short names | Where short names can exist, the probe never decides a `~1`-shaped name; live check or refuse. APFS and ext4 probe normally |
+| Harness symlink retargeted between probe and write | Refuse (was a hole) |
 | Hard-linked `A.md` and `B.md` | Separate entries; only the replaced one gets a new digest |
 | Symlinked `$HOME/.pi` on a pin-only update | Probe walks the operator root first; refuses, creates nothing |
 | Removed global command | Kept as master: digest proves GAP's own bytes |
-| GAP renames its own global command | Old spelling's digest still vouches |
+| GAP renames its own global command | Old spelling's digest still vouches; a package takeover drops stale global aliases |
 | Literal `.claude/commands` symlink retargeted | Claim still checked everywhere (was a hole) |
 | Reused inode number | Ledger digest, not inode (draft's inode record could not tell) |
 | Old ledger, normal update | Works as on master (draft would have blocked every update) |
