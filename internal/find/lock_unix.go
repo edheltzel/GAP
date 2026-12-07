@@ -23,8 +23,12 @@ func RLock(dir string) (func(), error) {
 
 func lock(dir string, mode int) (func(), error) {
 	path := filepath.Join(dir, "lock")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+	flags := os.O_RDONLY | syscall.O_NOFOLLOW
+	if mode == syscall.LOCK_EX {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, err
+		}
+		flags = os.O_RDWR | os.O_CREATE | syscall.O_NOFOLLOW
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -38,7 +42,7 @@ func lock(dir string, mode int) (func(), error) {
 			return nil, err
 		}
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
+	f, err := os.OpenFile(path, flags, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}

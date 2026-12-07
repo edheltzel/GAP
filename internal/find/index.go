@@ -195,7 +195,8 @@ func segmentPath(dir, key string) string {
 }
 
 func ReadManifest(dir string) (*Manifest, error) {
-	data, err := os.ReadFile(manifestPath(dir))
+	path := manifestPath(dir)
+	data, err := openRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -262,12 +263,12 @@ func WriteSegment(dir, key string, seg Segment) error {
 
 func readSegment(dir, key string) (Segment, error) {
 	var seg Segment
-	f, err := os.Open(segmentPath(dir, key))
+	path := segmentPath(dir, key)
+	data, err := openRegular(path)
 	if err != nil {
 		return seg, err
 	}
-	defer f.Close()
-	if err := gob.NewDecoder(f).Decode(&seg); err != nil {
+	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&seg); err != nil {
 		return seg, err
 	}
 	if seg.Vectors != nil && len(seg.Vectors) != len(seg.Chunks) {
@@ -285,16 +286,21 @@ type Loaded struct {
 var loadProbe func(dir string)
 
 func Load(dir string, scopes []string) (*Loaded, []string) {
-	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(dir); openMissing(err) {
 		return nil, nil
 	}
 	unlock, err := RLock(dir)
+	if openMissing(err) {
+		if _, statErr := os.Lstat(manifestPath(dir)); openMissing(statErr) {
+			return nil, nil
+		}
+	}
 	if err != nil {
 		return nil, []string{err.Error()}
 	}
 	defer unlock()
 	m, err := ReadManifest(dir)
-	if errors.Is(err, fs.ErrNotExist) {
+	if openMissing(err) {
 		return nil, nil
 	}
 	if err != nil {
