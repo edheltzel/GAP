@@ -471,7 +471,7 @@ func newBreakTail(line string) breakTail {
 		if t.char == 0 && (c == '-' || c == '*' || c == '_') {
 			t.char = c
 		}
-		if c != t.char {
+		if t.char == 0 || c != t.char {
 			break
 		}
 		t.start--
