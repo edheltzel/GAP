@@ -588,7 +588,7 @@ GAP unregisters recorded servers through the harness CLIs when the manifest drop
 
 `gap find "<query>"` ranks the skills from the packages gap manages for this machine and the current project. A skill placed by hand, outside a package, is not in it. It is offline: it reads `~/.gap/index` and never uses the network. Each skill is scored by keyword (BM25) and by meaning (a local embedding), and the two ranks are merged. `--k` sets how many skills to show (10 by default).
 
-`gap sync` keeps that index current and never downloads anything for it. The meaning rank counts only when the model is present and every package in the current scope has vectors for it; otherwise only the keyword rank counts, and `gap reindex` from that project fills the vectors in. `gap reindex` rebuilds the index and, the first time, downloads the pinned model into `~/.gap/models`. `gap reindex --no-model` skips that download and uses the model only when it is already there. `gap --help` lists it under Inspect.
+`gap sync` keeps that index current and never downloads anything for it. The meaning rank counts only when the model is present and every index segment the query loads has vectors for it; otherwise only the keyword rank counts. `gap reindex` from that project fills the missing vectors in for each package whose verified store is available; a package without one keeps its older keyword-only segment. `gap reindex` rebuilds the index and, the first time, downloads the pinned model into `~/.gap/models`. `gap reindex --no-model` skips that download and uses the model only when it is already there. `gap --help` lists it under Inspect.
 
 `~/.config/gap/find.toml` sets what gets indexed:
 
