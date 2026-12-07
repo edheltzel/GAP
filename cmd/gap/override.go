@@ -200,7 +200,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 					continue
 				}
 				if c.Named && !slices.Contains(c.Skills, name) {
-					return distro{}, fmt.Errorf("%s: skill %s is not in package %s", path, name, id)
+					return distro{}, &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: skill %s is not in package %s", path, name, id)}
 				}
 				s, set, err := overrideSkill(c.SkillSet[name], spec, !user && c.User && c.ProjectOnly)
 				if err != nil {

@@ -526,3 +526,25 @@ func TestPendingRefKeepsManifestError(t *testing.T) {
 		t.Fatal("a mutation scan accepted an unreadable manifest")
 	}
 }
+
+func TestDoctorAcceptsMovedDefaultPin(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "v1")
+	_, err := gapReadApp{Project: f.p}.doctor(t.Context(), []string{"util"}, false, false)
+	var ae *axiError
+	if errors.As(err, &ae) && ae.Code == "MUTATION_CONFLICT" {
+		t.Fatalf("doctor rejected a moved default pin: %v", err)
+	}
+}
+
+func TestListNamesCheckIsValidation(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	distro, err := os.ReadFile(filepath.Join(f.source, "gap.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(f.source, "gap.toml"), string(distro)+"names = [\"util-skill\"]\n")
+	write(t, projectConfigFile(f.project), "[components.util.skills.other]\nload = \"off\"\n")
+	if failed, wire := f.mcpList(t); !failed || !strings.Contains(wire, "skill other") || !strings.Contains(wire, projectConfigFile(f.project)) || !strings.Contains(wire, codeValidation) {
+		t.Fatalf("gap_list: %s", wire)
+	}
+}

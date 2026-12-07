@@ -196,7 +196,7 @@ func TestTUIProjectsLockRepairHintNamesFolder(t *testing.T) {
 	for i, p := range m.projects {
 		m.sel[tabProjects] = i
 		s := screen(m)
-		if !strings.Contains(s, want[p.Root]) || (p.Root == here && strings.Contains(s, "cd ")) {
+		if !strings.Contains(s, want[p.Root]) || (p.Root == here && strings.Contains(s, "cd ")) || strings.Contains(s, projectConfigFile(p.Root)) {
 			t.Fatalf("hint for %s, want %q:\n%s", p.Root, want[p.Root], s)
 		}
 		if p.Root == dist && !strings.Contains(s, "requests master at the enclosing Git root") {

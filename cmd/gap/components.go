@@ -258,9 +258,12 @@ func applyManifest(c component, store string) (component, error) {
 	} else {
 		c.Skills = m.Skills
 	}
-	for name := range c.SkillSet {
+	for name, s := range c.SkillSet {
 		if !slices.Contains(c.Skills, name) {
 			return component{}, fmt.Errorf("package %s: skill %s is not one of its skills (%s)", c.ID, name, cmp.Or(c.SkillFrom[name], c.Config, c.Store))
+		}
+		if s.From != "" && !slices.Contains(m.Skills, s.From) {
+			return component{}, fmt.Errorf("package %s: skill %s comes from %s, which its %s does not declare (%s)", c.ID, name, s.From, utilityManifestName, cmp.Or(c.AliasFrom[name], c.Config, c.Store))
 		}
 	}
 	c.Manifest = true

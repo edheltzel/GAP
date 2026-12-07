@@ -263,6 +263,7 @@ func TestProjectNamesErrorNamesFile(t *testing.T) {
 		{"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n", "[components.util.skills.missing]\nload = \"off\"\n"},
 		{alias, "[components.util.skills.alias]\nload = \"off\"\n"},
 		{alias, "[components.util]\nnames = [\"alias\"]\n"},
+		{"[components.util]\nload = \"project\"\n[components.util.skills.util-skill]\nfrom = \"missing\"\n", ""},
 	} {
 		text := tc.text
 		write(t, projectConfigFile(project), text)
