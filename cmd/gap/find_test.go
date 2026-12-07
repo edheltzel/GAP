@@ -859,7 +859,7 @@ func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
 	}
 }
 
-func TestFindScopePruneRefusesBrokenProjectConfig(t *testing.T) {
+func TestFindScopePruneKeepsExclusionOfBrokenProjectConfig(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)
 	d, pins := e.pins(t)
@@ -871,9 +871,20 @@ func TestFindScopePruneRefusesBrokenProjectConfig(t *testing.T) {
 	}
 	write(t, projectConfigFile(e.project), "[components.tools\n")
 	other := gitProject(t, t.TempDir())
-	_, err := buildIndex(e.home, other, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true})
-	if err == nil || !strings.Contains(err.Error(), projectConfigFile(e.project)) {
-		t.Fatalf("broken project config during prune: %v", err)
+	if _, err := buildIndex(e.home, other, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true}); err != nil {
+		t.Fatalf("another project's broken config blocked the refresh: %v", err)
+	}
+	m := e.manifest(t)
+	if !slices.Contains(m.Hidden[find.ProjectScope(e.project)], "tools") {
+		t.Fatalf("exclusion of an unreadable project dropped: %v", m.Hidden)
+	}
+	for _, info := range m.Segments {
+		if info.Pkg == "tools" {
+			t.Fatal("retired package kept a segment")
+		}
+	}
+	if _, ok := m.Scopes[find.ProjectScope(other)]; !ok {
+		t.Fatal("current project scope was not refreshed")
 	}
 }
 

@@ -287,11 +287,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				if known[pkg] {
 					continue
 				}
-				off, err := projectDisables(scope, pkg)
-				if err != nil {
-					return stats, err
-				}
-				disabled[scope+"\x00"+pkg] = off
+				disabled[scope+"\x00"+pkg] = projectDisables(scope, pkg)
 			}
 		}
 		m.PrunePackages(func(pkg string) bool { return known[pkg] }, func(scope, pkg string) bool { return disabled[scope+"\x00"+pkg] })
@@ -503,26 +499,26 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 	return stats, nil
 }
 
-func projectDisables(scope, id string) (bool, error) {
+func projectDisables(scope, id string) bool {
 	root, ok := strings.CutPrefix(scope, find.ProjectScope(""))
 	if !ok || root == "" {
-		return false, nil
+		return false
 	}
-	path := projectConfigFile(root)
-	b, err := readRegular(path)
+	b, err := readRegular(projectConfigFile(root))
 	if os.IsNotExist(err) {
-		return false, nil
+		return false
 	}
-	if err == nil {
-		var doc map[string]any
-		if doc, err = parseTOML(string(b)); err == nil {
-			tables, _ := doc["components"].(map[string]any)
-			table, _ := tables[id].(map[string]any)
-			enabled, set := table["enabled"].(bool)
-			return set && !enabled, nil
-		}
+	if err != nil {
+		return true
 	}
-	return false, fmt.Errorf("read %s to keep its search exclusions: %w", path, err)
+	doc, err := parseTOML(string(b))
+	if err != nil {
+		return true
+	}
+	tables, _ := doc["components"].(map[string]any)
+	table, _ := tables[id].(map[string]any)
+	enabled, set := table["enabled"].(bool)
+	return set && !enabled
 }
 
 // dropFromIndex removes a package's segments from every scope after it is removed.
