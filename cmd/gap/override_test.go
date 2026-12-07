@@ -258,12 +258,17 @@ func TestProjectNamesErrorNamesFile(t *testing.T) {
 	if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"util": pin}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{
-		"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n",
-		"[components.util]\nload = \"project\"\nnames = [\"alias\"]\n[components.util.skills.alias]\nfrom = \"missing\"\n",
+	for text, name := range map[string]string{
+		"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n":                                                   "missing",
+		"[components.util]\nload = \"project\"\nnames = [\"alias\"]\n[components.util.skills.alias]\nfrom = \"missing\"\n": "alias",
 	} {
 		write(t, projectConfigFile(project), text)
+		write(t, filepath.Join(repo, "profiles", "late.toml"), "[components.util.skills."+name+"]\nload = \"off\"\n")
 		_, _, err := effectivePins(repo, home, project, "")
+		if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) {
+			t.Fatalf("%q: error = %v, want %s", text, err, projectConfigFile(project))
+		}
+		_, _, err = effectivePins(repo, home, project, "late")
 		if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) {
 			t.Fatalf("%q: error = %v, want %s", text, err, projectConfigFile(project))
 		}

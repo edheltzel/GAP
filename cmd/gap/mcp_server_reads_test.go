@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -405,6 +407,7 @@ func TestListLeavesSkillUnverifiedOnRefMismatch(t *testing.T) {
 func TestDisabledPackageKeepsCommandClaim(t *testing.T) {
 	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\ncommands = [\"commands/util-cmd.md\"]\n", "master")
 	write(t, userConfigFile(f.home), "[components.util]\nenabled = false\n")
+	write(t, projectConfigFile(f.project), "[components.util.skills.gone]\nload = \"off\"\n")
 	views, err := f.p.packageViews(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -419,5 +422,67 @@ func TestDisabledPackageKeepsCommandClaim(t *testing.T) {
 	}
 	if failed, wire := f.mcpList(t); failed {
 		t.Fatalf("gap_list: %s", wire)
+	}
+}
+
+func TestListValidatesLockedManifestAfterPin(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "v1")
+	write(t, userConfigFile(f.home), "[components.util.skills.nope]\nload = \"off\"\n")
+	if _, text, code := agentRun(t, rootCmd(), "list", "--format=json"); code == 0 || !strings.Contains(text, "nope") {
+		t.Fatalf("gap list exit %d: %s", code, text)
+	}
+	if failed, wire := f.mcpList(t); !failed || !strings.Contains(wire, "nope") {
+		t.Fatalf("gap_list: %s", wire)
+	}
+}
+
+func TestListAttributesExplicitRef(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "v1")
+	project := projectConfigFile(f.project)
+	for _, tc := range []struct{ user, project string }{
+		{"", "[components.util]\nref = \"v1\"\n"},
+		{"[components.util]\nref = \"v3\"\n", "[components.util]\nref = \"master\"\n"},
+	} {
+		write(t, userConfigFile(f.home), tc.user)
+		write(t, project, tc.project)
+		_, text, code := agentRun(t, rootCmd(), "list", "--format=json")
+		if code != 0 || !slices.Contains(listedOverrides(t, "CLI", text), project) {
+			t.Fatalf("gap list exit %d for %q + %q: %s", code, tc.user, tc.project, text)
+		}
+		failed, wire := f.mcpList(t)
+		if failed || !slices.Contains(listedOverrides(t, "MCP", wire), project) {
+			t.Fatalf("gap_list for %q + %q: %s", tc.user, tc.project, wire)
+		}
+	}
+	write(t, userConfigFile(f.home), "")
+	write(t, project, "[components.util]\nref = \"v1\"\n")
+	if _, _, err := effectivePins(f.source, f.home, f.project, ""); err == nil || !strings.Contains(err.Error(), project) {
+		t.Fatalf("effectivePins error = %v, want %s", err, project)
+	}
+}
+
+func TestDoctorReportsRefConflictBeforeSkills(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	write(t, projectConfigFile(f.project), "[components.util]\nref = \"v2\"\n[components.util.skills.new-skill]\nload = \"off\"\n")
+	_, err := gapReadApp{Project: f.p}.doctor(t.Context(), []string{"util"}, false, false)
+	var ae *axiError
+	if !errors.As(err, &ae) || ae.Code != "MUTATION_CONFLICT" {
+		t.Fatalf("doctor error = %v", err)
+	}
+}
+
+func TestListRunsNoCleanFilter(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	marker := filepath.Join(t.TempDir(), "filtered")
+	attrs, cfg := filepath.Join(t.TempDir(), "attributes"), filepath.Join(t.TempDir(), "gitconfig")
+	write(t, attrs, "* filter=probe\n")
+	write(t, cfg, "[core]\n\tattributesFile = "+attrs+"\n[filter \"probe\"]\n\tclean = \"touch '"+marker+"'; cat\"\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+	write(t, filepath.Join(f.store, "README.md"), "changed\n")
+	if _, text, code := agentRun(t, rootCmd(), "list", "--format=json"); code != 0 {
+		t.Fatalf("gap list exit %d: %s", code, text)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("gap list ran a git clean filter")
 	}
 }

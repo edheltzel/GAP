@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -736,21 +737,19 @@ func addProjectOverrides(items []itemRow, home, repoRoot, projectRoot string) er
 	if d, err = mergeProjectOverrides(d, repoRoot, projectRoot, "", nil); err != nil {
 		return err
 	}
-	for id, c := range d.Components {
+	for _, id := range sortedIDs(d.Components) {
 		pin, pinned := lk.Components[id]
-		d.Components[id] = settleRef(c, pin, pinned)
-	}
-	kept := maps.Clone(d.Components)
-	maps.DeleteFunc(d.Components, func(id string, c component) bool {
-		pin, pinned := lk.Components[id]
-		return c.Disabled || pinned && c.Ref != pin.Ref
-	})
-	if err := loadLocalManifests(home, d, lk, newStoreCache()); err != nil {
-		return err
-	}
-	for id, c := range kept {
-		if _, ok := d.Components[id]; !ok {
-			d.Components[id] = c
+		c := settleRef(d.Components[id], pin, pinned)
+		d.Components[id] = c
+		if !pinned || c.Disabled || lockMismatch(c, pin) {
+			continue
+		}
+		dir := storePath(home, id, pin.Commit)
+		if state, err := gapStoreCheck(context.Background(), dir, pin.Tree); err != nil || state != storeOK {
+			continue
+		}
+		if _, err := applyManifest(c, dir); err != nil {
+			return err
 		}
 	}
 	for i := range items {

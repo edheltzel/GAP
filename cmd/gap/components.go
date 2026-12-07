@@ -45,6 +45,7 @@ type component struct {
 	Store       string
 	SkillPath   string
 	SkillFrom   map[string]string
+	NameFrom    map[string]string
 	Color       string
 	Agents      []string
 	Copy        bool
@@ -248,7 +249,7 @@ func applyManifest(c component, store string) (component, error) {
 	if c.Named {
 		for _, name := range c.Skills {
 			if !slices.Contains(m.Skills, cmp.Or(c.SkillSet[name].From, name)) {
-				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare (%s)", c.ID, name, utilityManifestName, cmp.Or(c.SkillFrom[name], c.Config, c.Store))
+				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare (%s)", c.ID, name, utilityManifestName, cmp.Or(c.NameFrom[name], c.Config, c.Store))
 			}
 		}
 	} else {
@@ -767,7 +768,7 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	for id, c := range d.Components {
 		pin, exists := lk.Components[id]
 		if exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
-			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
+			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s (%s)", id, c.Ref, pin.Ref, cmp.Or(c.RefFrom, c.Config)), id: id, c: c}
 		}
 		d.Components[id] = settleRef(c, pin, exists)
 	}

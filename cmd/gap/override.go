@@ -172,12 +172,9 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				}
 				sort.Strings(names)
 				c.Skills, c.Named = names, true
-				c.SkillFrom = maps.Clone(c.SkillFrom)
-				if c.SkillFrom == nil {
-					c.SkillFrom = map[string]string{}
-				}
+				c.NameFrom = map[string]string{}
 				for _, name := range names {
-					c.SkillFrom[name] = path
+					c.NameFrom[name] = path
 				}
 			}
 			if err := applyTargets(&c, table); err != nil {
@@ -185,15 +182,15 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 			}
 		}
 		if ref, ok := table["ref"].(string); ok && ref != "" {
-			if ref != c.Ref {
-				c.Ref = ref
-				c.RefFrom = path
+			if ref != c.Ref || !c.RefOverride {
+				c.Ref, c.RefFrom = ref, path
 			}
 			c.RefOverride = true
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
 			c.SkillSet = maps.Clone(c.SkillSet)
 			c.SkillFrom = maps.Clone(c.SkillFrom)
+			c.NameFrom = maps.Clone(c.NameFrom)
 			for name, value := range skills {
 				if strings.HasPrefix(name, "\x00") {
 					continue
@@ -217,6 +214,12 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 					c.SkillFrom = map[string]string{}
 				}
 				c.SkillFrom[name] = path
+				if s.From != c.SkillSet[name].From {
+					if c.NameFrom == nil {
+						c.NameFrom = map[string]string{}
+					}
+					c.NameFrom[name] = path
+				}
 				if c.SkillSet == nil {
 					c.SkillSet = map[string]skillSpec{}
 				}
@@ -229,7 +232,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if c.RefFrom == path {
 			rest := c
 			rest.Ref, rest.RefOverride = before.Ref, before.RefOverride
-			c.RefOnly = !componentChanged(before, rest)
+			c.RefOnly = !before.RefOverride && !before.User && !componentChanged(before, rest)
 		}
 		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
 			c.Overrides = append(slices.Clone(c.Overrides), path)
@@ -288,8 +291,18 @@ func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bo
 	return s, set, nil
 }
 
+func lockMismatch(c component, pin lockEntryM1) bool {
+	return pin.Commit != "" && (c.RefOverride || c.User) && c.Ref != pin.Ref
+}
+
 func settleRef(c component, pin lockEntryM1, pinned bool) component {
-	if !pinned || c.Ref != pin.Ref || c.RefFrom == "" {
+	if !pinned || c.RefFrom == "" {
+		return c
+	}
+	if c.Ref != pin.Ref {
+		if c.RefOverride && c.RefFrom != c.Config && !slices.Contains(c.Overrides, c.RefFrom) {
+			c.Overrides = append(slices.Clone(c.Overrides), c.RefFrom)
+		}
 		return c
 	}
 	if c.RefOnly {
@@ -330,6 +343,7 @@ func componentChanged(a, b component) bool {
 	askill, bskill := skillSettingsOf(a), skillSettingsOf(b)
 	a.SkillSet, b.SkillSet = nil, nil
 	a.SkillFrom, b.SkillFrom = nil, nil
+	a.NameFrom, b.NameFrom = nil, nil
 	a.RefOverride, b.RefOverride = false, false
 	a.RefFrom, b.RefFrom = "", ""
 	a.RefOnly, b.RefOnly = false, false

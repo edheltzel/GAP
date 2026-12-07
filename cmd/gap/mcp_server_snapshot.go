@@ -58,11 +58,20 @@ func (p gapProject) scanPackages(ctx context.Context, scratch string, inventory 
 				}
 				v.state = storeChanged
 			}
-			if v.state == storeOK && !(inventory && (c.Disabled || c.Ref != pin.Ref)) {
-				c, e = applyManifest(c, dir)
+			loose := c.Disabled || lockMismatch(c, pin)
+			if v.state == storeOK && !(inventory && loose) {
+				probe := c
+				if loose && hasUtilityManifest(dir) {
+					probe.Named, probe.Skills, probe.SkillSet = false, nil, nil
+				}
+				probe, e = applyManifest(probe, dir)
 				if e != nil {
 					return nil, manifestFailure(e)
 				}
+				if loose {
+					probe.Named, probe.Skills, probe.SkillSet = c.Named, c.Skills, c.SkillSet
+				}
+				c = probe
 				c.Store = dir
 				v.component = c
 				if c.Manifest {
