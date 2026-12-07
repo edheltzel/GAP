@@ -1478,7 +1478,9 @@ func (r *addRun) priorMappings(stores *storeCache) func() []manifestEntry {
 	prior := r.priorEntry(stores)
 	return sync.OnceValue(func() []manifestEntry {
 		views := []component{r.d.Components[r.id]}
-		if project, err := mergeProjectOverrides(r.d, r.repoRoot, r.projectRoot, "", nil); err == nil {
+		base := r.d
+		base.Components = maps.Clone(r.d.Components)
+		if project, err := mergeProjectOverrides(base, r.repoRoot, r.projectRoot, "", nil); err == nil {
 			views = append(views, project.Components[r.id])
 		}
 		entries := []manifestEntry{prior()}

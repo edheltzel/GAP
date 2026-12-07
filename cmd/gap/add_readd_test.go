@@ -1266,6 +1266,33 @@ func TestRemoveBacksUpEditedAliasMovedToAnotherSource(t *testing.T) {
 	}
 }
 
+func TestReaddProjectKeepsBaseRegistrationForLaterSkill(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"z-skill\", \"other\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+	write(t, filepath.Join(e.remote, "skills", "z-skill", "SKILL.md"), "---\nname: z-skill\ndescription: z\n---\nz\n")
+	write(t, filepath.Join(e.remote, "skills", "other", "SKILL.md"), "---\nname: other\ndescription: other\n---\nother\n")
+	commitAll(t, e.remote)
+	expectAddExit(t, 0, addProjectArgs("add", e.remote, "--id", "util", "-y", "-a", "claude-code", "--copy", "-s", "util-skill"))
+	util := filepath.Join(e.project, ".claude", "skills", "util-skill")
+	if !fileExists(filepath.Join(util, "examples", "SKILL.md")) {
+		t.Fatal("project copy was not installed")
+	}
+	for _, root := range []string{".claude", ".agents"} {
+		write(t, filepath.Join(e.project, root, "skills", "z-skill", "SKILL.md"), readString(t, filepath.Join(e.remote, "skills", "z-skill", "SKILL.md")))
+	}
+	dropNestedRecord(t, e.home)
+	var code int
+	out, stderr := captureStd(t, func() {
+		code = run(addProjectArgs("add", e.remote, "--id", "util", "-y", "-a", "claude-code", "--copy", "-s", "other", "--rename", "z-skill"))
+	})
+	if code != 0 || strings.Contains(stderr, "cannot verify ownership") || !fileExists(filepath.Join(e.project, ".claude", "skills", "z-skill", "SKILL.md")) {
+		t.Fatalf("re-add refused a copy that matches the locked render: code %d\n%s\n%s", code, out, stderr)
+	}
+	if strings.Contains(stderr, "z-skill") && strings.Contains(stderr, "refus") {
+		t.Fatalf("re-add refused a copy that matches the previous lock: %s", stderr)
+	}
+}
+
 func TestRemoveKeepsUserSkillInAliasMovedToAnotherSource(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
 	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
