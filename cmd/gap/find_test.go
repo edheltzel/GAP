@@ -519,8 +519,9 @@ func TestReindexKeywordsDoesNotDoubleCount(t *testing.T) {
 }
 
 func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
-	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
-		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"extra.marker\"]\n")
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\", \"do-other\"]\n"+
+		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"extra.marker\"]\n"+
+		"[components.tools.skills.do-other]\nload = \"project\"\n[components.tools.skills.do-other.when]\nfiles = [\"extra.marker\"]\n")
 	base, basePins := e.pins(t)
 	if err := prepareComponentSources(e.home, base, basePins); err != nil {
 		t.Fatal(err)
@@ -530,6 +531,7 @@ func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
 	write(t, filepath.Join(b, "extra.marker"), "\n")
 	for _, root := range []string{a, b} {
 		write(t, filepath.Join(root, ".agents", "skills", "do-extra", "SKILL.md"), findExtraSkill)
+		write(t, filepath.Join(root, ".agents", "skills", "do-other", "SKILL.md"), findOtherSkill)
 	}
 	state, err := readState(e.home)
 	if err != nil {
@@ -537,7 +539,9 @@ func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
 	}
 	entry := state.Components["tools"]
 	addProjectSkill(&entry, a, "do-extra")
+	addProjectSkill(&entry, a, "do-other")
 	addProjectSkill(&entry, b, "do-extra")
+	addProjectSkill(&entry, b, "do-other")
 	state.Components["tools"] = entry
 	docs := state.Components["docs"]
 	docs.Skills = append(docs.Skills, "do-review")
@@ -624,6 +628,25 @@ func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
 	resp := find.Search(idx, e.emb, query, 10)
 	if resp.Vector != find.VectorOn {
 		t.Fatalf("vector search off (%s); tools segment vectors %q", resp.Reason, vectorRev)
+	}
+	t.Chdir(b)
+	if _, err := buildIndex(e.home, b, global(true), view(b, true), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	again := e.manifest(t)
+	var toolsKey string
+	for _, key := range again.Scopes[scope] {
+		info := again.Segments[key]
+		if info.Pkg != "tools" {
+			continue
+		}
+		toolsKey = key
+		if info.Stale || info.Vectors != vectorRev || !find.ValidSegment(indexDir(e.home), key) {
+			t.Fatalf("reindex with no model replaced the vector key: %+v, want vectors %q", info, vectorRev)
+		}
+	}
+	if toolsKey == "" || len(again.Scopes[scope]) != len(m.Scopes[scope]) {
+		t.Fatalf("reindex with no model changed project b's keys: %v -> %v", m.Scopes[scope], again.Scopes[scope])
 	}
 }
 
@@ -1275,6 +1298,79 @@ func TestKeywordReindexKeepsGloballyInstalledSkill(t *testing.T) {
 	}
 	if got := homeSkills(); !slices.Contains(got, "do-todo") {
 		t.Fatalf("cold search from the disabling project left the home scope without the global skill: %v", got)
+	}
+}
+
+func TestColdSearchKeepsProjectOnlySkillOutOfHome(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	root := e.project
+	write(t, projectConfigFile(root), "[components.docs]\nenabled = false\n[components.tools]\nagents = [\"claude-code\"]\nnames = [\"do-todo\"]\n[components.tools.skills.do-todo]\nload = \"project\"\n")
+	write(t, filepath.Join(root, ".claude", "skills", "do-todo", "SKILL.md"), findTodoSkill)
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["tools"]
+	addProjectSkill(&entry, root, "do-todo")
+	entry.Skills = []string{"do-todo"}
+	state.Components["tools"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(indexDir(e.home)); err != nil {
+		t.Fatal(err)
+	}
+	noNetwork(t)
+	t.Chdir(root)
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code != 0 || !env.OK || len(res.Results) == 0 || res.Results[0].Skill != "do-todo" {
+		t.Fatalf("cold search missed the project-only skill: code %d data %s", code, raw)
+	}
+	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope})
+	if len(notes) != 0 {
+		t.Fatal(notes)
+	}
+	if idx != nil {
+		for _, c := range idx.Chunks {
+			if c.Skill == "do-todo" {
+				t.Fatalf("cold search published the project-only skill into the home index: %+v", c)
+			}
+		}
+	}
+}
+
+func TestRecordedSkillWithoutACopyIsNotIndexed(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["tools"]
+	entry.Skills = []string{"do-todo"}
+	state.Components["tools"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range skillDirs(e.home, "do-todo") {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	noNetwork(t)
+	if _, err := buildIndex(e.home, "", &indexView{d: d, pins: pins}, indexView{}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexedSkills(t, e.home, e.project); slices.Contains(got, "do-todo") {
+		t.Fatalf("a recorded skill with no installed copy was indexed: %v", got)
 	}
 }
 

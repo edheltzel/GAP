@@ -412,6 +412,16 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		if placed[key] {
 			return preferVector(keepVector([]string{key})), nil
 		}
+		if info, ok := m.Segments[key]; ok && info.Vectors == find.NoVectors && (keywordsOnly || emb == nil) {
+			if kept, ok := healthy(""); ok && kept != key {
+				info.Stale = true
+				m.Segments[key] = info
+				reused[key] = []string{kept}
+				placed[kept] = true
+				noteReuse()
+				return []string{kept}, nil
+			}
+		}
 		if info, ok := m.Segments[key]; ok && info.Pkg == id && find.ValidSegment(dir, key) {
 			info.Stale = false
 			m.Segments[key] = info
@@ -659,12 +669,6 @@ func indexableSkillNames(home string, e manifestEntry) []string {
 			names = append(names, name)
 			continue
 		}
-		entry := state.Components[e.ID]
-		_, copied := entry.SkillCopies[name]
-		if e.Project == "" && !slices.Contains(entry.ProjectSkills[target], name) && len(entry.Dests[target][name]) == 0 && !copied {
-			names = append(names, name)
-			continue
-		}
 		if skillInstalledInScope(target, e, name) {
 			names = append(names, name)
 		}
@@ -770,17 +774,22 @@ func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
 			return nil, []string{err.Error()}
 		}
 	}
-	recorded, err := installedSkillSet(home, projectRoot, recordedIDs(d, global))
+	ids := recordedIDs(d, global)
+	homeRecorded, err := installedSkillSet(home, "", ids)
 	if err != nil {
 		return nil, []string{err.Error()}
 	}
-	keepInstalledSkills(global, recorded)
+	keepInstalledSkills(global, homeRecorded)
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: true}
 	if len(d.Components) == 0 && global != nil {
 		local.d = distro{}
 		local.ids = map[string]bool{}
 	}
-	keepInstalledSkills(&local, recorded)
+	projectRecorded, err := installedSkillSet(home, projectRoot, ids)
+	if err != nil {
+		return nil, []string{err.Error()}
+	}
+	keepInstalledSkills(&local, projectRecorded)
 	if global != nil {
 		global.keywordsOnly = true
 	}
@@ -822,15 +831,20 @@ func indexAfterSync(home, projectRoot, profile string, d distro, pins map[string
 		global := globalView(repoRoot, home, stores)
 		if emb == nil && reason != find.ReasonNoModel {
 			fmt.Fprintf(os.Stderr, "search index: embedding model: %s; keeping the keyword index\n", reason)
-			recorded, recErr := installedSkillSet(home, projectRoot, recordedIDs(full, global))
+			ids := recordedIDs(full, global)
+			homeRecorded, recErr := installedSkillSet(home, "", ids)
+			if recErr != nil {
+				return recErr
+			}
+			projectRecorded, recErr := installedSkillSet(home, projectRoot, ids)
 			if recErr != nil {
 				return recErr
 			}
 			local.keywordsOnly = true
-			keepInstalledSkills(&local, recorded)
+			keepInstalledSkills(&local, projectRecorded)
 			if global != nil {
 				global.keywordsOnly = true
-				keepInstalledSkills(global, recorded)
+				keepInstalledSkills(global, homeRecorded)
 			}
 			emb = nil
 		}
@@ -889,11 +903,15 @@ func runReindex(ctx context.Context, noModel, keywords bool) error {
 	}
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: keywords}
 	if err == nil && keywords {
-		var recorded map[string]bool
-		recorded, err = installedSkillSet(home, projectRoot, recordedIDs(d, global))
+		ids := recordedIDs(d, global)
+		var homeRecorded, projectRecorded map[string]bool
+		homeRecorded, err = installedSkillSet(home, "", ids)
 		if err == nil {
-			keepInstalledSkills(global, recorded)
-			keepInstalledSkills(&local, recorded)
+			projectRecorded, err = installedSkillSet(home, projectRoot, ids)
+		}
+		if err == nil {
+			keepInstalledSkills(global, homeRecorded)
+			keepInstalledSkills(&local, projectRecorded)
 		}
 	}
 	stop.end()
