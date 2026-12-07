@@ -267,3 +267,157 @@ func TestMCPServerReadsConcurrentAndFixed(t *testing.T) {
 		}
 	}
 }
+
+type listFixture struct {
+	home, source, project, store string
+	p                            gapProject
+}
+
+func newListFixture(t *testing.T, manifest, distroRef string) listFixture {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	base := canonicalRoot(t.TempDir())
+	f := listFixture{home: filepath.Join(base, "home"), source: filepath.Join(base, "source"), project: filepath.Join(base, "project")}
+	for _, p := range []string{f.home, f.source, f.project} {
+		if err := os.Mkdir(p, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", f.home)
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Chdir(f.project)
+	remote := filepath.Join(base, "remote")
+	writeUtilityRepo(t, remote, manifest)
+	commit, tree := commitAll(t, remote)
+	if _, err := ensureStore(f.home, component{ID: "util", Repo: remote, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree}); err != nil {
+		t.Fatal(err)
+	}
+	f.store = storePath(f.home, "util", commit)
+	write(t, filepath.Join(f.source, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \""+distroRef+"\"\n")
+	write(t, filepath.Join(f.source, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	prior := sourceRootFor
+	sourceRootFor = f.source
+	t.Cleanup(func() { sourceRootFor = prior })
+	var err error
+	if f.p, err = newGapProject(f.home, f.source, f.project, ""); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f listFixture) mcpList(t *testing.T) (bool, string) {
+	t.Helper()
+	s, err := newGapMCPService(f.p, gapMCPServerOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, out, err := gapToolSchemas("list")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.dispatch(t.Context(), "gap_list", []byte("{}"), in, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(r.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.IsError, string(b)
+}
+
+func listedOverrides(t *testing.T, who, wire string) []string {
+	t.Helper()
+	var out struct {
+		Data struct {
+			Packages []struct {
+				ID        string   `json:"id"`
+				Overrides []string `json:"overrides"`
+			} `json:"packages"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(wire), &out); err != nil {
+		t.Fatalf("%s: %v\n%s", who, err, wire)
+	}
+	if len(out.Data.Packages) != 1 || out.Data.Packages[0].ID != "util" {
+		t.Fatalf("%s packages: %s", who, wire)
+	}
+	return out.Data.Packages[0].Overrides
+}
+
+func TestListHidesManifestEnvValue(t *testing.T) {
+	const secret = "sk-live-SECRET123"
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n\n[mcp.srv]\ncommand = [\"run\"]\nenv = [\""+secret+"\"]\n", "master")
+	_, text, code := agentRun(t, rootCmd(), "list", "--format=json")
+	if code == 0 || strings.Contains(text, secret) || !strings.Contains(text, "mcp.srv.env") {
+		t.Fatalf("gap list exit %d: %s", code, text)
+	}
+	failed, wire := f.mcpList(t)
+	if !failed || strings.Contains(wire, secret) || !strings.Contains(wire, filepath.Join(f.store, utilityManifestName)) {
+		t.Fatalf("gap_list error = %s", wire)
+	}
+}
+
+func TestListDropsRefOnlyOverride(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "v1")
+	user := userConfigFile(f.home)
+	for _, tc := range []struct {
+		text string
+		want []string
+	}{
+		{"[components.util]\nref = \"master\"\n", nil},
+		{"[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"off\"\n", []string{user}},
+	} {
+		write(t, user, tc.text)
+		if got := effectiveOverrides(t, f.source, f.home, f.project)["util"]; !reflect.DeepEqual(got, tc.want) && len(got)+len(tc.want) > 0 {
+			t.Fatalf("effective overrides for %q = %v, want %v", tc.text, got, tc.want)
+		}
+		env, text, code := agentRun(t, rootCmd(), "list", "--format=json")
+		if code != 0 {
+			t.Fatalf("gap list exit %d: %+v", code, env)
+		}
+		if got := listedOverrides(t, "CLI", text); !reflect.DeepEqual(got, tc.want) && len(got)+len(tc.want) > 0 {
+			t.Fatalf("gap list overrides for %q = %v, want %v", tc.text, got, tc.want)
+		}
+		failed, wire := f.mcpList(t)
+		if failed {
+			t.Fatalf("gap_list: %s", wire)
+		}
+		if got := listedOverrides(t, "MCP", wire); !reflect.DeepEqual(got, tc.want) && len(got)+len(tc.want) > 0 {
+			t.Fatalf("gap_list overrides for %q = %v, want %v", tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestListLeavesSkillUnverifiedOnRefMismatch(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	write(t, projectConfigFile(f.project), "[components.util]\nref = \"v2\"\n[components.util.skills.new-skill]\nload = \"off\"\n")
+	if _, text, code := agentRun(t, rootCmd(), "list", "--format=json"); code != 0 {
+		t.Fatalf("gap list exit %d: %s", code, text)
+	}
+	if failed, wire := f.mcpList(t); failed {
+		t.Fatalf("gap_list: %s", wire)
+	}
+}
+
+func TestDisabledPackageKeepsCommandClaim(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\ncommands = [\"commands/util-cmd.md\"]\n", "master")
+	write(t, userConfigFile(f.home), "[components.util]\nenabled = false\n")
+	views, err := f.p.packageViews(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := map[string]component{"other": {ID: "other", Manifest: true, Commands: []string{"cmd/util-cmd.md"}}}
+	for id, v := range views {
+		selected[id] = v.component
+	}
+	err = checkCommandClaims(nil, distro{Components: selected}, stateFile{}, func(name string) string { return name })
+	if err == nil || !strings.Contains(err.Error(), "util-cmd.md") {
+		t.Fatalf("a disabled package's command claim = %v", err)
+	}
+	if failed, wire := f.mcpList(t); failed {
+		t.Fatalf("gap_list: %s", wire)
+	}
+}

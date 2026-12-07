@@ -98,9 +98,9 @@ func manifestMCP(doc map[string]any) ([]mcpServer, error) {
 				if s.Env, ok = v.([]string); !ok {
 					return nil, fmt.Errorf("mcp.%s.env must be a string array", name)
 				}
-				for _, kv := range s.Env {
+				for i, kv := range s.Env {
 					if k, _, found := strings.Cut(kv, "="); !found || k == "" {
-						return nil, fmt.Errorf("mcp.%s.env entry %q must be KEY=value", name, kv)
+						return nil, fmt.Errorf("mcp.%s.env entry %d must be KEY=value", name, i+1)
 					}
 				}
 			default:

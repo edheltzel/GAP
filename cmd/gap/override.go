@@ -172,6 +172,13 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				}
 				sort.Strings(names)
 				c.Skills, c.Named = names, true
+				c.SkillFrom = maps.Clone(c.SkillFrom)
+				if c.SkillFrom == nil {
+					c.SkillFrom = map[string]string{}
+				}
+				for _, name := range names {
+					c.SkillFrom[name] = path
+				}
 			}
 			if err := applyTargets(&c, table); err != nil {
 				return distro{}, fmt.Errorf("%s: components.%s: %w", path, id, err)
@@ -186,6 +193,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
 			c.SkillSet = maps.Clone(c.SkillSet)
+			c.SkillFrom = maps.Clone(c.SkillFrom)
 			for name, value := range skills {
 				if strings.HasPrefix(name, "\x00") {
 					continue
@@ -218,13 +226,13 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if err := validateUtilityLoads(c); err != nil {
 			return distro{}, fmt.Errorf("%s: %w", path, err)
 		}
-		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
-			c.Overrides = append(slices.Clone(c.Overrides), path)
-		}
 		if c.RefFrom == path {
 			rest := c
 			rest.Ref, rest.RefOverride = before.Ref, before.RefOverride
 			c.RefOnly = !componentChanged(before, rest)
+		}
+		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
+			c.Overrides = append(slices.Clone(c.Overrides), path)
 		}
 		d.Components[id] = c
 	}
@@ -278,6 +286,17 @@ func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bo
 		}
 	}
 	return s, set, nil
+}
+
+func settleRef(c component, pin lockEntryM1, pinned bool) component {
+	if !pinned || c.Ref != pin.Ref || c.RefFrom == "" {
+		return c
+	}
+	if c.RefOnly {
+		c.Overrides = slices.DeleteFunc(slices.Clone(c.Overrides), func(p string) bool { return p == c.RefFrom })
+	}
+	c.RefOverride, c.RefFrom, c.RefOnly = false, "", false
+	return c
 }
 
 func sameLoad(a, b string) bool {

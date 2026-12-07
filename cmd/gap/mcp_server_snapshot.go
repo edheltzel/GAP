@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,10 @@ type gapPackageView struct {
 }
 
 func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...func(string, component) bool) (map[string]gapPackageView, error) {
+	return p.scanPackages(ctx, scratch, false, filter...)
+}
+
+func (p gapProject) scanPackages(ctx context.Context, scratch string, inventory bool, filter ...func(string, component) bool) (map[string]gapPackageView, error) {
 	d, lk, e := p.config(true)
 	if e != nil {
 		return nil, e
@@ -31,7 +36,9 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 		if len(filter) > 0 && !filter[0](id, c) {
 			continue
 		}
-		v := gapPackageView{component: c, pin: lk.Components[id], state: storeUnpinned}
+		pin, pinned := lk.Components[id]
+		c = settleRef(c, pin, pinned)
+		v := gapPackageView{component: c, pin: pin, state: storeUnpinned}
 		var uninst string
 		if v.pin.Commit != "" {
 			dir := storePath(p.Home, id, v.pin.Commit)
@@ -51,10 +58,10 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 				}
 				v.state = storeChanged
 			}
-			if v.state == storeOK && !c.Disabled {
+			if v.state == storeOK && !(inventory && (c.Disabled || c.Ref != pin.Ref)) {
 				c, e = applyManifest(c, dir)
 				if e != nil {
-					return nil, &axiError{Code: codeValidation, Message: e.Error()}
+					return nil, manifestFailure(e)
 				}
 				c.Store = dir
 				v.component = c
@@ -82,6 +89,14 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 	}
 	return out, nil
 }
+func manifestFailure(err error) error {
+	var m *manifestError
+	if errors.As(err, &m) {
+		return &axiError{Code: codeValidation, Message: fmt.Sprintf("package %s: %s is invalid; gap list shows why", m.id, m.file)}
+	}
+	return &axiError{Code: codeValidation, Message: err.Error()}
+}
+
 func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, map[string]gapPackageView, error) {
 	ctx = gapRenderContext(ctx)
 	d, lk, e := p.config(false)
@@ -89,7 +104,7 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 	if e != nil {
 		return nil, nil, e
 	}
-	views, e := p.packageViews(ctx, "")
+	views, e := p.scanPackages(ctx, "", true)
 	if e != nil {
 		return nil, nil, e
 	}

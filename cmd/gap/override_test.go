@@ -228,3 +228,44 @@ func TestNoOverrideChangesNothing(t *testing.T) {
 		t.Fatalf("missing overrides must leave the distro: %+v %v", got, err)
 	}
 }
+
+func TestSkillTableKeepsExplicitEmptyWhenFiles(t *testing.T) {
+	set, err := skillSettings(map[string]any{"skills": map[string]any{"util-skill": map[string]any{"when": map[string]any{"files": []string{}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec, ok := set["util-skill"]; !ok || spec.WhenFiles == nil {
+		t.Fatalf("explicit empty when.files dropped: %+v", set)
+	}
+}
+
+func TestProjectNamesErrorNamesFile(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, repo, project := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	pin := lockEntryM1{Ref: "master", Commit: commit, Tree: tree}
+	if _, err := ensureStore(home, component{ID: "util", Repo: remote, Ref: "master"}, pin); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n")
+	write(t, userConfigFile(home), "[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\nload = \"project\"\n")
+	if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"util": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{
+		"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n",
+		"[components.util]\nload = \"project\"\nnames = [\"alias\"]\n[components.util.skills.alias]\nfrom = \"missing\"\n",
+	} {
+		write(t, projectConfigFile(project), text)
+		_, _, err := effectivePins(repo, home, project, "")
+		if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) {
+			t.Fatalf("%q: error = %v, want %s", text, err, projectConfigFile(project))
+		}
+	}
+}

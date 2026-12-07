@@ -213,6 +213,15 @@ func applyTargets(c *component, table map[string]any) error {
 	return nil
 }
 
+type manifestError struct {
+	id, file string
+	err      error
+}
+
+func (e *manifestError) Error() string { return "package " + e.id + ": " + e.err.Error() }
+
+func (e *manifestError) Unwrap() error { return e.err }
+
 // applyManifest fills a component's skills, commands, and hooks from gap-utility.toml in its pinned store.
 // names in the spec narrows the manifest's skills.
 func applyManifest(c component, store string) (component, error) {
@@ -234,12 +243,12 @@ func applyManifest(c component, store string) (component, error) {
 	}
 	m, err := readUtilityManifest(store)
 	if err != nil {
-		return component{}, fmt.Errorf("package %s: %w", c.ID, err)
+		return component{}, &manifestError{id: c.ID, file: filepath.Join(store, utilityManifestName), err: err}
 	}
 	if c.Named {
 		for _, name := range c.Skills {
 			if !slices.Contains(m.Skills, cmp.Or(c.SkillSet[name].From, name)) {
-				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare", c.ID, name, utilityManifestName)
+				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare (%s)", c.ID, name, utilityManifestName, cmp.Or(c.SkillFrom[name], c.Config, c.Store))
 			}
 		}
 	} else {
@@ -340,7 +349,7 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 			}
 			s.From = from
 		}
-		if s.Load == "" && len(s.WhenFiles) == 0 && s.From == "" {
+		if s.Load == "" && s.WhenFiles == nil && s.From == "" {
 			continue
 		}
 		set[name] = s
@@ -760,13 +769,7 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		if exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
 			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
 		}
-		if exists && c.Ref == pin.Ref && c.RefFrom != "" {
-			if c.RefOnly {
-				c.Overrides = slices.DeleteFunc(c.Overrides, func(p string) bool { return p == c.RefFrom })
-			}
-			c.RefOverride, c.RefFrom, c.RefOnly = false, "", false
-			d.Components[id] = c
-		}
+		d.Components[id] = settleRef(c, pin, exists)
 	}
 	if err := loadLocalManifests(home, d, lk, stores); err != nil {
 		return distro{}, lockFile{}, err

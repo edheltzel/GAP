@@ -103,7 +103,8 @@ func registeredRowsLock(home, repoRoot string) ([]itemRow, lockFile, error) {
 func registeredRowsFor(d distro, lk lockFile, trust []string) []itemRow {
 	var rows []itemRow
 	for _, id := range sortedIDs(d.Components) {
-		c := d.Components[id]
+		pin, pinned := lk.Components[id]
+		c := settleRef(d.Components[id], pin, pinned)
 		row := itemRow{ID: id, Source: "default", Scope: "global", Repo: repoIdentity(c.Repo), Ref: c.Ref, Commit: "unpinned", Hooks: "run", Held: c.Pin, Disabled: c.Disabled, Off: c.Disabled, OffGlobal: c.Disabled, Store: storeUnpinned, Color: c.Color, Names: c.Skills, Config: c.Config, Overrides: c.Overrides}
 		if c.User {
 			row.Source, row.Hooks = "user", "ask"
@@ -114,7 +115,7 @@ func registeredRowsFor(d distro, lk lockFile, trust []string) []itemRow {
 		if c.ProjectOnly {
 			row.Scope = "project"
 		}
-		if pin, ok := lk.Components[id]; ok {
+		if pinned {
 			row.Pinned, row.Commit = true, pin.Commit[:7]
 		}
 		rows = append(rows, row)
