@@ -195,7 +195,8 @@ func segmentPath(dir, key string) string {
 }
 
 func ReadManifest(dir string) (*Manifest, error) {
-	data, err := os.ReadFile(manifestPath(dir))
+	path := manifestPath(dir)
+	data, err := openRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -239,8 +240,8 @@ func HasSegment(dir, key string) bool {
 	if !keyPattern.MatchString(key) {
 		return false
 	}
-	info, err := os.Stat(segmentPath(dir, key))
-	return err == nil && info.Mode().IsRegular()
+	_, err := readSegment(dir, key)
+	return err == nil
 }
 
 func WriteSegment(dir, key string, seg Segment) error {
@@ -262,12 +263,12 @@ func WriteSegment(dir, key string, seg Segment) error {
 
 func readSegment(dir, key string) (Segment, error) {
 	var seg Segment
-	f, err := os.Open(segmentPath(dir, key))
+	path := segmentPath(dir, key)
+	data, err := openRegular(path)
 	if err != nil {
 		return seg, err
 	}
-	defer f.Close()
-	if err := gob.NewDecoder(f).Decode(&seg); err != nil {
+	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&seg); err != nil {
 		return seg, err
 	}
 	if seg.Vectors != nil && len(seg.Vectors) != len(seg.Chunks) {
@@ -282,9 +283,24 @@ type Loaded struct {
 	Revisions []string
 }
 
+var loadProbe func(dir string)
+
 func Load(dir string, scopes []string) (*Loaded, []string) {
+	if _, err := os.Lstat(dir); openMissing(err) {
+		return nil, nil
+	}
+	unlock, err := RLock(dir)
+	if openMissing(err) {
+		if _, statErr := os.Lstat(manifestPath(dir)); openMissing(statErr) {
+			return nil, nil
+		}
+	}
+	if err != nil {
+		return nil, []string{err.Error()}
+	}
+	defer unlock()
 	m, err := ReadManifest(dir)
-	if errors.Is(err, fs.ErrNotExist) {
+	if openMissing(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -308,6 +324,9 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 				continue
 			}
 			seen[key] = true
+			if loadProbe != nil {
+				loadProbe(dir)
+			}
 			seg, err := readSegment(dir, key)
 			if err != nil {
 				notes = append(notes, fmt.Sprintf("skipped segment %s (%s): %v", key, info.Pkg, err))

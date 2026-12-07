@@ -255,10 +255,12 @@ func (v indexView) has(id string) bool {
 // The home scope never takes a project's overrides; the project scope hides each package whose home
 // placements differ in its view and carries that view's segments instead.
 // A package without a verified store keeps its earlier segments, marked stale.
-// A package missing from a view keeps its segments only when keep names it. A nil global view
-// leaves the home scope as it is and lets the project scope carry every package it places.
+// A package missing from this sync's selection keeps its segments when the view still
+// includes it. A nil global view leaves the home scope as it is. The project scope
+// keeps a package it previously inherited when that package's store cannot be verified,
+// and records an exclusion for every known package the project leaves out.
 // When known is set, segments of any package it does not name are dropped from every scope.
-func buildIndex(home, projectRoot string, global *indexView, local indexView, emb find.Embedder, keep, known map[string]bool) (indexStats, error) {
+func buildIndex(home, projectRoot string, global *indexView, local indexView, emb find.Embedder, known map[string]bool) (indexStats, error) {
 	var stats indexStats
 	scope, err := readFindScope(home)
 	if err != nil {
@@ -347,7 +349,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		staleIDs := map[string]bool{}
 		for _, key := range m.Scopes[s] {
 			pkg := m.Segments[key].Pkg
-			if _, listed := v.d.Components[pkg]; !listed && keep[pkg] && v.has(pkg) {
+			if _, listed := v.d.Components[pkg]; !listed && v.has(pkg) {
 				next[s] = append(next[s], key)
 			}
 		}
@@ -428,6 +430,9 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				ids[id] = true
 			}
 		}
+		for id := range known {
+			ids[id] = true
+		}
 		var hidden []string
 		for _, id := range slices.Sorted(maps.Keys(ids)) {
 			_, placed := local.d.Components[id]
@@ -436,9 +441,9 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			case !local.has(id):
 				hide = true
 			case !placed:
+			case localStale[id] || global != nil && globalStale[id]:
 			case global == nil:
 				hide = true
-			case globalStale[id] || localStale[id]:
 			default:
 				hide = !slices.Equal(globalKeys[id], localKeys[id])
 			}
@@ -562,12 +567,9 @@ func indexAfterSync(home, projectRoot, profile string, d distro, pins map[string
 		if err != nil {
 			return err
 		}
-		keep, known := map[string]bool{}, map[string]bool{}
-		for id, c := range registered.Components {
+		known := map[string]bool{}
+		for id := range registered.Components {
 			known[id] = true
-			if !c.Disabled {
-				keep[id] = true
-			}
 		}
 		stores := newStoreCache()
 		full, _, err := effectivePinsWith(repoRoot, home, projectRoot, profile, stores)
@@ -579,7 +581,7 @@ func indexAfterSync(home, projectRoot, profile string, d distro, pins map[string
 			local.ids[id] = true
 		}
 		emb, _ := newEmbedder(modelsDir(home))
-		_, err = buildIndex(home, projectRoot, globalView(repoRoot, home, stores), local, emb, keep, known)
+		_, err = buildIndex(home, projectRoot, globalView(repoRoot, home, stores), local, emb, known)
 		return err
 	}()
 	if err == nil {
@@ -647,7 +649,7 @@ func runReindex(ctx context.Context, noModel bool) error {
 	}
 	emb, reason := newEmbedder(models)
 	stats, err := spin("Building the search index", func() (indexStats, error) {
-		return buildIndex(home, projectRoot, global, indexView{d: d, pins: lk.Components}, emb, nil, known)
+		return buildIndex(home, projectRoot, global, indexView{d: d, pins: lk.Components}, emb, known)
 	})
 	if err != nil {
 		return err

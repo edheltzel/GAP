@@ -468,6 +468,11 @@ func writeIndex(t *testing.T, dir string, segs map[string]Segment, revs map[stri
 		m.Segments[key] = SegmentInfo{Pkg: pkg, Vectors: revs[pkg]}
 	}
 	m.SetScope(HomeScope, all)
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
 	if err := WriteManifest(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -515,14 +520,9 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	unlock, err := Lock(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	keys := writeIndex(t, dir, map[string]Segment{
 		"private": {Chunks: []Chunk{{Pkg: "private", Skill: "p", Text: "secret"}}},
 	}, map[string]string{"private": NoVectors})
-	unlock()
 	want := map[string]os.FileMode{
 		dir:                               0o700,
 		filepath.Join(dir, "lock"):        0o600,
@@ -540,6 +540,28 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 		if got := info.Mode().Perm(); got != mode {
 			t.Errorf("%s: mode %o, want %o", path, got, mode)
 		}
+	}
+}
+
+func TestHasSegmentRejectsUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	keys := writeIndex(t, dir, map[string]Segment{
+		"good": {Chunks: []Chunk{{Pkg: "good", Skill: "g", Text: "fine"}}},
+	}, map[string]string{"good": NoVectors})
+	if !HasSegment(dir, keys["good"]) {
+		t.Fatal("a readable segment was rejected")
+	}
+	if err := os.Truncate(segmentPath(dir, keys["good"]), 0); err != nil {
+		t.Fatal(err)
+	}
+	if HasSegment(dir, keys["good"]) {
+		t.Fatal("an empty segment counted as reusable")
+	}
+	if err := os.WriteFile(segmentPath(dir, keys["good"]), []byte("not a gob"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if HasSegment(dir, keys["good"]) {
+		t.Fatal("a truncated segment counted as reusable")
 	}
 }
 
