@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -346,12 +348,23 @@ func shaOf(t *testing.T, path string) string {
 
 func TestSearchWithoutLocalStaysCatalog(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("q") != "recall" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"skills":[{"id":"edheltzel/Recall/do-recall","source":"edheltzel/Recall","skillId":"do-recall","name":"do-recall","installs":1}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	old := skillSearchURL
+	skillSearchURL = srv.URL
+	t.Cleanup(func() { skillSearchURL = old })
 	plain, stderr := captureStd(t, func() {
 		if code := run([]string{"search", "recall"}); code != 0 {
 			t.Errorf("plain search exit %d", code)
 		}
 	})
-	if strings.Contains(plain, "do-todo") || !strings.Contains(plain, "recall - ") || stderr != "" {
+	if strings.Contains(plain, "do-todo") || !strings.Contains(plain, "gap add edheltzel/Recall --skill do-recall") || stderr != "" {
 		t.Fatalf("plain search changed:\n%s\nstderr %s", plain, stderr)
 	}
 }
