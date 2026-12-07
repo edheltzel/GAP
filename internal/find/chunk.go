@@ -220,7 +220,7 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	} else if n := len(st.items); n > 0 && !blank {
 		st.items[n-1].empty = false
 	}
-	para := st.para && !opened
+	para := st.para && !opened && !popped
 	st.para = false
 	if found := openFence(line, len(st.items) > 0, st.column()); found.open() {
 		st.fence, st.opened = found, true
@@ -567,16 +567,18 @@ func quoteStrip(rest string, column, indent int) (depth, width int, inner string
 	width = indent
 	for strings.HasPrefix(rest, ">") {
 		column++
-		rest = expandIndent(rest[1:], column)
-		if strings.HasPrefix(rest, " ") {
-			rest, column = rest[1:], column+1
+		i, spaces := 1, 0
+		for ; i < len(rest) && (rest[i] == ' ' || rest[i] == '\t'); i++ {
+			spaces += runeWidth(rune(rest[i]), column+spaces)
 		}
-		trimmed := strings.TrimLeft(rest, " ")
-		depth, width = depth+1, len(rest)-len(trimmed)
+		if spaces > 0 {
+			spaces, column = spaces-1, column+1
+		}
+		depth, width, rest = depth+1, spaces, rest[i:]
 		if width > 3 {
-			return depth, width, trimmed
+			return depth, width, rest
 		}
-		column, rest = column+width, trimmed
+		column += width
 	}
 	return depth, width, rest
 }

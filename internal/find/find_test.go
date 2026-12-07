@@ -285,6 +285,7 @@ func TestChunksListFenceEdges(t *testing.T) {
 		{"over-indented quote marker after a blank", []string{"Text", "", ">     >", "2. Item", "   ~~~sh", "   # code", "# Next"}},
 		{"tab before a nested quote marker", []string{"> > Quote", "> \t >", "2. Item", "   ~~~sh", "   # code", "# Next"}},
 		{"thematic break in an outer quote", []string{"> > Setup", "> ---", "2. Item", "   ~~~sh", "   # code", "# Next"}},
+		{"underline after leaving a quoted item", []string{"- > Setup", "> =====", "2. continued", "   ~~~sh", "# code", "   ~~~", "# Next"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")
