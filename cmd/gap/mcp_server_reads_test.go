@@ -583,8 +583,18 @@ func TestListBadDeclaredLoadIsValidation(t *testing.T) {
 }
 
 func TestListKeepsPinnedHooksWhenLoose(t *testing.T) {
-	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n[hooks]\ndoctor = \"true\"\n", "master")
-	for _, project := range []string{"", "[components.util]\nenabled = false\n", "[components.util]\nref = \"v2\"\n[components.util.skills.new-skill]\nload = \"off\"\n"} {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n[hooks]\ndoctor = \"true\"\nupdate = \"true\"\n", "master")
+	spec := filepath.Join(f.source, "gap.toml")
+	cases := []string{"", "[components.util]\nenabled = false\n", "[components.util]\nref = \"v2\"\n[components.util.skills.new-skill]\nload = \"off\"\n", "legacy"}
+	for _, project := range cases {
+		if project == "legacy" {
+			body, err := os.ReadFile(spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, spec, string(body)+"doctor = \"legacy\"\n")
+			project = cases[1]
+		}
 		write(t, projectConfigFile(f.project), project)
 		failed, wire := f.mcpList(t)
 		var out struct {
@@ -598,7 +608,7 @@ func TestListKeepsPinnedHooksWhenLoose(t *testing.T) {
 		if err := json.Unmarshal([]byte(wire), &out); err != nil {
 			t.Fatal(err)
 		}
-		if failed || len(out.Data.Packages) != 1 || out.Data.Packages[0].Hooks != 1 || out.Data.Packages[0].Store != storeOK {
+		if failed || len(out.Data.Packages) != 1 || out.Data.Packages[0].Hooks != 2 || out.Data.Packages[0].Store != storeOK {
 			t.Fatalf("gap_list for %q: %s", project, wire)
 		}
 	}
