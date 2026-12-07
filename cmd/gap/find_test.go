@@ -819,11 +819,12 @@ func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
 				}
 			}
 			d, pins := e.pins(t)
-			write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n[components.tools.skills.do-review]\nload = \"project\"\n")
-			local := d
-			local.Components = maps.Clone(d.Components)
-			delete(local.Components, "tools")
-			if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
+			write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n[components.tools.skills.do-todo]\nload = \"project\"\n")
+			local, localPins := e.pins(t)
+			if _, placed := local.Components["tools"]; placed {
+				t.Fatal("disabled project view still places tools")
+			}
+			if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: localPins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
 				t.Fatal(err)
 			}
 			m := e.manifest(t)
