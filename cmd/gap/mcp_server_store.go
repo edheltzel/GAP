@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -54,14 +55,10 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 	}
 	changed := errors.New("store changed")
 	var n int64
-	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, e error) error {
-		if e != nil {
-			return e
-		}
+	err = walkRoot(root, ".", func(rel string, d fs.DirEntry) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		rel := filepath.FromSlash(name)
 		if rel == ".git" {
 			return fs.SkipDir
 		}
@@ -126,6 +123,33 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 		return "", err
 	}
 	return storeOK, nil
+}
+
+func walkRoot(root *os.Root, dir string, fn func(rel string, d fs.DirEntry) error) error {
+	f, err := root.Open(dir)
+	if err != nil {
+		return err
+	}
+	entries, err := f.ReadDir(-1)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	for _, d := range entries {
+		rel := filepath.Join(dir, d.Name())
+		if err := fn(rel, d); errors.Is(err, fs.SkipDir) && d.IsDir() {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if err := walkRoot(root, rel, fn); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func gapContainedLink(ctx context.Context, root *os.Root, rel, target string) bool {

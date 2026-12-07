@@ -36,6 +36,18 @@ func TestMCPServerPrivateGitLossIsIO(t *testing.T) {
 	}
 }
 
+func TestMCPServerStoreCheckKeepsByteNames(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "checkout")
+	if err := os.MkdirAll(filepath.Join(dir, "d\xff"), 0o755); err != nil {
+		t.Skipf("file system refuses non-UTF-8 names: %v", err)
+	}
+	write(t, filepath.Join(dir, "d\xff", "file"), "tracked")
+	_, tree := commitAll(t, dir)
+	if state, err := gapStoreCheck(t.Context(), dir, tree); err != nil || state != storeOK {
+		t.Fatalf("unchanged store with a byte name: %s %v", state, err)
+	}
+}
+
 func TestMCPServerStoreCheckReadsOpenedRoot(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "checkout")
 	write(t, filepath.Join(dir, "file"), "tracked")
