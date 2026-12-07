@@ -137,6 +137,9 @@ func TestManCoversEveryCommand(t *testing.T) {
 	if !strings.Contains(out, "gap help sync\n") {
 		t.Error("man page does not show the help command's examples")
 	}
+	if !strings.Contains(out, `\-\-no\-model`) {
+		t.Error("man page does not show gap reindex --no-model")
+	}
 	if strings.Contains(out, "\n\n") {
 		t.Error("man page has a blank line")
 	}

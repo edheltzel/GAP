@@ -27,13 +27,13 @@
 
 `gap restore`
 
-- Rank installed skills offline, by keyword and by meaning:
+- Rank managed skills offline, by keyword and by meaning:
 
-`gap find "{{review my PR}}"`
+`gap find "{{review my PR}}" --k {{5}}`
 
-- Show only the top matches:
+- Rebuild the local skill index, downloading the embedding model the first time:
 
-`gap find "{{commit my changes}}" --k {{5}}`
+`gap reindex`
 
 - Explain the terms gap uses:
 

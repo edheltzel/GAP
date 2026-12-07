@@ -101,7 +101,7 @@ A later `gap.toml`, in `~/.config/gap/` or a project's `.gap/`, that can disable
 A named override shipped in `profiles/`. `crew` writes project files only, for cloud agents.
 
 ### Search index
-`~/.gap/index`: the offline index `gap find` reads to rank installed skills by keyword and by meaning. `gap sync` keeps it current and never downloads. `gap reindex` rebuilds it and downloads the embedding model into `~/.gap/models`. `~/.config/gap/find.toml` sets `scope` to `skill` (each skill's `SKILL.md` only) or `all` (every `.md` file in the skill folder). See [Find a skill](README.md#find-a-skill).
+`~/.gap/index`: the offline index `gap find` reads to rank installed skills by keyword and by meaning. `gap sync` keeps it current and never downloads. `gap reindex` rebuilds it and downloads the embedding model into `~/.gap/models`. `~/.config/gap/find.toml` sets `scope` to `skill` (each skill's `SKILL.md` only) or `all` (every regular `.md` file in the skill folder, skipping hidden folders and `node_modules`). See [Find a skill](README.md#find-a-skill).
 
 ## Flagged ambiguities
 
