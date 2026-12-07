@@ -1330,7 +1330,7 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
 			}
 			if info.IsDir() && slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) }) {
-				release, err := releaseRetainedDest(dir, owners.recorded, historicalStore(owners.home, *merged, owners.recorded, name))
+				release, err := releaseRetainedDest(dir, owners.recorded, owners.home, *merged, name)
 				if err != nil {
 					return err
 				}

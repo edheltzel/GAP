@@ -697,21 +697,6 @@ func treeRepo(dir string) (string, string, error) {
 	return id, tmp, nil
 }
 
-func nestedTreeMatches(recorded, dir, parent, rel string) (bool, error) {
-	if parent == "" || recorded == "" || !verifiedStore(recorded, filepath.Base(recorded)) {
-		return true, nil
-	}
-	if _, err := git(recorded, "cat-file", "-e", parent+"^{tree}"); err != nil {
-		return true, nil
-	}
-	want, err := git(recorded, "rev-parse", parent+":"+filepath.ToSlash(rel))
-	if err != nil || !isHexLen(want, 40) {
-		return false, nil
-	}
-	got, err := treeHash(dir)
-	return err == nil && got == want, err
-}
-
 // indexPathExcluded is a path an installed skill copy leaves out: metadata.json, .git,
 // __pycache__, __pypackages__, and node_modules (a Git tree of node_modules never matches
 // a copy, because symlinks are dereferenced). Both sides are hashed without them.
@@ -1145,19 +1130,52 @@ func recordedTreeMatches(dir, recorded string) bool {
 	return err == nil && matches
 }
 
-func historicalStore(home string, e manifestEntry, entry stateEntry, name string) string {
-	commit := entry.SkillCopies[name]
-	if commit == "" || !isHexLen(commit, 40) {
-		return ""
-	}
-	dir := filepath.Join(filepath.Dir(e.Path), commit)
+func renderedNested(home string, e manifestEntry, name, recorded string) map[string]string {
+	root := filepath.Dir(e.Path)
 	if e.Path == "" {
-		dir = storePath(home, e.ID, commit)
+		root = storePath(home, e.ID, "")
 	}
-	return dir
+	stores, err := os.ReadDir(root)
+	if err != nil {
+		return nil
+	}
+	for _, s := range stores {
+		store := filepath.Join(root, s.Name())
+		if !s.IsDir() || !isHexLen(s.Name(), 40) || !verifiedStore(store, s.Name()) {
+			continue
+		}
+		earlier := e
+		earlier.Path = store
+		src := entrySkillDir(earlier, name)
+		if src == "" {
+			continue
+		}
+		for _, eve := range []bool{false, true} {
+			if nested := renderedNestedFrom(earlier, src, name, eve, recorded); nested != nil {
+				return nested
+			}
+		}
+	}
+	return nil
 }
 
-func releaseRetainedDest(dir string, entry stateEntry, history string) (string, error) {
+func renderedNestedFrom(e manifestEntry, src, name string, eve bool, recorded string) map[string]string {
+	dir, cleanup, err := renderFrom(e, src, name, eve)
+	if err != nil {
+		return nil
+	}
+	defer cleanup()
+	if tree, err := treeHash(dir); err != nil || tree != recorded {
+		return nil
+	}
+	nested, err := nestedTrees(dir)
+	if err != nil {
+		return nil
+	}
+	return nested
+}
+
+func releaseRetainedDest(dir string, entry stateEntry, home string, e manifestEntry, name string) (string, error) {
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", nil
@@ -1181,7 +1199,11 @@ func releaseRetainedDest(dir string, entry stateEntry, history string) (string, 
 				return "it became a skill category", nil
 			}
 		}
-		foreign, err := foreignNestedSkill(dir, entry.DestNested[key], recorded, history)
+		nested, ok := entry.DestNested[key]
+		if !ok {
+			nested = renderedNested(home, e, name, recorded)
+		}
+		foreign, err := foreignNestedSkill(dir, nested)
 		if err != nil {
 			return "its tree cannot be hashed", nil
 		}
@@ -1192,7 +1214,10 @@ func releaseRetainedDest(dir string, entry stateEntry, history string) (string, 
 	return "", nil
 }
 
-func foreignNestedSkill(dir string, nested map[string]string, recorded, history string) (found bool, result error) {
+func foreignNestedSkill(dir string, nested map[string]string) (found bool, result error) {
+	if nested == nil {
+		return false, nil
+	}
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -1235,12 +1260,7 @@ func foreignNestedSkill(dir string, nested map[string]string, recorded, history 
 		if !info.Mode().IsRegular() {
 			return nil
 		}
-		var matches bool
-		if nested != nil {
-			matches, err = matchesRecordedTree(path, nested[filepath.ToSlash(rel)])
-		} else {
-			matches, err = nestedTreeMatches(history, path, recorded, rel)
-		}
+		matches, err := matchesRecordedTree(path, nested[filepath.ToSlash(rel)])
 		if err != nil || !matches {
 			found, result = err == nil, err
 			return fs.SkipAll

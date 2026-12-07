@@ -1177,19 +1177,53 @@ func dropNestedRecord(t *testing.T, home string) {
 }
 
 func TestRemoveKeepsNewNestedSkillWithOlderRecord(t *testing.T) {
+	for _, layout := range []string{"global", "project", "rename"} {
+		t.Run(layout, func(t *testing.T) {
+			e := bundledUtilEnv(t)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+			dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			switch layout {
+			case "project":
+				args = addProjectArgs("add", e.remote, "--id", "util", "-y", "-a", "claude-code", "--copy")
+				dir = filepath.Join(e.project, ".claude", "skills", "util-skill")
+			case "rename":
+				args = append(args, "-s", "util-skill", "--rename", "alias")
+				dir = filepath.Join(e.home, ".claude", "skills", "alias")
+			}
+			expectAddExit(t, 0, args)
+			dropNestedRecord(t, e.home)
+			write(t, filepath.Join(dir, "mine", "SKILL.md"), "---\nname: mine\ndescription: user\n---\nmine\n")
+			out := removeUtil(t)
+			if !fileExists(filepath.Join(dir, "mine", "SKILL.md")) || !strings.Contains(out, "it holds nested skills the record does not") {
+				t.Fatalf("remove moved a new nested skill under an older record:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestRemoveBacksUpCopyWhoseOlderRecordNoStoreRenders(t *testing.T) {
 	e := bundledUtilEnv(t)
 	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
 	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
 	dropNestedRecord(t, e.home)
-	write(t, filepath.Join(dir, "mine", "SKILL.md"), "---\nname: mine\ndescription: user\n---\nmine\n")
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["util"]
+	entry.DestTrees[realOr(dir)] = strings.Repeat("0", 40)
+	state.Components["util"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
 	out := removeUtil(t)
-	if !fileExists(filepath.Join(dir, "mine", "SKILL.md")) || !strings.Contains(out, "it holds nested skills the record does not") {
-		t.Fatalf("remove moved a new nested skill under an older record:\n%s", out)
+	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+		t.Fatalf("a copy with an unverifiable older record stayed installed: %v\n%s", err, out)
 	}
 }
 
 func TestRemoveBacksUpEditedCopyWithBundledSkill(t *testing.T) {
-	for _, layout := range []string{"project", "older-pin", "metadata", "rename", "upgraded-project", "upgraded-metadata", "upgraded-rename"} {
+	for _, layout := range []string{"project", "older-pin", "metadata", "rename", "upgraded-project", "upgraded-older-pin", "upgraded-metadata", "upgraded-rename"} {
 		t.Run(layout, func(t *testing.T) {
 			upgraded := strings.HasPrefix(layout, "upgraded-")
 			layout = strings.TrimPrefix(layout, "upgraded-")
