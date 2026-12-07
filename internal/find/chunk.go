@@ -31,6 +31,7 @@ func (c Chunk) Doc() string {
 type section struct {
 	heading string
 	text    string
+	paras   []string
 	split   bool
 }
 
@@ -69,9 +70,9 @@ func (s section) pieces() []section {
 		words = words[n:]
 	}
 	if len(out) == 0 {
-		return splitSection(s.heading, s.text)
+		return splitSection(s.heading, s.paras)
 	}
-	for _, piece := range splitSection(strings.Join(words, " "), s.text) {
+	for _, piece := range splitSection(strings.Join(words, " "), s.paras) {
 		piece.split = true
 		out = append(out, piece)
 	}
@@ -100,10 +101,14 @@ func joinChunk(heading, text string) string {
 	return heading + "\n" + text
 }
 
+type listItem struct {
+	column int
+	empty  bool
+}
+
 type lineState struct {
 	fence fence
-	items []int
-	empty bool
+	items []listItem
 	para  bool
 }
 
@@ -111,7 +116,39 @@ func (st *lineState) column() int {
 	if len(st.items) == 0 {
 		return 0
 	}
-	return st.items[len(st.items)-1]
+	return st.items[len(st.items)-1].column
+}
+
+func (st *lineState) lazy(line string) bool {
+	if !st.para {
+		return false
+	}
+	n := len(st.items)
+	for n > 0 && !continues(line, st.items[n-1].column) {
+		n--
+	}
+	if n == len(st.items) {
+		return false
+	}
+	base := 0
+	if n > 0 {
+		base = st.items[n-1].column
+	}
+	content, ok := afterColumn(line, base)
+	if !ok {
+		return false
+	}
+	if open, _, _, _ := listOpen(content, 0); open {
+		return false
+	}
+	if openFence(content, false, 0).open() {
+		return false
+	}
+	if _, ok := atxHeading(content); ok {
+		return false
+	}
+	width, rest := measure(content)
+	return width > 3 || !(thematicBreak(rest) || strings.HasPrefix(rest, ">"))
 }
 
 func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
@@ -125,16 +162,24 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		return true, "", false
 	}
 	blank := strings.TrimSpace(line) == ""
+	if !blank && st.lazy(line) {
+		return false, "", false
+	}
 	popped := false
 	for !blank && len(st.items) > 0 && !continues(line, st.column()) {
 		st.items, popped = st.items[:len(st.items)-1], true
 	}
-	if open, column, empty, interrupts := listOpen(line, st.column()); open && (popped || !st.para || interrupts) {
-		st.items, st.empty = append(st.items, column), empty
-	} else if len(st.items) > 0 && blank && st.empty {
-		st.items = st.items[:len(st.items)-1]
-	} else if !blank {
-		st.empty = false
+	opened, empty := false, false
+	if open, column, e, interrupts := listOpen(line, st.column()); open && (popped || !st.para || interrupts) {
+		for open {
+			st.items = append(st.items, listItem{column: column, empty: e})
+			opened, empty = true, e
+			open, column, e, _ = listOpen(line, column)
+		}
+	} else if n := len(st.items); n > 0 && blank && st.items[n-1].empty {
+		st.items = st.items[:n-1]
+	} else if n := len(st.items); n > 0 && !blank {
+		st.items[n-1].empty = false
 	}
 	st.para = false
 	if found := openFence(line, len(st.items) > 0, st.column()); found.open() {
@@ -144,17 +189,31 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	if h, ok := atxHeading(line); ok {
 		return false, h, true
 	}
-	st.para = !blank
+	if content, ok := afterColumn(line, st.column()); ok && !blank && !(opened && empty) {
+		_, rest := measure(content)
+		st.para = rest != "" && !thematicBreak(rest)
+	}
 	return false, "", false
 }
 
 func sections(body string) []section {
 	var out []section
 	cur := section{}
-	var lines []string
+	var lines, para []string
 	started := false
+	endPara := func() {
+		if len(para) > 0 {
+			cur.paras = append(cur.paras, strings.Join(para, "\n"))
+			para = nil
+		}
+	}
 	flush := func() {
+		endPara()
 		cur.text = strings.TrimSpace(strings.Join(lines, "\n"))
+		if n := len(cur.paras); n > 0 {
+			cur.paras[0] = strings.TrimSpace(cur.paras[0])
+			cur.paras[n-1] = strings.TrimSpace(cur.paras[n-1])
+		}
 		if started || cur.text != "" {
 			out = append(out, cur)
 		}
@@ -168,6 +227,11 @@ func sections(body string) []section {
 			continue
 		}
 		lines = append(lines, line)
+		if !inFence && strings.TrimSpace(line) == "" {
+			endPara()
+			continue
+		}
+		para = append(para, line)
 	}
 	flush()
 	return out
@@ -229,7 +293,7 @@ func merge(a, b section) (section, bool) {
 	return section{heading: heading, text: text}, true
 }
 
-func splitSection(heading, text string) []section {
+func splitSection(heading string, paras []string) []section {
 	var out []section
 	var parts []string
 	emit := func() {
@@ -239,7 +303,7 @@ func splitSection(heading, text string) []section {
 		out = append(out, section{heading: heading, text: strings.Join(parts, "\n\n")})
 		parts = nil
 	}
-	for _, p := range splitParagraphs(text) {
+	for _, p := range paras {
 		joined := strings.Join(append(append([]string{}, parts...), p), "\n\n")
 		if len(parts) > 0 && tokens(joinChunk(heading, joined)) > maxTokens {
 			emit()
@@ -268,34 +332,6 @@ func wordsFor(heading string) int {
 		return 1
 	}
 	return n
-}
-
-func splitParagraphs(text string) []string {
-	var out []string
-	for _, p := range paragraphs(text) {
-		out = append(out, p)
-	}
-	return out
-}
-
-func paragraphs(text string) []string {
-	var out, cur []string
-	var st lineState
-	for _, line := range strings.Split(text, "\n") {
-		inFence, _, _ := st.next(line)
-		if !inFence && strings.TrimSpace(line) == "" {
-			if len(cur) > 0 {
-				out = append(out, strings.Join(cur, "\n"))
-				cur = nil
-			}
-			continue
-		}
-		cur = append(cur, line)
-	}
-	if len(cur) > 0 {
-		out = append(out, strings.Join(cur, "\n"))
-	}
-	return out
 }
 
 func splitWords(p string, limit int) []string {
@@ -384,20 +420,20 @@ func listOpen(line string, base int) (open bool, column int, empty bool, interru
 	if marker >= len(rest) {
 		return false, 0, false, false
 	}
-	pad := 0
-	for marker+pad < len(rest) && (rest[marker+pad] == ' ' || rest[marker+pad] == '\t') {
-		pad++
-	}
-	if pad == 0 {
+	if rest[marker] != ' ' && rest[marker] != '\t' {
 		return false, 0, false, false
 	}
-	column = base + width
-	for i := 0; i < marker+pad; {
-		r, n := utf8.DecodeRuneInString(rest[i:])
-		column += runeWidth(r, column)
-		i += n
+	marked := base + width + marker
+	column = marked
+	pad := marker
+	for pad < len(rest) && (rest[pad] == ' ' || rest[pad] == '\t') {
+		column += runeWidth(rune(rest[pad]), column)
+		pad++
 	}
-	empty = strings.TrimSpace(rest[marker:]) == ""
+	empty = pad == len(rest)
+	if empty || column-marked > 4 {
+		column = marked + 1
+	}
 	return true, column, empty, first && !empty
 }
 

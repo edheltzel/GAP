@@ -263,6 +263,12 @@ func TestChunksListFenceEdges(t *testing.T) {
 		{"deep nested item", []string{"1. a", "   - b", "     - c", "       ```sh", "       # code", "# Next"}},
 		{"tab after the item column", []string{"- Item", "  \t```sh", "  # code", "  \t```", "", "# Next"}},
 		{"ordered line inside a paragraph", []string{"Some text", "2. and continues", "   ```sh", "# code", "   ```", "# Next"}},
+		{"ordered item after a thematic break", []string{"***", "2. Item", "   ```sh", "   # code", "# Next"}},
+		{"empty nested item then blanks", []string{"- Outer", "", "  - ", "", "", "  ```sh", "  # code", "# Next"}},
+		{"nonbreaking space after the marker", []string{"Some text", "- \u00a0", "  ```sh", "  # code", "# Next"}},
+		{"compact nested opener", []string{"- - Nested", "    ```sh", "    # code", "  # Next"}},
+		{"wide padding after the marker", []string{"- Outer", "  -     code", "    ```sh", "    # code", "  # Next"}},
+		{"lazy line in a nested item", []string{"- Outer", "  - Inner", "  continued text", "    ```sh", "    # code", "  # Next"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")
@@ -280,6 +286,25 @@ func TestChunksListFenceEdges(t *testing.T) {
 				t.Fatalf("fenced line left the body: %+v", chunks)
 			}
 		})
+	}
+}
+
+func TestChunksKeepItemFenceTogetherAfterHeading(t *testing.T) {
+	body := strings.Join([]string{
+		"- Item",
+		"  ## Sub",
+		"  " + repeatWord("prose", 200),
+		"",
+		"    ```",
+		"    " + repeatWord("one", 100),
+		"",
+		"    " + repeatWord("two", 100),
+		"    ```",
+	}, "\n")
+	for _, c := range Chunks("p", "s", "SKILL.md", "", body) {
+		if strings.Contains(c.Text, "one") != strings.Contains(c.Text, "two") {
+			t.Fatalf("list fence split across chunks: %q", c.Text)
+		}
 	}
 }
 
