@@ -1283,6 +1283,7 @@ type homeSkillClaim struct {
 
 type skillOwners struct {
 	home          string
+	root          string
 	installed     map[string]string
 	declared      map[string]homeSkillClaim
 	recorded      stateEntry
@@ -1308,14 +1309,14 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 		}
 		return fmt.Errorf("skill %s is already installed by %s; pass --rename to install it under another name, or run gap remove %s", name, owner, owner)
 	}
-	if owners.matchesLocked == nil || merged == nil || !sameInstallRoot(entryHome(owners.home, *merged), owners.home) {
+	if owners.matchesLocked == nil || merged == nil || !sameInstallRoot(entryHome(owners.home, *merged), owners.recordedRoot()) {
 		return nil
 	}
 	if !filepath.IsLocal(name) || name == "." {
 		return fmt.Errorf("invalid home skill name %q", name)
 	}
 	proposed := destDirs(entryDests(owners.home, *merged, name))
-	recordedDirs := owners.recorded.Dests[owners.home][name]
+	recordedDirs := owners.recorded.Dests[owners.recordedRoot()][name]
 	claim, contested := owners.declared[name]
 	for i, dir := range appendMissing(proposed, recordedDirs...) {
 		info, err := os.Lstat(dir)
@@ -1329,11 +1330,11 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
 			}
 			if info.IsDir() && slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) }) {
-				release, err := releaseRetainedDest(dir, owners.recorded.DestTrees[realOr(dir)])
+				release, err := releaseRetainedDest(dir, owners.recorded.DestTrees[realOr(dir)], historicalStore(owners.home, *merged, owners.recorded, name))
 				if err != nil {
 					return err
 				}
-				if release {
+				if release != "" {
 					return fmt.Errorf("cannot verify ownership of existing home skill %s at %s: it holds nested skills the record does not; exclude %s from the re-add", name, dir, name)
 				}
 			}
@@ -1372,6 +1373,13 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 
 func sameInstallRoot(a, b string) bool {
 	return a == b || sameFile(a, b)
+}
+
+func (owners skillOwners) recordedRoot() string {
+	if owners.root != "" {
+		return owners.root
+	}
+	return owners.home
 }
 
 func recordedSkillOwners(state stateFile, except, home, root string) skillOwners {
@@ -1436,6 +1444,16 @@ func sameDestPath(a, b string) bool {
 	return a == b || filepath.Base(a) == filepath.Base(b) && sameInstallRoot(filepath.Dir(a), filepath.Dir(b))
 }
 
+func (r *addRun) projectDestVerifier(stores *storeCache) func(manifestEntry, string, string) bool {
+	verify := r.homeDestVerifier(stores)
+	return func(candidate manifestEntry, name, dir string) bool {
+		if !sameInstallRoot(entryHome(r.home, candidate), r.root()) {
+			return false
+		}
+		return verify(candidate, name, dir)
+	}
+}
+
 func (r *addRun) homeDestVerifier(stores *storeCache) func(manifestEntry, string, string) bool {
 	prior := sync.OnceValue(func() manifestEntry {
 		if r.prev.Commit == "" {
@@ -1459,7 +1477,7 @@ func (r *addRun) homeDestVerifier(stores *storeCache) func(manifestEntry, string
 			return false
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
-			canonical := filepath.Join(r.home, ".agents", "skills", name)
+			canonical := filepath.Join(r.root(), ".agents", "skills", name)
 			if wrongLayout(skillDest{Dir: dir, LinkTo: canonical}, info) {
 				return false
 			}
@@ -1561,6 +1579,10 @@ func (r *addRun) guard() error {
 			baseOwners.matchesLocked = r.homeDestVerifier(stores)
 		}
 		r.owners = baseOwners
+	} else if r.readd {
+		r.owners.recorded = r.state.Components[r.id]
+		r.owners.root = root
+		r.owners.matchesLocked = r.projectDestVerifier(stores)
 	}
 	return nil
 }

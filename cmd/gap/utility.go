@@ -1167,11 +1167,11 @@ func removeUtility(id string) error {
 				}
 				continue
 			}
-			release, err := releaseRetainedDest(dir, gate.state.Components[id].DestTrees[realOr(dir)])
+			release, err := releaseRetainedDest(dir, gate.state.Components[id].DestTrees[realOr(dir)], historicalStore(home, componentEntry(c, c.Store), gate.state.Components[id], name))
 			if err != nil {
 				return err
 			}
-			if release {
+			if release != "" {
 				fmt.Printf("Kept %s: it no longer matches the recorded skill\n", dir)
 				continue
 			}
@@ -1209,11 +1209,11 @@ func removeUtility(id string) error {
 					}
 					continue
 				}
-				release, err := releaseRetainedDest(dir, gate.state.Components[id].DestTrees[realOr(dir)])
+				release, err := releaseRetainedDest(dir, gate.state.Components[id].DestTrees[realOr(dir)], historicalStore(home, project, gate.state.Components[id], name))
 				if err != nil {
 					return err
 				}
-				if release {
+				if release != "" {
 					fmt.Printf("Kept %s: it no longer matches the recorded skill\n", dir)
 					continue
 				}

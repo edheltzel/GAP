@@ -652,7 +652,10 @@ func entrySkillDir(e manifestEntry, name string) string {
 
 // treeHash is the Git tree id of dir, without the paths indexPathExcluded names.
 func treeHash(dir string) (string, error) {
-	id, _, err := treeRepo(dir)
+	id, repo, err := treeRepo(dir)
+	if repo != "" {
+		os.RemoveAll(repo)
+	}
 	return id, err
 }
 
@@ -678,6 +681,7 @@ func treeRepo(dir string) (string, string, error) {
 	}
 	env := append(base, "GIT_INDEX_FILE="+filepath.Join(tmp, "index"))
 	if _, err := run(env, "--git-dir="+tmp, "--work-tree="+dir, "add", "--force", "-A", "."); err != nil {
+		os.RemoveAll(tmp)
 		return "", "", err
 	}
 	if err := dropInstallExcludes(env, tmp); err != nil {
@@ -686,29 +690,22 @@ func treeRepo(dir string) (string, string, error) {
 	}
 	id, err := run(env, "--git-dir="+tmp, "--work-tree="+dir, "write-tree")
 	if err != nil {
+		os.RemoveAll(tmp)
 		return "", "", err
 	}
 	return id, tmp, nil
 }
 
-func nestedTreeMatches(root, dir, parent, rel string) (bool, error) {
-	if parent == "" {
+func nestedTreeMatches(recorded, dir, parent, rel string) (bool, error) {
+	if parent == "" || recorded == "" || !verifiedStore(recorded, filepath.Base(recorded)) {
 		return false, nil
 	}
-	want, repo, err := treeRepo(root)
-	if err != nil {
-		return false, err
-	}
-	defer os.RemoveAll(repo)
-	if want != parent {
+	want, err := git(recorded, "rev-parse", parent+":"+filepath.ToSlash(rel))
+	if err != nil || !isHexLen(want, 40) {
 		return false, nil
 	}
-	got, err := git(repo, "--git-dir="+repo, "rev-parse", parent+":"+filepath.ToSlash(rel))
-	if err != nil {
-		return false, nil
-	}
-	child, err := treeHash(dir)
-	return err == nil && child == got, err
+	got, err := treeHash(dir)
+	return err == nil && got == want, err
 }
 
 // indexPathExcluded is a path an installed skill copy leaves out: metadata.json, .git,
@@ -1099,11 +1096,11 @@ func retireStaleDests(root string, e manifestEntry, name string) error {
 				keep = append(keep, dir)
 				continue
 			}
-			release, err := releaseRetainedDest(dir, entry.DestTrees[key])
+			release, err := releaseRetainedDest(dir, entry.DestTrees[key], historicalStore(home, e, entry, name))
 			if err != nil {
 				return err
 			}
-			if release {
+			if release != "" {
 				keep = append(keep, dir)
 				continue
 			}
@@ -1141,26 +1138,46 @@ func recordedTreeMatches(dir, recorded string) bool {
 	return err == nil && matches
 }
 
-func releaseRetainedDest(dir, recorded string) (bool, error) {
-	info, err := os.Lstat(dir)
-	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
-		return false, nil
+func historicalStore(home string, e manifestEntry, entry stateEntry, name string) string {
+	commit := entry.SkillCopies[name]
+	if commit == "" || !isHexLen(commit, 40) {
+		return ""
 	}
-	if err != nil {
-		return false, err
+	dir := filepath.Join(filepath.Dir(e.Path), commit)
+	if e.Path == "" {
+		dir = storePath(home, e.ID, commit)
 	}
-	if recorded == "" {
-		return false, nil
-	}
-	foreign, err := foreignNestedSkill(dir, recorded)
-	if foreign || err != nil {
-		return foreign, err
-	}
-	matches, err := matchesRecordedTree(dir, recorded)
-	return !matches && err != nil, nil
+	return dir
 }
 
-func foreignNestedSkill(dir, recorded string) (found bool, result error) {
+func releaseRetainedDest(dir, recorded, history string) (string, error) {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if recorded == "" {
+		return "", nil
+	}
+	matches, err := matchesRecordedTree(dir, recorded)
+	if err != nil {
+		return "its tree cannot be hashed", nil
+	}
+	if !matches {
+		foreign, err := foreignNestedSkill(dir, recorded, history)
+		if err != nil {
+			return "its tree cannot be hashed", nil
+		}
+		if foreign {
+			return "it holds nested skills the record does not", nil
+		}
+	}
+	return "", nil
+}
+
+func foreignNestedSkill(dir, recorded, history string) (found bool, result error) {
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -1189,7 +1206,7 @@ func foreignNestedSkill(dir, recorded string) (found bool, result error) {
 		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
 			return err
 		}
-		matches, err := nestedTreeMatches(dir, path, recorded, rel)
+		matches, err := nestedTreeMatches(history, path, recorded, rel)
 		if err != nil || !matches {
 			found, result = err == nil, err
 			return fs.SkipAll

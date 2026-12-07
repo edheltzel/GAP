@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -832,6 +833,73 @@ func TestReaddRefusesNestedSkillAtCurrentDestination(t *testing.T) {
 	}
 	if readString(t, nested) != "---\nname: nested\ndescription: manual\n---\nmanual nested skill\n" {
 		t.Fatal("current destination nested skill changed")
+	}
+}
+
+func TestProjectReaddRefusesChangedNestedSkill(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	args := addProjectArgs("add", e.remote, "--id", "util", "-y", "-a", "claude-code", "--copy")
+	expectAddExit(t, 0, args)
+	dir := filepath.Join(e.project, ".claude", "skills", "util-skill")
+	nested := filepath.Join(dir, "examples", "SKILL.md")
+	write(t, nested, "---\nname: example\ndescription: local\n---\nlocal nested skill\n")
+	write(t, filepath.Join(dir, "note.txt"), "local note\n")
+	check := unchangedRegistration(t, e)
+	stderr := expectAddExit(t, 1, args)
+	if !strings.Contains(stderr, "nested skills the record does not") || !strings.Contains(stderr, "exclude util-skill") {
+		t.Fatalf("expected nested-skill refusal after the parent changed: %s", stderr)
+	}
+	if readString(t, nested) != "---\nname: example\ndescription: local\n---\nlocal nested skill\n" {
+		t.Fatal("project nested skill changed")
+	}
+	check()
+}
+
+func sharedReaddOwners(t *testing.T, e *utilityEnv) string {
+	t.Helper()
+	quietStdout(t)
+	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+	write(t, userConfigFile(e.home), readString(t, userConfigFile(e.home))+fmt.Sprintf("[components.other]\nrepo = %q\nref = \"master\"\nagents = [\"claude-code\"]\ncopy = true\n", e.remote))
+	if code := run([]string{"update", "other"}); code != 0 {
+		t.Fatalf("update other exited %d", code)
+	}
+	return filepath.Join(e.home, ".claude", "skills", "util-skill")
+}
+
+func TestRemoveSharedOwnersKeepNestedSkillTheRecordLacks(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	dir := sharedReaddOwners(t, e)
+	nested := filepath.Join(dir, "examples", "SKILL.md")
+	write(t, nested, "---\nname: example\ndescription: manual\n---\nmanual nested skill\n")
+	for _, id := range []string{"util", "other"} {
+		if code := run([]string{"remove", id}); code != 0 {
+			t.Fatalf("remove %s exited %d", id, code)
+		}
+	}
+	if readString(t, nested) != "---\nname: example\ndescription: manual\n---\nmanual nested skill\n" {
+		t.Fatal("removing both owners moved the nested skill")
+	}
+}
+
+func TestRemoveSharedOwnersBackUpEditedBundledNestedSkill(t *testing.T) {
+	e := newUtilityEnv(t, readdManifest)
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), "---\nname: example\ndescription: bundled\n---\nbundled example\n")
+	commitAll(t, e.remote)
+	dir := sharedReaddOwners(t, e)
+	write(t, filepath.Join(dir, "note.txt"), "local note\n")
+	if code := run([]string{"remove", "util"}); code != 0 {
+		t.Fatal("remove util failed")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "note.txt")); err != nil {
+		t.Fatalf("shared transfer moved the destination: %v", err)
+	}
+	var code int
+	out, stderr := captureStd(t, func() { code = run([]string{"remove", "other"}) })
+	if code != 0 || !strings.Contains(out, "Kept your edited copy at") {
+		t.Fatalf("last owner did not back up the edited copy: code %d\n%s\n%s", code, out, stderr)
+	}
+	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("edited copy with a bundled nested skill stayed in place: %v", err)
 	}
 }
 
