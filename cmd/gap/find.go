@@ -334,12 +334,21 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		healthy := func(want string) (string, bool) {
 			seen := map[string]bool{}
 			var keys []string
-			for _, listed := range m.Scopes {
+			for scope, listed := range m.Scopes {
+				if scope == find.KeptVectors {
+					continue
+				}
 				for _, listedKey := range listed {
 					if !seen[listedKey] {
 						seen[listedKey] = true
 						keys = append(keys, listedKey)
 					}
+				}
+			}
+			for _, listedKey := range m.Scopes[find.KeptVectors] {
+				if !seen[listedKey] {
+					seen[listedKey] = true
+					keys = append(keys, listedKey)
 				}
 			}
 			for listedKey := range placed {
@@ -513,7 +522,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			globalKeys[m.Segments[key].Pkg] = nil
 		}
 	}
-	if projectRoot != "" {
+	if projectRoot != "" && len(local.d.Components) > 0 {
 		ps := find.ProjectScope(projectRoot)
 		wasHidden := map[string]bool{}
 		for _, id := range m.Hidden[ps] {
@@ -650,6 +659,12 @@ func indexableSkillNames(home string, e manifestEntry) []string {
 			names = append(names, name)
 			continue
 		}
+		entry := state.Components[e.ID]
+		_, copied := entry.SkillCopies[name]
+		if e.Project == "" && !slices.Contains(entry.ProjectSkills[target], name) && len(entry.Dests[target][name]) == 0 && !copied {
+			names = append(names, name)
+			continue
+		}
 		if skillInstalledInScope(target, e, name) {
 			names = append(names, name)
 		}
@@ -673,7 +688,7 @@ func skillInstalledInScope(home string, e manifestEntry, name string) bool {
 	return false
 }
 
-func installedSkillSet(home string, ids []string) (map[string]bool, error) {
+func installedSkillSet(home, projectRoot string, ids []string) (map[string]bool, error) {
 	state, err := readState(home)
 	if err != nil {
 		return nil, err
@@ -687,7 +702,10 @@ func installedSkillSet(home string, ids []string) (map[string]bool, error) {
 		for name := range entry.SkillCopies {
 			recorded[id+"\x00"+name] = true
 		}
-		for _, names := range entry.ProjectSkills {
+		for root, names := range entry.ProjectSkills {
+			if root != projectRoot {
+				continue
+			}
 			for _, name := range names {
 				recorded[id+"\x00"+name] = true
 			}
@@ -752,17 +770,15 @@ func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
 			return nil, []string{err.Error()}
 		}
 	}
-	recorded, err := installedSkillSet(home, recordedIDs(d, global))
+	recorded, err := installedSkillSet(home, projectRoot, recordedIDs(d, global))
 	if err != nil {
 		return nil, []string{err.Error()}
 	}
 	keepInstalledSkills(global, recorded)
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: true}
 	if len(d.Components) == 0 && global != nil {
+		local.d = distro{}
 		local.ids = map[string]bool{}
-		for id := range global.d.Components {
-			local.ids[id] = true
-		}
 	}
 	keepInstalledSkills(&local, recorded)
 	if global != nil {
@@ -806,7 +822,7 @@ func indexAfterSync(home, projectRoot, profile string, d distro, pins map[string
 		global := globalView(repoRoot, home, stores)
 		if emb == nil && reason != find.ReasonNoModel {
 			fmt.Fprintf(os.Stderr, "search index: embedding model: %s; keeping the keyword index\n", reason)
-			recorded, recErr := installedSkillSet(home, recordedIDs(full, global))
+			recorded, recErr := installedSkillSet(home, projectRoot, recordedIDs(full, global))
 			if recErr != nil {
 				return recErr
 			}
@@ -874,7 +890,7 @@ func runReindex(ctx context.Context, noModel, keywords bool) error {
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: keywords}
 	if err == nil && keywords {
 		var recorded map[string]bool
-		recorded, err = installedSkillSet(home, recordedIDs(d, global))
+		recorded, err = installedSkillSet(home, projectRoot, recordedIDs(d, global))
 		if err == nil {
 			keepInstalledSkills(global, recorded)
 			keepInstalledSkills(&local, recorded)

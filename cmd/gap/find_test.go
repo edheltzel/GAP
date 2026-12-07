@@ -520,12 +520,17 @@ func TestReindexKeywordsDoesNotDoubleCount(t *testing.T) {
 
 func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
-		"[components.tools.skills.do-extra]\nload = \"project\"\n")
-	d, pins := e.pins(t)
-	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"extra.marker\"]\n")
+	base, basePins := e.pins(t)
+	if err := prepareComponentSources(e.home, base, basePins); err != nil {
 		t.Fatal(err)
 	}
 	a, b := e.project, gitProject(t, t.TempDir())
+	write(t, filepath.Join(a, "extra.marker"), "\n")
+	write(t, filepath.Join(b, "extra.marker"), "\n")
+	for _, root := range []string{a, b} {
+		write(t, filepath.Join(root, ".agents", "skills", "do-extra", "SKILL.md"), findExtraSkill)
+	}
 	state, err := readState(e.home)
 	if err != nil {
 		t.Fatal(err)
@@ -534,28 +539,49 @@ func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
 	addProjectSkill(&entry, a, "do-extra")
 	addProjectSkill(&entry, b, "do-extra")
 	state.Components["tools"] = entry
+	docs := state.Components["docs"]
+	docs.Skills = append(docs.Skills, "do-review")
+	state.Components["docs"] = docs
 	if err := writeState(e.home, state); err != nil {
 		t.Fatal(err)
 	}
+	resolved := func(root string) (distro, map[string]lockEntryM1) {
+		t.Helper()
+		d, lk, err := effectivePinsWith(e.repo, e.home, root, "", newStoreCache())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d, lk.Components
+	}
 	view := func(root string, keywords bool) indexView {
+		d, pins := resolved(root)
 		v := indexView{d: d, pins: pins, keywordsOnly: keywords}
-		recorded, err := installedSkillSet(e.home, []string{"tools", "docs"})
+		recorded, err := installedSkillSet(e.home, root, []string{"tools", "docs"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		keepInstalledSkills(&v, recorded)
 		return v
 	}
+	global := func(keywords bool) *indexView {
+		v := &indexView{d: base, pins: basePins, keywordsOnly: keywords}
+		recorded, err := installedSkillSet(e.home, "", []string{"tools", "docs"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keepInstalledSkills(v, recorded)
+		return v
+	}
 	t.Chdir(a)
-	if _, err := buildIndex(e.home, a, &indexView{d: d, pins: pins, keywordsOnly: true}, view(a, true), nil, nil, nil); err != nil {
+	if _, err := buildIndex(e.home, a, global(true), view(a, true), nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(b)
-	if _, err := buildIndex(e.home, b, &indexView{d: d, pins: pins}, view(b, false), e.emb, nil, nil); err != nil {
+	if _, err := buildIndex(e.home, b, global(false), view(b, false), e.emb, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(b)
-	if _, err := buildIndex(e.home, b, &indexView{d: d, pins: pins, keywordsOnly: true}, view(b, true), nil, nil, nil); err != nil {
+	if _, err := buildIndex(e.home, b, global(true), view(b, true), nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	m := e.manifest(t)
@@ -572,8 +598,8 @@ func TestSharedProjectSkillKeepsOneVectorKey(t *testing.T) {
 			}
 		}
 	}
-	if counts["tools"] != 1 || counts["docs"] != 1 {
-		t.Fatalf("project b scope keys per package = %v, want one each: %v", counts, m.Scopes[scope])
+	if counts["tools"] != 1 {
+		t.Fatalf("project b holds %d tools keys, want the one vector key: %v", counts["tools"], m.Scopes[scope])
 	}
 	idx, notes := find.Load(indexDir(e.home), []string{find.HomeScope, scope})
 	if len(notes) != 0 || idx == nil {
@@ -988,6 +1014,102 @@ func TestColdSearchIndexesOnlyInstalledSkills(t *testing.T) {
 	}
 	if got := indexedSkills(t, e.home, e.project); slices.Contains(got, "do-review") {
 		t.Fatalf("cold search wrote an uninstalled skill into the index: %v", got)
+	}
+}
+
+func TestNoModelReindexKeepsParkedVectorSegment(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
+		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"a.marker\"]\n")
+	e.sync(t)
+	home := e.keys(t, find.HomeScope)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a.marker"), "\n")
+	gitProject(t, dir)
+	useEmbedder(t, func(string) (find.Embedder, string) { return nil, find.ReasonNoModel })
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Rebuilt != 1 || res.Reused != len(home) {
+		t.Fatalf("reindex --no-model: code %d data %s", code, raw)
+	}
+	m := e.manifest(t)
+	kept := map[string]string{}
+	for scope, keys := range m.Scopes {
+		for _, key := range keys {
+			info := m.Segments[key]
+			if info.Vectors == "fake-1" && !info.Stale && find.ValidSegment(indexDir(e.home), key) {
+				kept[info.Pkg] = scope
+			}
+		}
+	}
+	for pkg, key := range home {
+		if kept[pkg] == "" || !find.HasSegment(indexDir(e.home), key) {
+			t.Fatalf("reindex --no-model dropped the healthy vector segment for %s (scopes %v segments %v)", pkg, m.Scopes, m.Segments)
+		}
+	}
+}
+
+func TestEmptyProjectSelectionKeepsHomeExclusions(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	excluded := gitProject(t, t.TempDir())
+	write(t, projectConfigFile(excluded), "[components.tools]\nenabled = false\n")
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--no-model", "--format", "json"); code != 0 {
+		t.Fatalf("reindex in the project that disabled tools: exit %d", code)
+	}
+	hidden := append([]string{}, e.manifest(t).Hidden[find.ProjectScope(excluded)]...)
+	if !slices.Contains(hidden, "tools") {
+		t.Fatalf("the project that disabled tools did not hide it: %v", hidden)
+	}
+	empty := gitProject(t, t.TempDir())
+	write(t, projectConfigFile(empty), "schema = \"2\"\n")
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "find", "manage my todo list", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code != 0 || !env.OK || len(res.Results) == 0 || res.Results[0].Skill != "do-todo" {
+		t.Fatalf("find in a project that selects nothing: code %d data %s", code, raw)
+	}
+	if got := e.manifest(t).Hidden[find.ProjectScope(excluded)]; !slices.Equal(got, hidden) {
+		t.Fatalf("an empty project selection cleared %s exclusions: %v, want %v", excluded, got, hidden)
+	}
+	if got := indexedSkills(t, e.home, excluded); slices.Contains(got, "do-todo") {
+		t.Fatalf("the empty selection restored tools in the project that disabled it: %v", got)
+	}
+}
+
+func TestColdSearchIgnoresSkillInstalledInAnotherProject(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
+		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"extra.marker\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	other := gitProject(t, t.TempDir())
+	write(t, filepath.Join(other, "extra.marker"), "\n")
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["tools"]
+	addProjectSkill(&entry, other, "do-extra")
+	state.Components["tools"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	here := gitProject(t, t.TempDir())
+	write(t, filepath.Join(here, "extra.marker"), "\n")
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "find", "architecture diagram", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code == 0 && env.OK {
+		for _, hit := range res.Results {
+			if hit.Skill == "do-extra" {
+				t.Fatalf("cold search counted do-extra, installed only in %s, as installed in %s: %s", other, here, raw)
+			}
+		}
+	}
+	if got := indexedSkills(t, e.home, here); slices.Contains(got, "do-extra") {
+		t.Fatalf("cold search indexed do-extra for a project that never installed it: %v", got)
 	}
 }
 
