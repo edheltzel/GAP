@@ -230,6 +230,22 @@ func TestChunksFenceEndsWithListItem(t *testing.T) {
 	if len(inlineChunks) != 1 || inlineChunks[0].Heading != "Next" || !strings.Contains(inlineChunks[0].Text, "# setup") {
 		t.Fatalf("fence on the marker line split the item: %+v", inlineChunks)
 	}
+	spaced := strings.Join([]string{
+		"-  item",
+		"   ```",
+		"   # stays code",
+		"",
+		"   still code",
+		"   ```",
+		"",
+		"# Next",
+		"",
+		repeatWord("epsilon", 50),
+	}, "\n")
+	spacedChunks := Chunks("p", "s", "SKILL.md", "", spaced)
+	if len(spacedChunks) != 1 || spacedChunks[0].Heading != "Next" || !strings.Contains(spacedChunks[0].Text, "# stays code") || !strings.Contains(spacedChunks[0].Text, "still code") {
+		t.Fatalf("padded list fence broke across the blank line: %+v", spacedChunks)
+	}
 }
 
 func TestChunksCountHeadingInBudget(t *testing.T) {
@@ -268,6 +284,54 @@ func TestChunksCountHeadingInBudget(t *testing.T) {
 	split := Chunks("p", "s", "SKILL.md", "", "## Overview\n\nshort\n\n## Installation\n\n"+repeatWord("alpha", 100)+"\n\n"+repeatWord("beta", 300))
 	if len(split) != 3 || split[0].Heading != "Overview" || split[1].Heading != "Installation" || split[2].Heading != "Installation" {
 		t.Fatalf("split section lost its heading in the merge: %+v", split)
+	}
+	huge := repeatWord("title", 370) + " alpha beta gamma delta epsilon"
+	both := Chunks("p", "s", "SKILL.md", "", "# "+huge+"\n\nbody")
+	seen := 0
+	for i, c := range both {
+		got := strings.Fields(c.Heading)
+		if i == len(both)-1 {
+			got = append(got, strings.Fields(c.Text)...)
+		}
+		want := strings.Fields(huge + " body")[seen : seen+len(got)]
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatalf("chunk %d is out of source order: got %q, want %q", i, got, want)
+		}
+		seen += len(got)
+	}
+	words := 0
+	for _, c := range both {
+		n := tokens(joinChunk(c.Heading, c.Text))
+		if n > maxTokens {
+			t.Fatalf("heading plus body chunk has %d tokens, over %d: heading %q text %q", n, maxTokens, c.Heading, c.Text)
+		}
+		words += len(strings.Fields(c.Heading)) + len(strings.Fields(c.Text))
+	}
+	if words != 376 || !strings.Contains(both[len(both)-1].Text, "body") || !strings.Contains(both[0].Heading, "alpha") {
+		t.Fatalf("split heading plus body kept %d words: %+v", words, both)
+	}
+	short := Chunks("p", "s", "SKILL.md", "", "## Two words\n\n"+repeatWord("body", 400))
+	if len(short) < 2 {
+		t.Fatalf("got %d chunks, want the body split", len(short))
+	}
+	for _, c := range short {
+		if c.Heading != "Two words" || !strings.Contains(c.Text, "body") {
+			t.Fatalf("short heading was split off its body: %+v", short)
+		}
+	}
+	tabbed := strings.Join([]string{
+		"-\titem",
+		"\t```",
+		"\t# stays code",
+		"\t```",
+		"",
+		"# Next",
+		"",
+		repeatWord("zeta", 50),
+	}, "\n")
+	tabbedChunks := Chunks("p", "s", "SKILL.md", "", tabbed)
+	if len(tabbedChunks) != 1 || tabbedChunks[0].Heading != "Next" || !strings.Contains(tabbedChunks[0].Text, "# stays code") {
+		t.Fatalf("tabbed list fence used the wrong column: %+v", tabbedChunks)
 	}
 }
 

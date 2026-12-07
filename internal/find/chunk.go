@@ -61,7 +61,21 @@ func (s section) pieces() []section {
 		}
 		return out
 	}
-	return splitSection(s.heading, s.text)
+	words := strings.Fields(s.heading)
+	var out []section
+	for len(words) >= maxWords() {
+		n := min(maxWords(), len(words)-1)
+		out = append(out, section{heading: strings.Join(words[:n], " "), split: true})
+		words = words[n:]
+	}
+	if len(out) == 0 {
+		return splitSection(s.heading, s.text)
+	}
+	for _, piece := range splitSection(strings.Join(words, " "), s.text) {
+		piece.split = true
+		out = append(out, piece)
+	}
+	return out
 }
 
 func tokens(s string) int {
@@ -94,10 +108,7 @@ type lineState struct {
 }
 
 func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
-	if st.item && strings.TrimSpace(line) == "" {
-		st.item = false
-	}
-	if st.fence.open() && st.fence.item && !continues(line, st.column) {
+	if st.fence.open() && st.fence.item && strings.TrimSpace(line) != "" && !continues(line, st.column) {
 		st.fence = fence{}
 	}
 	if st.fence.open() {
@@ -355,11 +366,19 @@ func listOpen(line string) (bool, int, string) {
 	if marker >= len(rest) {
 		return false, 0, ""
 	}
-	pad := rest[marker]
-	if pad != ' ' && pad != '\t' {
+	pad := 0
+	for marker+pad < len(rest) && (rest[marker+pad] == ' ' || rest[marker+pad] == '\t') {
+		pad++
+	}
+	if pad == 0 {
 		return false, 0, ""
 	}
-	column := width + displayWidth(rest[:marker+1])
+	column := width
+	for i := 0; i < marker+pad; {
+		r, n := utf8.DecodeRuneInString(rest[i:])
+		column += runeWidth(r, column)
+		i += n
+	}
 	return true, column, line[:len(line)-len(rest)+marker]
 }
 
@@ -397,14 +416,6 @@ func measure(line string) (int, string) {
 		width += runeWidth(r, width)
 	}
 	return width, ""
-}
-
-func displayWidth(s string) int {
-	width := 0
-	for _, r := range s {
-		width += runeWidth(r, width)
-	}
-	return width
 }
 
 func runeWidth(r rune, column int) int {
