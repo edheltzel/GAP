@@ -1268,21 +1268,34 @@ func TestReaddRefusesNestedSkillWithUnverifiableRecord(t *testing.T) {
 }
 
 func TestReaddAliasToAnotherSkillVerifiesOlderRecordWithPriorSource(t *testing.T) {
-	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
-	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
-	write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother\n")
-	commitAll(t, e.remote)
-	base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy", "--rename", "alias"}
-	expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
-	dir := filepath.Join(e.home, ".claude", "skills", "alias")
-	if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) {
-		t.Fatal("bundled nested skill was not installed")
-	}
-	dropNestedRecord(t, e.home)
-	write(t, filepath.Join(dir, "SKILL.md"), readString(t, filepath.Join(dir, "SKILL.md"))+"local edit\n")
-	stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other-skill"))
-	if strings.Contains(stderr, "nested skills the record does not") {
-		t.Fatalf("re-add could not verify bundled children with the prior source: %s", stderr)
+	for _, layout := range []string{"global", "project", "dropped-source"} {
+		t.Run(layout, func(t *testing.T) {
+			e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
+			write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+			write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother\n")
+			commitAll(t, e.remote)
+			base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy", "--rename", "alias"}
+			dir := filepath.Join(e.home, ".claude", "skills", "alias")
+			if layout == "project" {
+				base = addProjectArgs("add", e.remote, "--id", "util", "-y", "-a", "claude-code", "--copy", "--rename", "alias")
+				dir = filepath.Join(e.project, ".claude", "skills", "alias")
+			}
+			expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
+			if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) {
+				t.Fatal("bundled nested skill was not installed")
+			}
+			dropNestedRecord(t, e.home)
+			write(t, filepath.Join(dir, "SKILL.md"), readString(t, filepath.Join(dir, "SKILL.md"))+"local edit\n")
+			if layout == "dropped-source" {
+				write(t, filepath.Join(e.remote, "gap-utility.toml"), "schema = \"1\"\nname = \"util\"\nskills = [\"other-skill\"]\n")
+				commitAll(t, e.remote)
+				captureStd(t, func() { run([]string{"update", "util"}) })
+			}
+			stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other-skill"))
+			if strings.Contains(stderr, "nested skills the record does not") {
+				t.Fatalf("re-add could not verify bundled children with the prior source: %s", stderr)
+			}
+		})
 	}
 }
 

@@ -1287,12 +1287,12 @@ type skillOwners struct {
 	installed     map[string]string
 	declared      map[string]homeSkillClaim
 	recorded      stateEntry
-	prior         func() manifestEntry
+	prior         func() []manifestEntry
 	matchesLocked func(manifestEntry, string, string) bool
 }
 
 func newSkillOwners(home string) skillOwners {
-	return skillOwners{home: home, installed: map[string]string{}, declared: map[string]homeSkillClaim{}, prior: func() manifestEntry { return manifestEntry{} }}
+	return skillOwners{home: home, installed: map[string]string{}, declared: map[string]homeSkillClaim{}, prior: func() []manifestEntry { return nil }}
 }
 
 func (owners skillOwners) claim(id string, names []string) {
@@ -1331,7 +1331,7 @@ func (owners skillOwners) check(name string, merged *manifestEntry) error {
 				return fmt.Errorf("%w To keep the nested skills installed, exclude %s from the re-add", categoryConflictError(dir, skills), name)
 			}
 			if info.IsDir() && slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) }) {
-				release, err := releaseRetainedDest(dir, owners.recorded, owners.home, name, true, *merged, owners.prior())
+				release, err := releaseRetainedDest(dir, owners.recorded, owners.home, name, true, append([]manifestEntry{*merged}, owners.prior()...)...)
 				if err != nil {
 					return err
 				}
@@ -1474,6 +1474,24 @@ func (r *addRun) priorEntry(stores *storeCache) func() manifestEntry {
 	})
 }
 
+func (r *addRun) priorMappings(stores *storeCache) func() []manifestEntry {
+	prior := r.priorEntry(stores)
+	return sync.OnceValue(func() []manifestEntry {
+		views := []component{r.d.Components[r.id]}
+		if project, err := mergeProjectOverrides(r.d, r.repoRoot, r.projectRoot, "", nil); err == nil {
+			views = append(views, project.Components[r.id])
+		}
+		entries := []manifestEntry{prior()}
+		for _, c := range views {
+			if c.ID == "" {
+				continue
+			}
+			entries = append(entries, componentEntry(c, ""))
+		}
+		return entries
+	})
+}
+
 func (r *addRun) homeDestVerifier(stores *storeCache) func(manifestEntry, string, string) bool {
 	prior := r.priorEntry(stores)
 	return func(candidate manifestEntry, name, dir string) bool {
@@ -1581,14 +1599,14 @@ func (r *addRun) guard() error {
 		maps.Copy(baseOwners.declared, r.owners.declared)
 		if r.readd {
 			baseOwners.recorded = r.state.Components[r.id]
-			baseOwners.prior = r.priorEntry(stores)
+			baseOwners.prior = r.priorMappings(stores)
 			baseOwners.matchesLocked = r.homeDestVerifier(stores)
 		}
 		r.owners = baseOwners
 	} else if r.readd {
 		r.owners.recorded = r.state.Components[r.id]
 		r.owners.root = root
-		r.owners.prior = r.priorEntry(stores)
+		r.owners.prior = r.priorMappings(stores)
 		r.owners.matchesLocked = r.projectDestVerifier(stores)
 	}
 	return nil
