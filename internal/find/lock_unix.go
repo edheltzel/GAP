@@ -23,12 +23,12 @@ func RLock(dir string) (func(), error) {
 
 func lock(dir string, mode int) (func(), error) {
 	path := filepath.Join(dir, "lock")
-	flags := os.O_RDONLY | syscall.O_NOFOLLOW
+	flags := os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 	if mode == syscall.LOCK_EX {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, err
 		}
-		flags = os.O_RDWR | os.O_CREATE | syscall.O_NOFOLLOW
+		flags = os.O_RDWR | os.O_CREATE | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -46,11 +46,9 @@ func lock(dir string, mode int) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	if mode == syscall.LOCK_EX {
-		if err := privateFile(path); err != nil {
-			f.Close()
-			return nil, err
-		}
+	if err := lockFile(f, path, mode == syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
 	}
 	for {
 		err = syscall.Flock(int(f.Fd()), mode)
@@ -88,21 +86,21 @@ func linked(path string, info fs.FileInfo) bool {
 	return ok && n > 1
 }
 
-func privateFile(path string) error {
-	info, err := os.Lstat(path)
+func lockFile(f *os.File, path string, private bool) error {
+	info, err := f.Stat()
 	if err != nil {
 		return err
-	}
-	if info.Mode()&fs.ModeSymlink != 0 {
-		return fmt.Errorf("%s is a link; remove it and run gap reindex", path)
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a regular file; remove it and run gap reindex", path)
 	}
+	if !private {
+		return nil
+	}
 	if linked(path, info) {
 		return fmt.Errorf("%s has another name; remove the extra link and run gap reindex", path)
 	}
-	return os.Chmod(path, 0o600)
+	return f.Chmod(0o600)
 }
 
 func copyPrivate(path string) error {
@@ -165,7 +163,7 @@ func tighten(dir string) error {
 		if d.IsDir() {
 			return os.Chmod(path, 0o700)
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || path == filepath.Join(dir, "lock") {
 			return nil
 		}
 		if linked(path, info) {

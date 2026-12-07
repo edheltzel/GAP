@@ -281,11 +281,16 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		m = find.NewManifest()
 	}
 	if known != nil {
-		for _, info := range m.Segments {
-			if !known[info.Pkg] {
-				m.DropPackage(info.Pkg)
+		disabled := map[string]bool{}
+		for scope, pkgs := range m.Hidden {
+			for _, pkg := range pkgs {
+				if known[pkg] {
+					continue
+				}
+				disabled[scope+"\x00"+pkg] = projectDisables(scope, pkg)
 			}
 		}
+		m.PrunePackages(func(pkg string) bool { return known[pkg] }, func(scope, pkg string) bool { return disabled[scope+"\x00"+pkg] })
 	}
 	scopes := []string{find.HomeScope}
 	if projectRoot != "" {
@@ -433,7 +438,12 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		for id := range known {
 			ids[id] = true
 		}
-		var hidden []string
+		var hidden, staleIn []string
+		for _, id := range m.StaleIn[ps] {
+			if _, placed := local.d.Components[id]; !placed && local.has(id) && !wasHidden[id] {
+				staleIn = append(staleIn, id)
+			}
+		}
 		for _, id := range slices.Sorted(maps.Keys(ids)) {
 			_, placed := local.d.Components[id]
 			hide := wasHidden[id]
@@ -448,6 +458,13 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				hide = !slices.Equal(globalKeys[id], localKeys[id])
 			}
 			if !hide {
+				if localStale[id] && slices.ContainsFunc(next[find.HomeScope], func(k string) bool { return m.Segments[k].Pkg == id }) {
+					staleIn = append(staleIn, id)
+					if !stale[id] {
+						stale[id] = true
+						stats.Stale++
+					}
+				}
 				continue
 			}
 			hidden = append(hidden, id)
@@ -456,6 +473,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			}
 		}
 		m.SetHidden(ps, hidden)
+		m.SetStaleIn(ps, staleIn)
 	}
 	stats.Packages = len(packages)
 	for _, s := range scopes {
@@ -479,6 +497,28 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		return stats, err
 	}
 	return stats, nil
+}
+
+func projectDisables(scope, id string) bool {
+	root, ok := strings.CutPrefix(scope, find.ProjectScope(""))
+	if !ok || root == "" {
+		return false
+	}
+	b, err := readRegular(projectConfigFile(root))
+	if os.IsNotExist(err) {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	doc, err := parseTOML(string(b))
+	if err != nil {
+		return true
+	}
+	tables, _ := doc["components"].(map[string]any)
+	table, _ := tables[id].(map[string]any)
+	enabled, set := table["enabled"].(bool)
+	return set && !enabled
 }
 
 // dropFromIndex removes a package's segments from every scope after it is removed.

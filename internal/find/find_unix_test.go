@@ -30,6 +30,67 @@ func TestSharedLockDoesNotCreate(t *testing.T) {
 	}
 }
 
+func TestLockRejectsFIFO(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		lock func(string) (func(), error)
+	}{{"shared", RLock}, {"exclusive", Lock}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := syscall.Mkfifo(filepath.Join(dir, "lock"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				unlock, err := tc.lock(dir)
+				if err == nil {
+					unlock()
+				}
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("locked a FIFO")
+				}
+			case <-time.After(5 * time.Second):
+				w, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_WRONLY|syscall.O_NONBLOCK, 0)
+				if err == nil {
+					w.Close()
+				}
+				t.Fatal("lock blocked on a FIFO")
+			}
+		})
+	}
+}
+
+func TestTightenLeavesHeldLock(t *testing.T) {
+	dir := t.TempDir()
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	lock := filepath.Join(dir, "lock")
+	before, err := os.Stat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(lock, filepath.Join(t.TempDir(), "snapshot")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tighten(dir); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) {
+		t.Fatal("permission sweep replaced the held lock file")
+	}
+}
+
 func TestLoadHoldsSharedLock(t *testing.T) {
 	dir := t.TempDir()
 	writeIndex(t, dir, map[string]Segment{
