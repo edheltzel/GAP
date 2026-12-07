@@ -269,6 +269,9 @@ func TestChunksListFenceEdges(t *testing.T) {
 		{"compact nested opener", []string{"- - Nested", "    ```sh", "    # code", "  # Next"}},
 		{"wide padding after the marker", []string{"- Outer", "  -     code", "    ```sh", "    # code", "  # Next"}},
 		{"lazy line in a nested item", []string{"- Outer", "  - Inner", "  continued text", "    ```sh", "    # code", "  # Next"}},
+		{"indented thematic break in a paragraph", []string{"Some text", "    ***", "2. continued", "   ```sh", "# code", "   ```", "# Next"}},
+		{"html block after an item", []string{"- Item", "<div></div>", "", "  ```sh", "# code", "  ```", "# Next"}},
+		{"nonbreaking space continues an empty item", []string{"- ", "  \u00a0", "", "  ```sh", "  # code", "# Next"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")
@@ -290,20 +293,19 @@ func TestChunksListFenceEdges(t *testing.T) {
 }
 
 func TestChunksKeepItemFenceTogetherAfterHeading(t *testing.T) {
-	body := strings.Join([]string{
-		"- Item",
-		"  ## Sub",
-		"  " + repeatWord("prose", 200),
-		"",
-		"    ```",
-		"    " + repeatWord("one", 100),
-		"",
-		"    " + repeatWord("two", 100),
-		"    ```",
-	}, "\n")
-	for _, c := range Chunks("p", "s", "SKILL.md", "", body) {
-		if strings.Contains(c.Text, "one") != strings.Contains(c.Text, "two") {
-			t.Fatalf("list fence split across chunks: %q", c.Text)
+	for _, gap := range [][]string{{""}, nil} {
+		lines := append([]string{"- Item", "  ## Sub", "  " + repeatWord("prose", 200)}, gap...)
+		body := strings.Join(append(lines,
+			"    ```",
+			"    "+repeatWord("one", 100),
+			"",
+			"    "+repeatWord("two", 100),
+			"    ```",
+		), "\n")
+		for _, c := range Chunks("p", "s", "SKILL.md", "", body) {
+			if strings.Contains(c.Text, "one") != strings.Contains(c.Text, "two") {
+				t.Fatalf("list fence split across chunks (blank before fence: %v): %q", gap != nil, c.Text)
+			}
 		}
 	}
 }

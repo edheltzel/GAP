@@ -148,11 +148,45 @@ func (st *lineState) lazy(line string) bool {
 		return false
 	}
 	width, rest := measure(content)
-	return width > 3 || !(thematicBreak(rest) || strings.HasPrefix(rest, ">"))
+	return width > 3 || !(thematicBreak(rest) || strings.HasPrefix(rest, ">") || htmlBlockStart(rest))
+}
+
+var htmlBlockTags = strings.Fields("address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li link main menu menuitem nav noframes ol optgroup option p param search section summary table tbody td tfoot th thead title tr track ul")
+
+func htmlBlockStart(s string) bool {
+	if !strings.HasPrefix(s, "<") {
+		return false
+	}
+	rest := strings.ToLower(s[1:])
+	if strings.HasPrefix(rest, "!--") || strings.HasPrefix(rest, "?") || strings.HasPrefix(rest, "![cdata[") {
+		return true
+	}
+	if len(rest) > 1 && rest[0] == '!' && rest[1] >= 'a' && rest[1] <= 'z' {
+		return true
+	}
+	ends := func(name, tail string, close bool) bool {
+		if !strings.HasPrefix(tail, name) {
+			return false
+		}
+		after := tail[len(name):]
+		return after == "" || after[0] == ' ' || after[0] == '\t' || after[0] == '>' || (close && strings.HasPrefix(after, "/>"))
+	}
+	for _, name := range []string{"script", "pre", "style", "textarea"} {
+		if ends(name, rest, false) {
+			return true
+		}
+	}
+	tail := strings.TrimPrefix(rest, "/")
+	for _, name := range htmlBlockTags {
+		if ends(name, tail, true) {
+			return true
+		}
+	}
+	return false
 }
 
 func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
-	if st.fence.open() && st.fence.item && strings.TrimSpace(line) != "" && !continues(line, st.fence.column) {
+	if st.fence.open() && st.fence.item && !blankLine(line) && !continues(line, st.fence.column) {
 		st.fence = fence{}
 	}
 	if st.fence.open() {
@@ -161,7 +195,7 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		}
 		return true, "", false
 	}
-	blank := strings.TrimSpace(line) == ""
+	blank := blankLine(line)
 	if !blank && st.lazy(line) {
 		return false, "", false
 	}
@@ -170,11 +204,12 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		st.items, popped = st.items[:len(st.items)-1], true
 	}
 	opened, empty := false, false
-	if open, column, e, interrupts := listOpen(line, st.column()); open && (popped || !st.para || interrupts) {
+	content, _ := afterColumn(line, st.column())
+	if open, column, e, interrupts, rest := itemStart(content, st.column()); open && (popped || !st.para || interrupts) {
 		for open {
 			st.items = append(st.items, listItem{column: column, empty: e})
 			opened, empty = true, e
-			open, column, e, _ = listOpen(line, column)
+			open, column, e, _, rest = itemStart(rest, column)
 		}
 	} else if n := len(st.items); n > 0 && blank && st.items[n-1].empty {
 		st.items = st.items[:n-1]
@@ -190,8 +225,8 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		return false, h, true
 	}
 	if content, ok := afterColumn(line, st.column()); ok && !blank && !(opened && empty) {
-		_, rest := measure(content)
-		st.para = rest != "" && !thematicBreak(rest)
+		width, rest := measure(content)
+		st.para = rest != "" && (width > 3 || !thematicBreak(rest))
 	}
 	return false, "", false
 }
@@ -220,6 +255,7 @@ func sections(body string) []section {
 	}
 	var st lineState
 	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		wasFence := st.fence.open()
 		inFence, heading, isHeading := st.next(line)
 		if !inFence && isHeading {
 			flush()
@@ -227,11 +263,17 @@ func sections(body string) []section {
 			continue
 		}
 		lines = append(lines, line)
-		if !inFence && strings.TrimSpace(line) == "" {
+		if !inFence && blankLine(line) {
 			endPara()
 			continue
 		}
+		if wasFence != inFence {
+			endPara()
+		}
 		para = append(para, line)
+		if inFence && !st.fence.open() {
+			endPara()
+		}
 	}
 	flush()
 	return out
@@ -399,9 +441,14 @@ func listOpen(line string, base int) (open bool, column int, empty bool, interru
 	if !ok {
 		return false, 0, false, false
 	}
+	open, column, empty, interrupts, _ = itemStart(content, base)
+	return open, column, empty, interrupts
+}
+
+func itemStart(content string, base int) (open bool, column int, empty bool, interrupts bool, next string) {
 	width, rest := measure(content)
 	if width > 3 || rest == "" || thematicBreak(rest) {
-		return false, 0, false, false
+		return false, 0, false, false, ""
 	}
 	marker := 0
 	first := true
@@ -412,16 +459,16 @@ func listOpen(line string, base int) (open bool, column int, empty bool, interru
 			marker++
 		}
 		if marker == 0 || marker >= len(rest) || (rest[marker] != '.' && rest[marker] != ')') {
-			return false, 0, false, false
+			return false, 0, false, false, ""
 		}
 		first = strings.TrimLeft(rest[:marker], "0") == "1"
 		marker++
 	}
 	if marker >= len(rest) {
-		return false, 0, false, false
+		return false, 0, false, false, ""
 	}
 	if rest[marker] != ' ' && rest[marker] != '\t' {
-		return false, 0, false, false
+		return false, 0, false, false, ""
 	}
 	marked := base + width + marker
 	column = marked
@@ -431,10 +478,12 @@ func listOpen(line string, base int) (open bool, column int, empty bool, interru
 		pad++
 	}
 	empty = pad == len(rest)
+	next = rest[pad:]
 	if empty || column-marked > 4 {
 		column = marked + 1
+		next = expandIndent(rest[marker:], marked)[1:]
 	}
-	return true, column, empty, first && !empty
+	return true, column, empty, first && !empty, next
 }
 
 func thematicBreak(s string) bool {
@@ -454,8 +503,12 @@ func thematicBreak(s string) bool {
 	return n >= 3
 }
 
+func blankLine(line string) bool {
+	return strings.Trim(line, " \t") == ""
+}
+
 func continues(line string, column int) bool {
-	if strings.TrimSpace(line) == "" {
+	if blankLine(line) {
 		return false
 	}
 	width, _ := measure(line)
