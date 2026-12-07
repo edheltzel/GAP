@@ -508,3 +508,21 @@ func TestDoctorReportsRefConflictBeforeManifest(t *testing.T) {
 		t.Fatalf("doctor error = %v", err)
 	}
 }
+
+func TestDoctorReportsRefConflictBeforeHooks(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n\n[hooks]\ndoctor = \"true\"\n", "master")
+	write(t, projectConfigFile(f.project), "[components.util]\nref = \"v2\"\n")
+	_, err := gapReadApp{Project: f.p}.doctor(t.Context(), []string{"util"}, false, true)
+	var ae *axiError
+	if !errors.As(err, &ae) || ae.Code != "MUTATION_CONFLICT" {
+		t.Fatalf("doctor error = %v", err)
+	}
+}
+
+func TestPendingRefKeepsManifestError(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n\n[mcp.srv]\ncommand = [\"run\"]\nenv = [\"bad\"]\n", "master")
+	write(t, projectConfigFile(f.project), "[components.util]\nref = \"v2\"\n")
+	if _, err := f.p.packageViews(t.Context(), ""); err == nil {
+		t.Fatal("a mutation scan accepted an unreadable manifest")
+	}
+}

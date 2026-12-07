@@ -81,6 +81,16 @@ func (a gapReadApp) doctor(ctx context.Context, ids []string, allowHooks, runHoo
 		return plan, err
 	}
 	plan.Expected = digest
+	d, lk, err := p.config(true)
+	if err != nil {
+		return plan, err
+	}
+	for _, id := range sortedIDs(d.Components) {
+		c, pin := d.Components[id], lk.Components[id]
+		if !c.Disabled && (len(ids) == 0 || slices.Contains(ids, id)) && pin.Commit != "" && settleRef(c, pin, true).Ref != pin.Ref {
+			return plan, &axiError{Code: "MUTATION_CONFLICT", Message: "Configured ref does not match its lock."}
+		}
+	}
 	views, err := p.packageViews(ctx, "", func(id string, c component) bool {
 		if len(ids) == 0 {
 			return !c.Disabled
