@@ -134,7 +134,7 @@ func syncAll(opts syncOptions) error {
 	if configured {
 		noteProject(projectRoot)
 	}
-	full := len(skippedIDs(groups, sel)) == 0
+	full := len(opts.Only) == 0 && len(opts.Skip) == 0 && len(skippedIDs(groups, sel)) == 0
 	maps.DeleteFunc(d.Components, func(id string, _ component) bool { return !sel[id] })
 	bar := startProgress("sync", 0)
 	defer bar.stop()

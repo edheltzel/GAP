@@ -808,6 +808,21 @@ func TestFindScopePrunesUnregisteredExclusion(t *testing.T) {
 	}
 }
 
+func TestFindOnlyPolicyInDisabledProjectSkipsIndex(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n[components.docs]\nenabled = false\n")
+	before := e.manifest(t).BuiltAt
+	captureStd(t, func() {
+		if code := run([]string{"sync", "--only", "policy", "--yes"}); code != 0 {
+			t.Errorf("sync exit %d", code)
+		}
+	})
+	if after := e.manifest(t).BuiltAt; !after.Equal(before) {
+		t.Fatalf("--only policy rebuilt the index: %v -> %v", before, after)
+	}
+}
+
 func TestFindScopeExclusionWithoutSegment(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)
