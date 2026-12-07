@@ -339,6 +339,26 @@ func TestRecordStoreStateWalksStalePrintTwice(t *testing.T) {
 	}
 }
 
+func TestRecordStoreStateWalksUnsavedStoreInsideSlot(t *testing.T) {
+	dir, tree, prints := printedStore(t)
+	if err := os.RemoveAll(prints); err != nil {
+		t.Fatal(err)
+	}
+	var outside int
+	storePrintProbe = func() {
+		if len(storeCheckSlots) == 0 {
+			outside++
+		}
+	}
+	t.Cleanup(func() { storePrintProbe = nil })
+	if got, err := recordStoreState(dir, tree); err != nil || got != storeOK {
+		t.Fatalf("record: got %q err %v", got, err)
+	}
+	if outside != 0 {
+		t.Fatalf("%d walks of a store with no saved fingerprint ran outside a check slot", outside)
+	}
+}
+
 func TestStorePrintRefusesUnplainGitPaths(t *testing.T) {
 	cases := map[string]func(t *testing.T){
 		"relative GIT_CONFIG_GLOBAL": func(t *testing.T) {
