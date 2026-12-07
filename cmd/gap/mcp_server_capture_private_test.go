@@ -16,17 +16,21 @@ func TestMCPServerPrivateGitLossIsIO(t *testing.T) {
 	a, scratch := mcpReadFixture(t)
 	dir := filepath.Join(a.Project.Home, "checkout")
 	write(t, filepath.Join(dir, "file"), "tracked")
+	write(t, filepath.Join(dir, "!file"), "tracked")
 	commit, tree := commitAll(t, dir)
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, which := range []string{"rev-parse", "fsck", "ls-tree", "ls-tree file"} {
+	for _, which := range []string{"rev-parse", "fsck", "ls-tree", "ls-tree file", "ls-tree edit"} {
 		t.Run(which, func(t *testing.T) {
-			cmd, replace := strings.CutSuffix(which, " file")
+			cmd, how, _ := strings.Cut(which, " ")
 			after := "rm -rf .git || exit 1"
-			if replace {
+			switch how {
+			case "file":
 				after += "; printf 'gitdir: elsewhere\\n' > .git || exit 1"
+			case "edit":
+				after += "; printf 'gitdir: elsewhere\\n' > .git && printf 'edited' > '!file' || exit 1"
 			}
 			shim := filepath.Join(t.TempDir(), "git")
 			write(t, shim, "#!/bin/sh\n"+shellQuote(git)+" \"$@\" || exit $?\nfor arg do\n if [ \"$arg\" = "+cmd+" ]; then "+after+"; fi\ndone\n")
