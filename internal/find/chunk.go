@@ -103,6 +103,7 @@ func joinChunk(heading, text string) string {
 type lineState struct {
 	fence    fence
 	item     bool
+	empty    bool
 	column   int
 	markLine string
 }
@@ -117,10 +118,16 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		}
 		return true, "", false
 	}
+	blank := strings.TrimSpace(line) == ""
 	if open, column, marker := listOpen(line); open {
 		st.item, st.column, st.markLine = true, column, marker
-	} else if st.item && strings.TrimSpace(line) != "" && !continues(line, st.column) {
+		st.empty = strings.TrimSpace(line[len(marker):]) == ""
+	} else if st.item && blank && st.empty {
 		st.item = false
+	} else if st.item && !blank && !continues(line, st.column) {
+		st.item = false
+	} else if !blank {
+		st.empty = false
 	}
 	if found, owned := openFence(line, st.item, st.column); found.open() {
 		st.fence = found

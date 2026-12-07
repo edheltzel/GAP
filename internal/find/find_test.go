@@ -257,6 +257,7 @@ func TestChunksListFenceEdges(t *testing.T) {
 		{"thematic break", []string{"- - -", "  ```sh", "# code", "  ```", "# Next"}},
 		{"loose item fence", []string{"- item", "", "  ```sh", "  # code", "# Next"}},
 		{"tab across the item column", []string{"- item", "\t```sh", "  # code", "\t```", "", "# Next"}},
+		{"empty item then blank", []string{"- ", "", "  ```sh", "# code", "  ```", "# Next"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")
