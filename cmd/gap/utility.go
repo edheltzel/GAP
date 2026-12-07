@@ -1175,7 +1175,22 @@ func removeUtility(id string) error {
 		}
 		dirs := ownedDests(gate.state, id, home, name)
 		changed := c.Store == "" || ownedDrift(componentEntry(c, c.Store), home, name, dirs)
+		recordedDirs := gate.state.Components[id].Dests[home][name]
 		for _, dir := range dirs {
+			if !slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) }) {
+				if err := moveOut(dir, changed); err != nil {
+					return err
+				}
+				continue
+			}
+			release, err := releaseRetainedDest(dir, gate.state.Components[id], home, name, componentEntry(c, c.Store))
+			if err != nil {
+				return err
+			}
+			if release != "" {
+				fmt.Printf("Kept %s: %s\n", dir, release)
+				continue
+			}
 			if err := moveOut(dir, changed); err != nil {
 				return err
 			}
@@ -1202,7 +1217,22 @@ func removeUtility(id string) error {
 			project := componentEntry(projectComponent(c, root), c.Store)
 			project.Project = root
 			changed := c.Store == "" || ownedDrift(project, root, name, dirs)
+			recordedDirs := gate.state.Components[id].Dests[root][name]
 			for _, dir := range dirs {
+				if !slices.ContainsFunc(recordedDirs, func(path string) bool { return sameDestPath(path, dir) }) {
+					if err := move(dir, changed, true); err != nil {
+						return err
+					}
+					continue
+				}
+				release, err := releaseRetainedDest(dir, gate.state.Components[id], home, name, project)
+				if err != nil {
+					return err
+				}
+				if release != "" {
+					fmt.Printf("Kept %s: %s\n", dir, release)
+					continue
+				}
 				if err := move(dir, changed, true); err != nil {
 					return err
 				}
