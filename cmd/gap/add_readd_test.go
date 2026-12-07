@@ -1054,3 +1054,117 @@ func TestReaddMaskedGlobalSource(t *testing.T) {
 	}
 	check()
 }
+
+const bundledExample = "---\nname: example\ndescription: bundled\n---\nbundled example\n"
+
+func bundledUtilEnv(t *testing.T) *utilityEnv {
+	t.Helper()
+	e := newUtilityEnv(t, readdManifest)
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+	commitAll(t, e.remote)
+	return e
+}
+
+func removeUtil(t *testing.T) string {
+	t.Helper()
+	var code int
+	out, stderr := captureStd(t, func() { code = run([]string{"remove", "util"}) })
+	if code != 0 {
+		t.Fatalf("remove failed: %s\n%s", stderr, out)
+	}
+	return out
+}
+
+func linkNestedSkill(t *testing.T, dir, how string) string {
+	t.Helper()
+	ext := t.TempDir()
+	write(t, filepath.Join(ext, "SKILL.md"), "---\nname: linked\ndescription: user\n---\nlinked skill\n")
+	if how == "dir" {
+		if err := os.Symlink(ext, filepath.Join(dir, "linked")); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(dir, "linked", "SKILL.md")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "mine"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(ext, "SKILL.md"), filepath.Join(dir, "mine", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, "mine", "SKILL.md")
+}
+
+func TestRemoveKeepsSkillCategory(t *testing.T) {
+	for _, child := range []string{"bundled", "dir", "manifest"} {
+		t.Run(child, func(t *testing.T) {
+			e := bundledUtilEnv(t)
+			expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+			dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			if err := os.Remove(filepath.Join(dir, "SKILL.md")); err != nil {
+				t.Fatal(err)
+			}
+			nested := filepath.Join(dir, "examples", "SKILL.md")
+			if child != "bundled" {
+				if err := os.RemoveAll(filepath.Join(dir, "examples")); err != nil {
+					t.Fatal(err)
+				}
+				nested = linkNestedSkill(t, dir, child)
+			}
+			out := removeUtil(t)
+			if !fileExists(nested) {
+				t.Fatalf("remove moved the category's nested skill:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestRemoveKeepsLinkedNestedSkill(t *testing.T) {
+	for _, how := range []string{"dir", "manifest"} {
+		t.Run(how, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+			dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			nested := linkNestedSkill(t, dir, how)
+			out := removeUtil(t)
+			if !fileExists(nested) || !strings.Contains(out, "Kept "+dir) {
+				t.Fatalf("remove moved a linked nested skill:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestRemoveBacksUpEditedCopyWithBundledSkill(t *testing.T) {
+	for _, layout := range []string{"project", "older-pin", "metadata", "rename"} {
+		t.Run(layout, func(t *testing.T) {
+			e := bundledUtilEnv(t)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+			dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			switch layout {
+			case "project":
+				args = addProjectArgs("add", e.remote, "--id", "util", "-y", "-a", "claude-code", "--copy")
+				dir = filepath.Join(e.project, ".claude", "skills", "util-skill")
+			case "metadata":
+				write(t, filepath.Join(e.remote, "skills", "util-skill", "metadata.json"), "{}\n")
+				commitAll(t, e.remote)
+			case "rename":
+				args = append(args, "-s", "util-skill", "--rename", "alias")
+				dir = filepath.Join(e.home, ".claude", "skills", "alias")
+			}
+			expectAddExit(t, 0, args)
+			if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) {
+				t.Fatal("bundled nested skill was not installed")
+			}
+			write(t, filepath.Join(dir, "note.txt"), "local note\n")
+			if layout == "older-pin" {
+				write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), "---\nname: util-skill\ndescription: newer\n---\nnewer body\n")
+				commitAll(t, e.remote)
+				t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(e.home, "new-claude"))
+				expectAddExit(t, 0, args)
+			}
+			out := removeUtil(t)
+			if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+				t.Fatalf("edited copy with an unchanged bundled skill stayed installed: %v\n%s", err, out)
+			}
+		})
+	}
+}

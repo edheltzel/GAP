@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -1037,6 +1038,12 @@ func shareDests(home, from, to, root, name string, project bool) error {
 				entry.DestTrees = map[string]string{}
 			}
 			entry.DestTrees[key] = tree
+			if nested, ok := state.Components[from].DestNested[key]; ok {
+				if entry.DestNested == nil {
+					entry.DestNested = map[string]map[string]string{}
+				}
+				entry.DestNested[key] = maps.Clone(nested)
+			}
 		}
 	}
 	state.Components[to] = entry
@@ -1096,14 +1103,6 @@ func retireStaleDests(root string, e manifestEntry, name string) error {
 				keep = append(keep, dir)
 				continue
 			}
-			release, err := releaseRetainedDest(dir, entry.DestTrees[key], historicalStore(home, e, entry, name))
-			if err != nil {
-				return err
-			}
-			if release != "" {
-				keep = append(keep, dir)
-				continue
-			}
 		}
 		backup := backupPath(dir, root)
 		if err := os.MkdirAll(filepath.Dir(backup), 0o755); err != nil {
@@ -1115,6 +1114,7 @@ func retireStaleDests(root string, e manifestEntry, name string) error {
 		fmt.Println("Backed up to " + backup)
 		if info.Mode()&os.ModeSymlink == 0 {
 			delete(entry.DestTrees, key)
+			delete(entry.DestNested, key)
 		}
 	}
 	if len(keep) == len(recorded) {
@@ -1150,7 +1150,7 @@ func historicalStore(home string, e manifestEntry, entry stateEntry, name string
 	return dir
 }
 
-func releaseRetainedDest(dir, recorded, history string) (string, error) {
+func releaseRetainedDest(dir string, entry stateEntry, history string) (string, error) {
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", nil
@@ -1158,6 +1158,8 @@ func releaseRetainedDest(dir, recorded, history string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	key := realOr(dir)
+	recorded := entry.DestTrees[key]
 	if recorded == "" {
 		return "", nil
 	}
@@ -1166,7 +1168,10 @@ func releaseRetainedDest(dir, recorded, history string) (string, error) {
 		return "its tree cannot be hashed", nil
 	}
 	if !matches {
-		foreign, err := foreignNestedSkill(dir, recorded, history)
+		if len(categoryConflict(dir)) > 0 {
+			return "it became a skill category", nil
+		}
+		foreign, err := foreignNestedSkill(dir, entry.DestNested[key], recorded, history)
 		if err != nil {
 			return "its tree cannot be hashed", nil
 		}
@@ -1177,7 +1182,7 @@ func releaseRetainedDest(dir, recorded, history string) (string, error) {
 	return "", nil
 }
 
-func foreignNestedSkill(dir, recorded, history string) (found bool, result error) {
+func foreignNestedSkill(dir string, nested map[string]string, recorded, history string) (found bool, result error) {
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -1195,18 +1200,37 @@ func foreignNestedSkill(dir, recorded, history string) (found bool, result error
 			}
 			return nil
 		}
+		skill := filepath.Join(path, "SKILL.md")
+		if entry.Type()&fs.ModeSymlink != 0 {
+			if fileExists(skill) {
+				found = true
+				return fs.SkipAll
+			}
+			return nil
+		}
 		if !entry.IsDir() {
 			return nil
 		}
-		skill := filepath.Join(path, "SKILL.md")
 		info, err := os.Lstat(skill)
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		if err != nil {
 			return err
 		}
-		matches, err := nestedTreeMatches(history, path, recorded, rel)
+		if info.Mode()&os.ModeSymlink != 0 {
+			found = true
+			return fs.SkipAll
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		var matches bool
+		if nested != nil {
+			matches, err = matchesRecordedTree(path, nested[filepath.ToSlash(rel)])
+		} else {
+			matches, err = nestedTreeMatches(history, path, recorded, rel)
+		}
 		if err != nil || !matches {
 			found, result = err == nil, err
 			return fs.SkipAll
@@ -1232,8 +1256,54 @@ func noteTrees(entry *stateEntry, dirs []string) {
 		if entry.DestTrees == nil {
 			entry.DestTrees = map[string]string{}
 		}
-		entry.DestTrees[realOr(dir)] = tree
+		key := realOr(dir)
+		entry.DestTrees[key] = tree
+		nested, err := nestedTrees(dir)
+		if err != nil {
+			delete(entry.DestNested, key)
+			continue
+		}
+		if entry.DestNested == nil {
+			entry.DestNested = map[string]map[string]string{}
+		}
+		entry.DestNested[key] = nested
 	}
+}
+
+func nestedTrees(dir string) (map[string]string, error) {
+	nested := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == dir || !d.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if indexPathExcluded(rel) {
+			return filepath.SkipDir
+		}
+		info, err := os.Lstat(filepath.Join(path, "SKILL.md"))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		tree, err := treeHash(path)
+		if err != nil {
+			return err
+		}
+		nested[filepath.ToSlash(rel)] = tree
+		return nil
+	})
+	return nested, err
 }
 
 func layoutReady(e manifestEntry, root, name string) bool {
