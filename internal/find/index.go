@@ -24,7 +24,9 @@ const (
 	layoutDir = "v1"
 )
 
-var keyFormat = IndexFormat
+const chunkVersion = 2
+
+var keyFormat = IndexFormat + chunkVersion
 
 var keyPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
