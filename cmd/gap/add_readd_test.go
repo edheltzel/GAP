@@ -1061,6 +1061,7 @@ func bundledUtilEnv(t *testing.T) *utilityEnv {
 	t.Helper()
 	e := newUtilityEnv(t, readdManifest)
 	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "topic", "child", "SKILL.md"), bundledExample)
 	commitAll(t, e.remote)
 	return e
 }
@@ -1095,7 +1096,7 @@ func linkNestedSkill(t *testing.T, dir, how string) string {
 }
 
 func TestRemoveKeepsSkillCategory(t *testing.T) {
-	for _, child := range []string{"bundled", "dir", "manifest"} {
+	for _, child := range []string{"bundled", "deep", "dir", "manifest"} {
 		t.Run(child, func(t *testing.T) {
 			e := bundledUtilEnv(t)
 			expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
@@ -1104,15 +1105,20 @@ func TestRemoveKeepsSkillCategory(t *testing.T) {
 				t.Fatal(err)
 			}
 			nested := filepath.Join(dir, "examples", "SKILL.md")
-			if child != "bundled" {
+			if child == "deep" {
+				if err := os.RemoveAll(filepath.Join(dir, "examples")); err != nil {
+					t.Fatal(err)
+				}
+				nested = filepath.Join(dir, "topic", "child", "SKILL.md")
+			} else if child != "bundled" {
 				if err := os.RemoveAll(filepath.Join(dir, "examples")); err != nil {
 					t.Fatal(err)
 				}
 				nested = linkNestedSkill(t, dir, child)
 			}
 			out := removeUtil(t)
-			if !fileExists(nested) {
-				t.Fatalf("remove moved the category's nested skill:\n%s", out)
+			if !fileExists(nested) || !strings.Contains(out, "it became a skill category") {
+				t.Fatalf("remove moved the category's nested skill or hid why:\n%s", out)
 			}
 		})
 	}

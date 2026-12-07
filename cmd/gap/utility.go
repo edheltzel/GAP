@@ -1172,7 +1172,7 @@ func removeUtility(id string) error {
 				return err
 			}
 			if release != "" {
-				fmt.Printf("Kept %s: it no longer matches the recorded skill\n", dir)
+				fmt.Printf("Kept %s: %s\n", dir, release)
 				continue
 			}
 			if err := moveOut(dir, changed); err != nil {
@@ -1214,7 +1214,7 @@ func removeUtility(id string) error {
 					return err
 				}
 				if release != "" {
-					fmt.Printf("Kept %s: it no longer matches the recorded skill\n", dir)
+					fmt.Printf("Kept %s: %s\n", dir, release)
 					continue
 				}
 				if err := move(dir, changed, true); err != nil {

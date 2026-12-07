@@ -1168,8 +1168,11 @@ func releaseRetainedDest(dir string, entry stateEntry, history string) (string, 
 		return "its tree cannot be hashed", nil
 	}
 	if !matches {
-		if len(categoryConflict(dir)) > 0 {
-			return "it became a skill category", nil
+		if !fileExists(filepath.Join(dir, "SKILL.md")) {
+			nested, err := nestedTrees(dir)
+			if err != nil || len(nested) > 0 || len(categoryConflict(dir)) > 0 {
+				return "it became a skill category", nil
+			}
 		}
 		foreign, err := foreignNestedSkill(dir, entry.DestNested[key], recorded, history)
 		if err != nil {
