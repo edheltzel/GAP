@@ -134,6 +134,7 @@ func syncAll(opts syncOptions) error {
 	if configured {
 		noteProject(projectRoot)
 	}
+	full := len(skippedIDs(groups, sel)) == 0
 	maps.DeleteFunc(d.Components, func(id string, _ component) bool { return !sel[id] })
 	bar := startProgress("sync", 0)
 	defer bar.stop()
@@ -155,7 +156,7 @@ func syncAll(opts syncOptions) error {
 			progressStep{Label: "skills: check drift"},
 		)
 	}
-	if len(d.Components) > 0 || (len(opts.Only) == 0 && len(opts.Skip) == 0) {
+	if len(d.Components) > 0 || full {
 		planSteps = append(planSteps, progressStep{Label: "search index"})
 	}
 	bar.plan(planSteps)
@@ -271,7 +272,7 @@ func syncAll(opts syncOptions) error {
 	if err != nil {
 		return err
 	}
-	if len(d.Components) > 0 || (len(opts.Only) == 0 && len(opts.Skip) == 0) {
+	if len(d.Components) > 0 || full {
 		bar.step("search index", nil)
 		bar.mark(indexAfterSync(home, projectRoot, opts.Profile, d, pins))
 	}

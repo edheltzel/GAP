@@ -725,6 +725,31 @@ func TestFindScopeStaleInherited(t *testing.T) {
 	}
 }
 
+func TestFindPickerPolicyOnlySkipsIndex(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	before := e.manifest(t).BuiltAt
+	oldTerm, oldReady, oldPick := termReady, pickReady, pickGroups
+	termReady = func() bool { return true }
+	pickReady = func() bool { return true }
+	pickGroups = func(groups []syncGroup, _ map[string]bool) (map[string]bool, error) {
+		sel := map[string]bool{}
+		for _, g := range groups {
+			sel[g.ID] = g.ID == "policy"
+		}
+		return sel, nil
+	}
+	t.Cleanup(func() { termReady, pickReady, pickGroups = oldTerm, oldReady, oldPick })
+	captureStd(t, func() {
+		if code := run([]string{"sync"}); code != 0 {
+			t.Errorf("sync exit %d", code)
+		}
+	})
+	if after := e.manifest(t).BuiltAt; !after.Equal(before) {
+		t.Fatalf("policy-only picker sync rebuilt the index: %v -> %v", before, after)
+	}
+}
+
 func TestFindScopeExclusionWithoutSegment(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)
