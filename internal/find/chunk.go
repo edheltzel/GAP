@@ -231,17 +231,18 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	}
 	if content, ok := afterColumn(line, st.column()); ok && !blank && !(opened && empty) {
 		width, rest := measure(content)
-		depth, indent, inner := quoteStrip(rest)
+		depth, indent, inner := quoteStrip(rest, st.column()+width, width)
+		interrupts := indent <= 3 && inner != "" && (thematicBreak(inner) || htmlBlockStart(inner))
 		switch {
 		case width > 3:
 			st.para = para
 		case depth > 0 && inner == "":
 		case para && depth < st.quotes:
-			st.para = !thematicBreak(rest) && !htmlBlockStart(rest)
-		case indent > 3:
-			st.para, st.quotes = para || inner != "", depth
+			st.para = !interrupts
+		case para && depth == st.quotes:
+			st.para = indent > 3 || !(interrupts || setextEquals(inner))
 		default:
-			st.para = inner != "" && !thematicBreak(inner) && !htmlBlockStart(inner) && !(para && setextEquals(inner))
+			st.para = indent <= 3 && inner != "" && !interrupts
 			st.quotes = depth
 		}
 	}
@@ -562,15 +563,22 @@ func setextEquals(rest string) bool {
 	return strings.Trim(strings.TrimRight(rest, " \t"), "=") == ""
 }
 
-func quoteStrip(rest string) (depth, indent int, inner string) {
+func quoteStrip(rest string, column, indent int) (depth, width int, inner string) {
+	width = indent
 	for strings.HasPrefix(rest, ">") {
-		width, next := measure(rest[1:])
-		depth, indent, rest = depth+1, max(width-1, 0), next
-		if indent > 3 {
-			break
+		column++
+		rest = expandIndent(rest[1:], column)
+		if strings.HasPrefix(rest, " ") {
+			rest, column = rest[1:], column+1
 		}
+		trimmed := strings.TrimLeft(rest, " ")
+		depth, width = depth+1, len(rest)-len(trimmed)
+		if width > 3 {
+			return depth, width, trimmed
+		}
+		column, rest = column+width, trimmed
 	}
-	return depth, indent, rest
+	return depth, width, rest
 }
 
 func blankLine(line string) bool {
