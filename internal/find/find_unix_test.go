@@ -64,6 +64,33 @@ func TestLockRejectsFIFO(t *testing.T) {
 	}
 }
 
+func TestTightenLeavesHeldLock(t *testing.T) {
+	dir := t.TempDir()
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	lock := filepath.Join(dir, "lock")
+	before, err := os.Stat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(lock, filepath.Join(t.TempDir(), "snapshot")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tighten(dir); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Stat(lock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) {
+		t.Fatal("permission sweep replaced the held lock file")
+	}
+}
+
 func TestLoadHoldsSharedLock(t *testing.T) {
 	dir := t.TempDir()
 	writeIndex(t, dir, map[string]Segment{

@@ -163,7 +163,7 @@ func tighten(dir string) error {
 		if d.IsDir() {
 			return os.Chmod(path, 0o700)
 		}
-		if !d.Type().IsRegular() {
+		if !d.Type().IsRegular() || path == filepath.Join(dir, "lock") {
 			return nil
 		}
 		if linked(path, info) {
