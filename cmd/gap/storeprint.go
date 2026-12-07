@@ -73,18 +73,26 @@ func storePrintMatches(dir, tree string) bool {
 	return ok && got == want
 }
 
+func saveStorePrint(dir, tree, before string, printed bool) {
+	if !printed {
+		return
+	}
+	path := storePrintPath(dir, tree)
+	if before == savedPrint(path) {
+		return
+	}
+	if after, ok := storePrint(dir); ok && after == before {
+		writePrint(path, after)
+	}
+}
+
 func checkedStore(dir, tree string) bool {
 	before, printed := storePrint(dir)
 	got, err := worktreeID(dir)
 	if err != nil || got != tree {
 		return false
 	}
-	path := storePrintPath(dir, tree)
-	if printed && before != savedPrint(path) {
-		if after, ok := storePrint(dir); ok && after == before {
-			writePrint(path, after)
-		}
-	}
+	saveStorePrint(dir, tree, before, printed)
 	return true
 }
 

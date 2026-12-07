@@ -630,10 +630,28 @@ func storeState(dir, tree string) (string, error) {
 }
 
 func fullStoreState(dir, tree string) (string, error) {
+	return verifyTree(dir, tree, false)
+}
+
+func recordStoreState(dir, tree string) (string, error) {
+	if storePrintMatches(dir, tree) {
+		return storeOK, nil
+	}
+	storeCheckSlots <- struct{}{}
+	defer func() { <-storeCheckSlots }()
+	return verifyTree(dir, tree, true)
+}
+
+func verifyTree(dir, tree string, record bool) (string, error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return storeMissing, nil
 	} else if err != nil {
 		return "", err
+	}
+	var before string
+	printed := false
+	if record {
+		before, printed = storePrint(dir)
 	}
 	got, err := worktreeID(dir)
 	if errors.Is(err, errStoreSubmoduleDrift) {
@@ -644,6 +662,9 @@ func fullStoreState(dir, tree string) (string, error) {
 	}
 	if got != tree {
 		return storeChanged, nil
+	}
+	if record {
+		saveStorePrint(dir, tree, before, printed)
 	}
 	return storeOK, nil
 }

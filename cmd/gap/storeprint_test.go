@@ -300,6 +300,24 @@ func TestStoreStateWritesNoPrint(t *testing.T) {
 	}
 }
 
+func TestRecordedStoreCheckWritesPrint(t *testing.T) {
+	dir, tree, prints := printedStore(t)
+	if err := os.RemoveAll(prints); err != nil {
+		t.Fatal(err)
+	}
+	cache := newStoreCache()
+	cache.record = true
+	if got, err := cache.state(dir, tree); err != nil || got != storeOK || !storePrintMatches(dir, tree) {
+		t.Fatalf("recorded check: got %q err %v", got, err)
+	}
+	write(t, filepath.Join(dir, "extra.md"), "new\n")
+	changed := newStoreCache()
+	changed.record = true
+	if got, err := changed.state(dir, tree); err != nil || got != storeChanged || storePrintMatches(dir, tree) {
+		t.Fatalf("edited store: got %q err %v matched %v", got, err, storePrintMatches(dir, tree))
+	}
+}
+
 func TestStorePrintRefusesUnplainGitPaths(t *testing.T) {
 	cases := map[string]func(t *testing.T){
 		"relative GIT_CONFIG_GLOBAL": func(t *testing.T) {
