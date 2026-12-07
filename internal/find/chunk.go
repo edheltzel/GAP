@@ -119,7 +119,7 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	}
 	if open, column, marker := listOpen(line); open {
 		st.item, st.column, st.markLine = true, column, marker
-	} else if st.item && !continues(line, st.column) {
+	} else if st.item && strings.TrimSpace(line) != "" && !continues(line, st.column) {
 		st.item = false
 	}
 	if found, owned := openFence(line, st.item, st.column); found.open() {
@@ -348,7 +348,7 @@ func closes(line string, f fence) bool {
 
 func listOpen(line string) (bool, int, string) {
 	width, rest := measure(line)
-	if width > 3 || rest == "" {
+	if width > 3 || rest == "" || thematicBreak(rest) {
 		return false, 0, ""
 	}
 	marker := 0
@@ -382,6 +382,23 @@ func listOpen(line string) (bool, int, string) {
 	return true, column, line[:len(line)-len(rest)+marker]
 }
 
+func thematicBreak(s string) bool {
+	c, n := s[0], 0
+	if c != '-' && c != '*' && c != '_' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case c:
+			n++
+		case ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return n >= 3
+}
+
 func continues(line string, column int) bool {
 	if strings.TrimSpace(line) == "" {
 		return false
@@ -396,7 +413,10 @@ func afterColumn(line string, column int) (string, bool) {
 		r, n := utf8.DecodeRuneInString(line[i:])
 		next := width + runeWidth(r, width)
 		if next > column {
-			return "", false
+			if r != '\t' {
+				return "", false
+			}
+			return strings.Repeat(" ", next-column) + line[i+n:], true
 		}
 		i += n
 		width = next

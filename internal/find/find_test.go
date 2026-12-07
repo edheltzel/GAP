@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -245,6 +246,34 @@ func TestChunksFenceEndsWithListItem(t *testing.T) {
 	spacedChunks := Chunks("p", "s", "SKILL.md", "", spaced)
 	if len(spacedChunks) != 1 || spacedChunks[0].Heading != "Next" || !strings.Contains(spacedChunks[0].Text, "# stays code") || !strings.Contains(spacedChunks[0].Text, "still code") {
 		t.Fatalf("padded list fence broke across the blank line: %+v", spacedChunks)
+	}
+}
+
+func TestChunksListFenceEdges(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body []string
+	}{
+		{"thematic break", []string{"- - -", "  ```sh", "# code", "  ```", "# Next"}},
+		{"loose item fence", []string{"- item", "", "  ```sh", "  # code", "# Next"}},
+		{"tab across the item column", []string{"- item", "\t```sh", "  # code", "\t```", "", "# Next"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")
+			chunks := Chunks("p", "s", "SKILL.md", "", body)
+			var headings []string
+			text := ""
+			for _, c := range chunks {
+				headings = append(headings, c.Heading)
+				text += c.Text + "\n"
+			}
+			if !slices.Contains(headings, "Next") || slices.Contains(headings, "code") {
+				t.Fatalf("headings = %q, want Next and no code", headings)
+			}
+			if !strings.Contains(text, "# code") {
+				t.Fatalf("fenced line left the body: %+v", chunks)
+			}
+		})
 	}
 }
 
