@@ -613,3 +613,18 @@ func TestListKeepsPinnedHooksWhenLoose(t *testing.T) {
 		}
 	}
 }
+
+func TestListDropsLegacyHooksForBadLooseManifest(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"missing-skill\"]\n", "master")
+	spec := filepath.Join(f.source, "gap.toml")
+	body, err := os.ReadFile(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, spec, string(body)+"doctor = \"legacy\"\n")
+	write(t, projectConfigFile(f.project), "[components.util]\nenabled = false\n")
+	failed, wire := f.mcpList(t)
+	if failed || !strings.Contains(wire, `"id":"util"`) || !strings.Contains(wire, `"hooks":0`) {
+		t.Fatalf("gap_list: %s", wire)
+	}
+}
