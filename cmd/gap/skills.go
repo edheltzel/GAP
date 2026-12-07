@@ -16,6 +16,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 )
 
 type manifestEntry struct {
@@ -1158,10 +1159,13 @@ func renderedNestedIn(home string, e manifestEntry, name, recorded string) map[s
 		}
 		earlier := e
 		earlier.Path = store
+		renames := slices.Compact([]string{renamedTo(earlier, name), name, ""})
 		for _, src := range storeSkillDirs(store, entrySkillDir(earlier, name)) {
-			for _, eve := range []bool{false, true} {
-				if nested := renderedNestedFrom(earlier, src, name, eve, recorded); nested != nil {
-					return nested
+			for _, rename := range renames {
+				for _, eve := range []bool{false, true} {
+					if nested := renderedNestedFrom(src, name, rename, eve, recorded); nested != nil {
+						return nested
+					}
 				}
 			}
 		}
@@ -1181,7 +1185,7 @@ func storeSkillDirs(store, first string) []string {
 		if d.IsDir() && d.Name() == ".git" {
 			return fs.SkipDir
 		}
-		if d.Type().IsRegular() && d.Name() == "SKILL.md" && filepath.Dir(path) != first {
+		if d.Name() == "SKILL.md" && filepath.Dir(path) != first && storeSkillFile(store, path) {
 			dirs = append(dirs, filepath.Dir(path))
 		}
 		return nil
@@ -1189,12 +1193,24 @@ func storeSkillDirs(store, first string) []string {
 	return dirs
 }
 
-func renderedNestedFrom(e manifestEntry, src, name string, eve bool, recorded string) map[string]string {
-	dir, cleanup, err := renderFrom(e, src, name, eve)
+func storeSkillFile(store, path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	return insideCheckout(store, filepath.Dir(path))
+}
+
+func renderedNestedFrom(src, name, rename string, eve bool, recorded string) map[string]string {
+	tmp, err := os.MkdirTemp("", "gap-render-")
 	if err != nil {
 		return nil
 	}
-	defer cleanup()
+	defer os.RemoveAll(tmp)
+	dir := filepath.Join(tmp, name)
+	if err := renderSkill(src, dir, renderOpts{Eve: eve, Rename: rename, Quiet: true}); err != nil {
+		return nil
+	}
 	if tree, err := treeHash(dir); err != nil || tree != recorded {
 		return nil
 	}
@@ -1225,16 +1241,18 @@ func releaseRetainedDest(dir string, entry stateEntry, home, name string, entrie
 		}
 	}
 	if !fileExists(filepath.Join(dir, "SKILL.md")) {
-		skills, err := foreignNestedSkill(dir, nil)
+		skills, err := foreignNestedSkill(dir, func() map[string]string { return nil })
 		if err != nil || skills || len(categoryConflict(dir)) > 0 {
 			return "it became a skill category", nil
 		}
 	}
-	nested, ok := entry.DestNested[key]
-	if !ok && recorded != "" {
-		nested = renderedNested(home, entries, name, recorded)
-	}
-	foreign, err := foreignNestedSkill(dir, nested)
+	baseline := sync.OnceValue(func() map[string]string {
+		if nested, ok := entry.DestNested[key]; ok || recorded == "" {
+			return nested
+		}
+		return renderedNested(home, entries, name, recorded)
+	})
+	foreign, err := foreignNestedSkill(dir, baseline)
 	if err != nil {
 		return "its tree cannot be hashed", nil
 	}
@@ -1244,7 +1262,7 @@ func releaseRetainedDest(dir string, entry stateEntry, home, name string, entrie
 	return "", nil
 }
 
-func foreignNestedSkill(dir string, nested map[string]string) (found bool, result error) {
+func foreignNestedSkill(dir string, baseline func() map[string]string) (found bool, result error) {
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -1287,6 +1305,7 @@ func foreignNestedSkill(dir string, nested map[string]string) (found bool, resul
 		if !info.Mode().IsRegular() {
 			return nil
 		}
+		nested := baseline()
 		if nested == nil {
 			found = true
 			return fs.SkipAll

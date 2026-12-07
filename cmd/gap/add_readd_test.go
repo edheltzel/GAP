@@ -1227,6 +1227,45 @@ func TestRemoveKeepsCopyWhoseOlderRecordNoStoreRenders(t *testing.T) {
 	}
 }
 
+func TestRemoveBacksUpEditedAliasMovedToAnotherSource(t *testing.T) {
+	for _, layout := range []string{"own-name", "linked-manifest"} {
+		t.Run(layout, func(t *testing.T) {
+			manifest := "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"alias\"]\n"
+			if layout == "linked-manifest" {
+				manifest = ""
+			}
+			e := newUtilityEnv(t, manifest)
+			write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+			write(t, filepath.Join(e.remote, "skills", "alias", "SKILL.md"), "---\nname: alias\ndescription: other\n---\nother\n")
+			if layout == "linked-manifest" {
+				src := filepath.Join(e.remote, "skills", "util-skill")
+				write(t, filepath.Join(src, "doc", "main.md"), readString(t, filepath.Join(src, "SKILL.md")))
+				if err := os.Remove(filepath.Join(src, "SKILL.md")); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(filepath.Join("doc", "main.md"), filepath.Join(src, "SKILL.md")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			commitAll(t, e.remote)
+			base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+			expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill", "--rename", "alias"))
+			dir := filepath.Join(e.home, ".claude", "skills", "alias")
+			if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) {
+				t.Fatal("bundled nested skill was not installed")
+			}
+			dropNestedRecord(t, e.home)
+			write(t, filepath.Join(dir, "SKILL.md"), readString(t, filepath.Join(dir, "SKILL.md"))+"local edit\n")
+			t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(e.home, "claude-next"))
+			expectAddExit(t, 0, append(slices.Clone(base), "-s", "alias"))
+			out := removeUtil(t)
+			if _, err := os.Lstat(dir); !os.IsNotExist(err) {
+				t.Fatalf("an edited alias with unchanged bundled skills stayed installed: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
 func TestRemoveKeepsUserSkillInAliasMovedToAnotherSource(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
 	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
