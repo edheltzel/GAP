@@ -736,8 +736,15 @@ func addProjectOverrides(items []itemRow, home, repoRoot, projectRoot string) er
 	if d, err = mergeProjectOverrides(d, repoRoot, projectRoot, "", nil); err != nil {
 		return err
 	}
+	kept := maps.Clone(d.Components)
+	maps.DeleteFunc(d.Components, func(_ string, c component) bool { return c.Disabled })
 	if err := loadLocalManifests(home, d, lk, newStoreCache()); err != nil {
 		return err
+	}
+	for id, c := range kept {
+		if c.Disabled {
+			d.Components[id] = c
+		}
 	}
 	for i := range items {
 		if c, ok := d.Components[items[i].ID]; ok {

@@ -177,10 +177,12 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				return distro{}, fmt.Errorf("%s: components.%s: %w", path, id, err)
 			}
 		}
-		if ref, ok := table["ref"].(string); ok && ref != "" && ref != c.Ref {
-			c.Ref = ref
+		if ref, ok := table["ref"].(string); ok && ref != "" {
+			if ref != c.Ref {
+				c.Ref = ref
+				c.RefFrom = path
+			}
 			c.RefOverride = true
-			c.RefFrom = path
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
 			c.SkillSet = maps.Clone(c.SkillSet)
@@ -188,30 +190,19 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				if strings.HasPrefix(name, "\x00") {
 					continue
 				}
+				spec, ok := value.(map[string]any)
+				if !ok || emptyTable(spec) {
+					continue
+				}
 				if c.Named && !slices.Contains(c.Skills, name) {
 					return distro{}, fmt.Errorf("%s: skill %s is not in package %s", path, name, id)
-				}
-				spec, ok := value.(map[string]any)
-				if !ok {
-					continue
 				}
 				s, set, err := overrideSkill(c.SkillSet[name], spec, !user && c.User && c.ProjectOnly)
 				if err != nil {
 					return distro{}, fmt.Errorf("%s: skill %s: %w", path, name, err)
 				}
 				_, known := c.SkillSet[name]
-				if !set && (c.Named && slices.Contains(c.Skills, name) || !c.Named && known) {
-					continue
-				}
-				if !set {
-					if c.SkillFrom == nil {
-						c.SkillFrom = map[string]string{}
-					}
-					c.SkillFrom[name] = path
-					if c.SkillSet == nil {
-						c.SkillSet = map[string]skillSpec{}
-					}
-					c.SkillSet[name] = s
+				if !set && (c.Named || known) {
 					continue
 				}
 				if c.SkillFrom == nil {
@@ -229,6 +220,11 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		}
 		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
 			c.Overrides = append(slices.Clone(c.Overrides), path)
+		}
+		if c.RefFrom == path {
+			rest := c
+			rest.Ref, rest.RefOverride = before.Ref, before.RefOverride
+			c.RefOnly = !componentChanged(before, rest)
 		}
 		d.Components[id] = c
 	}
@@ -251,8 +247,8 @@ func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bo
 		default:
 			return skillSpec{}, false, fmt.Errorf("invalid load %q", load)
 		}
-		if load == "listed" {
-			load = ""
+		if sameLoad(load, s.Load) {
+			load = s.Load
 		}
 		if load != s.Load {
 			s.Load = load
@@ -284,6 +280,23 @@ func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bo
 	return s, set, nil
 }
 
+func sameLoad(a, b string) bool {
+	plain := func(s string) bool { return s == "" || s == "listed" || s == "always" }
+	return a == b || plain(a) && plain(b)
+}
+
+func emptyTable(table map[string]any) bool {
+	for key, value := range table {
+		if strings.HasPrefix(key, "\x00") {
+			continue
+		}
+		if sub, ok := value.(map[string]any); !ok || !emptyTable(sub) {
+			return false
+		}
+	}
+	return true
+}
+
 func skillSettingsOf(c component) map[string]skillSpec {
 	out := map[string]skillSpec{}
 	for name, spec := range c.SkillSet {
@@ -298,7 +311,9 @@ func componentChanged(a, b component) bool {
 	askill, bskill := skillSettingsOf(a), skillSettingsOf(b)
 	a.SkillSet, b.SkillSet = nil, nil
 	a.SkillFrom, b.SkillFrom = nil, nil
+	a.RefOverride, b.RefOverride = false, false
 	a.RefFrom, b.RefFrom = "", ""
+	a.RefOnly, b.RefOnly = false, false
 	return !reflect.DeepEqual(a, b) || !reflect.DeepEqual(askill, bskill)
 }
 

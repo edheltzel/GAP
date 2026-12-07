@@ -164,6 +164,10 @@ func TestEmptySkillTableIsNoOverride(t *testing.T) {
 	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
 		t.Fatalf("empty project skill table listed as an override: %v", got)
 	}
+	write(t, projectConfigFile(project), "[components.util.skills.missing]\n")
+	if _, err := loadTestComponents(repo, home, project); err != nil {
+		t.Fatalf("empty unknown skill table: %v", err)
+	}
 	write(t, projectConfigFile(project), "[components.util.skills.missing]\nload = \"off\"\n")
 	_, err = loadTestComponents(repo, home, project)
 	if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) || !strings.Contains(err.Error(), "missing") {
@@ -183,16 +187,20 @@ func TestRestatedOverrideIsNotListed(t *testing.T) {
 	commit, tree := commitAll(t, remote)
 	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = [\"util-skill\"]\n[components.util.skills.util-skill]\nload = \"always\"\n")
 	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
-	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"listed\"\n")
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"off\"\n")
 	if _, err := loadTestComponents(repo, home, project); err != nil {
 		t.Fatal(err)
 	}
 	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 1 || got[0] != userConfigFile(home) {
-		t.Fatalf("a restated ref hid the real load change: %v", got)
+		t.Fatalf("a restated ref hid the load = \"off\" change: %v", got)
 	}
 	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"always\"\n")
 	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
 		t.Fatalf("restated ref and load listed as overrides: %v", got)
+	}
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"off\"\n[components.util.skills.other]\n")
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 1 || got[0] != userConfigFile(home) {
+		t.Fatalf("a matching ref dropped the file that changed a skill: %v", got)
 	}
 	write(t, userConfigFile(home), "[components.util]\nref = \"other\"\n")
 	if _, err := loadTestComponents(repo, home, project); err == nil || !strings.Contains(err.Error(), "requests ref other") {

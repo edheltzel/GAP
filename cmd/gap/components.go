@@ -33,6 +33,7 @@ type component struct {
 	Pin         bool
 	RefOverride bool
 	RefFrom     string
+	RefOnly     bool
 	Named       bool
 	User        bool
 	ProjectOnly bool
@@ -338,6 +339,9 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 				return nil, fmt.Errorf("skill %s from must be a nonempty string", name)
 			}
 			s.From = from
+		}
+		if s.Load == "" && len(s.WhenFiles) == 0 && s.From == "" {
+			continue
 		}
 		set[name] = s
 	}
@@ -756,10 +760,11 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		if exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
 			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
 		}
-		if exists && c.Ref == pin.Ref && c.RefOverride {
-			c.Overrides = slices.DeleteFunc(c.Overrides, func(p string) bool { return p == c.RefFrom })
-			c.RefOverride = false
-			c.RefFrom = ""
+		if exists && c.Ref == pin.Ref && c.RefFrom != "" {
+			if c.RefOnly {
+				c.Overrides = slices.DeleteFunc(c.Overrides, func(p string) bool { return p == c.RefFrom })
+			}
+			c.RefOverride, c.RefFrom, c.RefOnly = false, "", false
 			d.Components[id] = c
 		}
 	}

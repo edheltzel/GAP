@@ -51,10 +51,10 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 				}
 				v.state = storeChanged
 			}
-			if v.state == storeOK {
+			if v.state == storeOK && !c.Disabled {
 				c, e = applyManifest(c, dir)
 				if e != nil {
-					return nil, e
+					return nil, &axiError{Code: codeValidation, Message: e.Error()}
 				}
 				c.Store = dir
 				v.component = c
@@ -82,30 +82,6 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 	}
 	return out, nil
 }
-func (p gapProject) validateList(ctx context.Context) error {
-	d, lk, e := p.config(true)
-	if e != nil {
-		return e
-	}
-	for _, id := range sortedIDs(d.Components) {
-		if e := ctx.Err(); e != nil {
-			return e
-		}
-		pin := lk.Components[id]
-		if pin.Commit == "" {
-			continue
-		}
-		dir := storePath(p.Home, id, pin.Commit)
-		if state, e := gapStoreCheck(ctx, dir, pin.Tree); e != nil || state != storeOK {
-			continue
-		}
-		if _, e = applyManifest(d.Components[id], dir); e != nil {
-			return e
-		}
-	}
-	return nil
-}
-
 func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, map[string]gapPackageView, error) {
 	ctx = gapRenderContext(ctx)
 	d, lk, e := p.config(false)
@@ -118,9 +94,6 @@ func (p gapProject) packageRows(ctx context.Context, status bool) ([]itemRow, ma
 		return nil, nil, e
 	}
 	if !status {
-		if e := p.validateList(ctx); e != nil {
-			return nil, nil, e
-		}
 		return rows, views, nil
 	}
 	scratch, e := os.MkdirTemp("", "gap-mcp-drift-")

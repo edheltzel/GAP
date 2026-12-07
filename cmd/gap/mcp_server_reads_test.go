@@ -228,7 +228,7 @@ func TestEmptySkillTableList(t *testing.T) {
 	result, err := (&gapReadApp{Project: p}).read(t.Context(), "list", "", "")
 	check("MCP", result, err)
 
-	write(t, projectConfigFile(project), "[components.util.skills.missing]\n")
+	write(t, projectConfigFile(project), "[components.util.skills.missing]\nload = \"off\"\n")
 	want := projectConfigFile(project)
 	env, text, code := agentRun(t, rootCmd(), "list", "--format=json")
 	if code == 0 || !strings.Contains(text, want) {
