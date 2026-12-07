@@ -149,13 +149,12 @@ func (m *Manifest) SetStaleIn(scope string, pkgs []string) {
 	m.StaleIn[scope] = pkgs
 }
 
-func (m *Manifest) KeepPackages(keep func(pkg string) bool) {
-	drop := func(p string) bool { return !keep(p) }
+func (m *Manifest) KeepPackages(keep func(scope, pkg string) bool) {
 	for scope, pkgs := range m.Hidden {
-		m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), drop))
+		m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !keep(scope, p) }))
 	}
 	for scope, pkgs := range m.StaleIn {
-		m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), drop))
+		m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !keep(scope, p) }))
 	}
 }
 

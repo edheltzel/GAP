@@ -286,7 +286,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 				m.DropPackage(info.Pkg)
 			}
 		}
-		m.KeepPackages(func(pkg string) bool { return known[pkg] })
+		m.KeepPackages(func(scope, pkg string) bool { return known[pkg] || projectDisables(scope, pkg) })
 	}
 	scopes := []string{find.HomeScope}
 	if projectRoot != "" {
@@ -493,6 +493,15 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		return stats, err
 	}
 	return stats, nil
+}
+
+func projectDisables(scope, id string) bool {
+	root, ok := strings.CutPrefix(scope, find.ProjectScope(""))
+	if !ok || root == "" {
+		return false
+	}
+	d, err := mergeOverride(distro{Components: map[string]component{id: {ID: id, User: true}}}, projectConfigFile(root), false)
+	return err != nil || d.Components[id].Disabled
 }
 
 // dropFromIndex removes a package's segments from every scope after it is removed.

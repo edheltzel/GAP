@@ -808,6 +808,38 @@ func TestFindScopePrunesUnregisteredExclusion(t *testing.T) {
 	}
 }
 
+func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	if err := os.RemoveAll(indexDir(e.home)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n")
+	d, pins := e.pins(t)
+	local := d
+	local.Components = maps.Clone(d.Components)
+	delete(local.Components, "tools")
+	if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
+		t.Fatal(err)
+	}
+	other := gitProject(t, t.TempDir())
+	if _, err := buildIndex(e.home, other, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildIndex(e.home, other, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
+		t.Fatal(err)
+	}
+	if hidden := e.manifest(t).Hidden[find.ProjectScope(e.project)]; !slices.Contains(hidden, "tools") {
+		t.Fatalf("explicitly disabled package lost its exclusion: %v", hidden)
+	}
+	idx, _ := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+	for _, c := range idx.Chunks {
+		if c.Pkg == "tools" {
+			t.Fatalf("project that disables tools sees %s", c.Skill)
+		}
+	}
+}
+
 func TestFindOnlyPolicyInDisabledProjectSkipsIndex(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)
