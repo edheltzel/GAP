@@ -27,9 +27,9 @@ One command basename must not replace another package's file when the volume tre
 
 ## Next
 
-Probe only inside a private directory on that volume, wherever the plan writes a command or changes a claim (pin-only updates too). A claim narrows to one destination only when its recorded path is literally that destination; symlinked, missing, or moved paths are checked everywhere. Any failed probe refuses. Check the owner before the bytes, on MCP and CLI, at plan time and write time. The proof GAP wrote a file is the SHA-256 already in the ledger, one digest per alias group. No new ledger field, no migration.
+Probe only inside a private directory on that volume, wherever the plan writes a command or changes a claim (pin-only updates too). A claim narrows to one destination only when its recorded path is literally that destination; symlinked, missing, or moved paths are checked everywhere. Any failed probe refuses. The CLI probes too, so a deleted owner's claim still blocks another spelling. Check the owner before the bytes, on MCP and CLI, at plan time and write time. The proof GAP wrote a file is the SHA-256 already in the ledger; it counts only when the whole alias group agrees. No new ledger field, no migration.
 
-Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` names the folder and step. Both reach the MCP client. A write-time refusal after the store and lock landed is a partial receipt, not `not_started`.
+Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` names the folder, the step, and any probe file left behind. Both reach the MCP client. A write-time refusal after the store and lock landed is a partial receipt, not `not_started`.
 
 ## Red team
 
@@ -41,7 +41,8 @@ Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` na
 | Future code ignores a failed probe | Every caller returns the error; fault-injection rows catch a dropped one |
 | Pin-only update, no command written | Still probed (was a hole) |
 | CLI alias with identical bytes | Live `SameFile` owner check first (was a hole) |
-| Same owner renames `Guide.md` to `guide.md` | One digest per alias group (was a hole) |
+| Same owner renames `Guide.md` to `guide.md` | One digest per alias group; a split old ledger is untracked (was a hole) |
+| First owner's file deleted, new spelling arrives | Claim still checked by probe key on CLI and MCP (was a hole) |
 | Conflict after store and lock landed | Partial receipt (was a hole) |
 | NTFS 8.3 short names | Live check for existing names; new `~1`-shaped names refuse |
 | Removed global command | Kept as master: digest proves GAP's own bytes |
