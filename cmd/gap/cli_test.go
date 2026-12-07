@@ -170,6 +170,7 @@ func TestManMatchesHelpCommands(t *testing.T) {
 		}
 	}
 	walk(rootCmd())
+	checked := map[string]bool{}
 	for _, p := range parents {
 		buf := new(bytes.Buffer)
 		root := rootCmd()
@@ -180,11 +181,17 @@ func TestManMatchesHelpCommands(t *testing.T) {
 			t.Fatalf("%s --help: %v", p.CommandPath(), err)
 		}
 		for _, c := range p.Commands() {
+			checked[c.CommandPath()] = true
 			inHelp := regexp.MustCompile("(?m)^\\s+" + regexp.QuoteMeta(c.Name()) + "(\\s|$)").MatchString(buf.String())
 			inMan := strings.Contains(man, ".TP\n\\fB"+roffLiteral(c.CommandPath())+"\\fR")
 			if inHelp != inMan || inMan != manShown(c) {
 				t.Errorf("%s: help lists it %v, man page lists it %v", c.CommandPath(), inHelp, inMan)
 			}
+		}
+	}
+	for _, m := range regexp.MustCompile("\\.TP\n\\\\fB(gap (?:\\\\-|[^\\\\\n])+)\\\\fR").FindAllStringSubmatch(man, -1) {
+		if path := strings.ReplaceAll(m[1], "\\-", "-"); !checked[path] {
+			t.Errorf("man page lists %s, which no help page lists", path)
 		}
 	}
 }
