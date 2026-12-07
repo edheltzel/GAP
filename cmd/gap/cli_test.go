@@ -137,6 +137,9 @@ func TestManCoversEveryCommand(t *testing.T) {
 	if !strings.Contains(out, "gap help sync\n") {
 		t.Error("man page does not show the help command's examples")
 	}
+	if !strings.Contains(out, "\ngap reindex \\-\\-no\\-model\n") {
+		t.Error("man page does not show gap reindex --no-model")
+	}
 	if strings.Contains(out, "\n\n") {
 		t.Error("man page has a blank line")
 	}
@@ -148,6 +151,48 @@ func TestManCoversEveryCommand(t *testing.T) {
 	lint, _ := exec.Command("mandoc", "-T", "lint", "-W", "warning", page).CombinedOutput()
 	if len(lint) != 0 {
 		t.Fatalf("mandoc lint:\n%s", lint)
+	}
+}
+
+func TestManMatchesHelpCommands(t *testing.T) {
+	man, err := runGap(t, "man")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parents []*cobra.Command
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.HasAvailableSubCommands() && (!c.HasParent() || manShown(c)) {
+			parents = append(parents, c)
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(rootCmd())
+	checked := map[string]bool{}
+	for _, p := range parents {
+		buf := new(bytes.Buffer)
+		root := rootCmd()
+		root.SetOut(buf)
+		root.SetErr(buf)
+		root.SetArgs(append(strings.Fields(p.CommandPath())[1:], "--help"))
+		if err := fang.Execute(context.Background(), root, fangOptions(root)...); err != nil {
+			t.Fatalf("%s --help: %v", p.CommandPath(), err)
+		}
+		for _, c := range p.Commands() {
+			checked[c.CommandPath()] = true
+			inHelp := regexp.MustCompile("(?m)^\\s+" + regexp.QuoteMeta(c.Name()) + "(\\s|$)").MatchString(buf.String())
+			inMan := strings.Contains(man, ".TP\n\\fB"+roffLiteral(c.CommandPath())+"\\fR")
+			if inHelp != inMan || inMan != manShown(c) {
+				t.Errorf("%s: help lists it %v, man page lists it %v", c.CommandPath(), inHelp, inMan)
+			}
+		}
+	}
+	for _, m := range regexp.MustCompile("\\.TP\n\\\\fB(gap (?:\\\\-|[^\\\\\n])+)\\\\fR").FindAllStringSubmatch(man, -1) {
+		if path := strings.ReplaceAll(m[1], "\\-", "-"); !checked[path] {
+			t.Errorf("man page lists %s, which no help page lists", path)
+		}
 	}
 }
 
