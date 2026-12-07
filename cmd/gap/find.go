@@ -281,12 +281,20 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		m = find.NewManifest()
 	}
 	if known != nil {
-		for _, info := range m.Segments {
-			if !known[info.Pkg] {
-				m.DropPackage(info.Pkg)
+		disabled := map[string]bool{}
+		for scope, pkgs := range m.Hidden {
+			for _, pkg := range pkgs {
+				if known[pkg] {
+					continue
+				}
+				off, err := projectDisables(scope, pkg)
+				if err != nil {
+					return stats, err
+				}
+				disabled[scope+"\x00"+pkg] = off
 			}
 		}
-		m.KeepPackages(func(scope, pkg string) bool { return known[pkg] || projectDisables(scope, pkg) })
+		m.PrunePackages(func(pkg string) bool { return known[pkg] }, func(scope, pkg string) bool { return disabled[scope+"\x00"+pkg] })
 	}
 	scopes := []string{find.HomeScope}
 	if projectRoot != "" {
@@ -495,13 +503,16 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 	return stats, nil
 }
 
-func projectDisables(scope, id string) bool {
+func projectDisables(scope, id string) (bool, error) {
 	root, ok := strings.CutPrefix(scope, find.ProjectScope(""))
 	if !ok || root == "" {
-		return false
+		return false, nil
 	}
 	d, err := mergeOverride(distro{Components: map[string]component{id: {ID: id, User: true}}}, projectConfigFile(root), false)
-	return err != nil || d.Components[id].Disabled
+	if err != nil {
+		return false, fmt.Errorf("read %s to keep its search exclusions: %w", projectConfigFile(root), err)
+	}
+	return d.Components[id].Disabled, nil
 }
 
 // dropFromIndex removes a package's segments from every scope after it is removed.

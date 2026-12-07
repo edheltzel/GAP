@@ -809,12 +809,54 @@ func TestFindScopePrunesUnregisteredExclusion(t *testing.T) {
 }
 
 func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
+	for _, layout := range []string{"segment", "no segment"} {
+		t.Run(layout, func(t *testing.T) {
+			e := newFindEnv(t, "names = [\"do-todo\"]\n")
+			e.sync(t)
+			if layout == "no segment" {
+				if err := os.RemoveAll(indexDir(e.home)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n")
+			d, pins := e.pins(t)
+			local := d
+			local.Components = maps.Clone(d.Components)
+			delete(local.Components, "tools")
+			if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
+				t.Fatal(err)
+			}
+			m := e.manifest(t)
+			m.SetStaleIn(find.ProjectScope(e.project), []string{"tools"})
+			if err := find.WriteManifest(indexDir(e.home), m); err != nil {
+				t.Fatal(err)
+			}
+			other := gitProject(t, t.TempDir())
+			if _, err := buildIndex(e.home, other, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true}); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.manifest(t).StaleIn[find.ProjectScope(e.project)]; len(got) != 0 {
+				t.Fatalf("unregistered package kept a stale mark: %v", got)
+			}
+			if _, err := buildIndex(e.home, other, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
+				t.Fatal(err)
+			}
+			if hidden := e.manifest(t).Hidden[find.ProjectScope(e.project)]; !slices.Contains(hidden, "tools") {
+				t.Fatalf("explicitly disabled package lost its exclusion: %v", hidden)
+			}
+			idx, _ := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
+			for _, c := range idx.Chunks {
+				if c.Pkg == "tools" {
+					t.Fatalf("project that disables tools sees %s", c.Skill)
+				}
+			}
+		})
+	}
+}
+
+func TestFindScopePruneRefusesBrokenProjectConfig(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)
-	if err := os.RemoveAll(indexDir(e.home)); err != nil {
-		t.Fatal(err)
-	}
-	write(t, projectConfigFile(e.project), "[components.tools]\nenabled = false\n")
 	d, pins := e.pins(t)
 	local := d
 	local.Components = maps.Clone(d.Components)
@@ -822,21 +864,11 @@ func TestFindScopeKeepsExplicitDisableAcrossCatalogChurn(t *testing.T) {
 	if _, err := buildIndex(e.home, e.project, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
 		t.Fatal(err)
 	}
+	write(t, projectConfigFile(e.project), "[components.tools\n")
 	other := gitProject(t, t.TempDir())
-	if _, err := buildIndex(e.home, other, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := buildIndex(e.home, other, &indexView{d: d, pins: pins}, indexView{d: d, pins: pins}, e.emb, map[string]bool{"docs": true, "tools": true}); err != nil {
-		t.Fatal(err)
-	}
-	if hidden := e.manifest(t).Hidden[find.ProjectScope(e.project)]; !slices.Contains(hidden, "tools") {
-		t.Fatalf("explicitly disabled package lost its exclusion: %v", hidden)
-	}
-	idx, _ := find.Load(indexDir(e.home), []string{find.HomeScope, find.ProjectScope(e.project)})
-	for _, c := range idx.Chunks {
-		if c.Pkg == "tools" {
-			t.Fatalf("project that disables tools sees %s", c.Skill)
-		}
+	_, err := buildIndex(e.home, other, nil, indexView{d: local, pins: pins}, e.emb, map[string]bool{"docs": true})
+	if err == nil || !strings.Contains(err.Error(), projectConfigFile(e.project)) {
+		t.Fatalf("broken project config during prune: %v", err)
 	}
 }
 
@@ -985,7 +1017,7 @@ func TestReindexPrunesUnregisteredPackagesEverywhere(t *testing.T) {
 			t.Fatalf("%s still sees an unregistered package: %v", root, got)
 		}
 	}
-	if m := e.manifest(t); len(m.Hidden) != 0 {
-		t.Fatalf("hidden entries left for a pruned package: %v", m.Hidden)
+	if m := e.manifest(t); len(m.Hidden) != 1 || !slices.Equal(m.Hidden[find.ProjectScope(b)], []string{"tools"}) {
+		t.Fatalf("want only b's explicit exclusion kept: %v", m.Hidden)
 	}
 }

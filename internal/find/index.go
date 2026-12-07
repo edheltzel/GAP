@@ -149,13 +149,17 @@ func (m *Manifest) SetStaleIn(scope string, pkgs []string) {
 	m.StaleIn[scope] = pkgs
 }
 
-func (m *Manifest) KeepPackages(keep func(scope, pkg string) bool) {
+func (m *Manifest) PrunePackages(known func(pkg string) bool, disabled func(scope, pkg string) bool) {
+	for scope, keys := range m.Scopes {
+		m.SetScope(scope, slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !known(m.Segments[k].Pkg) }))
+	}
 	for scope, pkgs := range m.Hidden {
-		m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !keep(scope, p) }))
+		m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !known(p) && !disabled(scope, p) }))
 	}
 	for scope, pkgs := range m.StaleIn {
-		m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !keep(scope, p) }))
+		m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !known(p) }))
 	}
+	m.prune()
 }
 
 // DropPackage removes every segment of pkg from every scope.
