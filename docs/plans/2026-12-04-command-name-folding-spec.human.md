@@ -44,7 +44,9 @@ Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` na
 | Same owner renames `Guide.md` to `guide.md` | One digest per alias group; a split old ledger is untracked (was a hole) |
 | First owner's file deleted, new spelling arrives | Claim still checked by probe key on CLI and MCP (was a hole) |
 | Conflict after store and lock landed | Partial receipt (was a hole) |
-| NTFS 8.3 short names | Live check for existing names; new `~1`-shaped names refuse |
+| NTFS 8.3 short names | Probe never decides a `~1`-shaped name, new or recorded; live check or refuse |
+| Hard-linked `A.md` and `B.md` | Separate entries; only the replaced one gets a new digest |
+| Symlinked `$HOME/.pi` on a pin-only update | Probe walks the operator root first; refuses, creates nothing |
 | Removed global command | Kept as master: digest proves GAP's own bytes |
 | Reused inode number | Ledger digest, not inode (draft's inode record could not tell) |
 | Old ledger, normal update | Works as on master (draft would have blocked every update) |
