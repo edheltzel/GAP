@@ -436,6 +436,7 @@ func lockRepair(id string, c component) string {
 
 type lockRepairError struct {
 	reason string
+	from   string
 	id     string
 	c      component
 	dir    string
@@ -460,10 +461,14 @@ func (e *lockRepairError) command() string {
 }
 
 func (e *lockRepairError) Error() string {
-	if e.top != "" {
-		return fmt.Sprintf("%s; this folder is inside the Git repo %s, and gap uses that root's settings, so check the ref with gap status there", e.reason, e.top)
+	reason := e.reason
+	if e.from != "" {
+		reason += " (" + e.from + ")"
 	}
-	return fmt.Sprintf("%s; run `%s`", e.reason, e.command())
+	if e.top != "" {
+		return fmt.Sprintf("%s; this folder is inside the Git repo %s, and gap uses that root's settings, so check the ref with gap status there", reason, e.top)
+	}
+	return fmt.Sprintf("%s; run `%s`", reason, e.command())
 }
 
 func shellSpecial(r rune) bool {
@@ -761,7 +766,7 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		delete(lk.Components, id)
 		if pin, ok := userLk.Components[id]; ok {
 			if pin.Ref != c.Ref {
-				return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but the user lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
+				return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but the user lock has %s", id, c.Ref, pin.Ref), from: cmp.Or(c.RefFrom, c.Config), id: id, c: c}
 			}
 			c.RefOverride = false
 			d.Components[id] = c
@@ -771,7 +776,7 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 	for id, c := range d.Components {
 		pin, exists := lk.Components[id]
 		if exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
-			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s (%s)", id, c.Ref, pin.Ref, cmp.Or(c.RefFrom, c.Config)), id: id, c: c}
+			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), from: cmp.Or(c.RefFrom, c.Config), id: id, c: c}
 		}
 		d.Components[id] = settleRef(c, pin, exists)
 	}

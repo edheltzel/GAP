@@ -277,3 +277,13 @@ func TestProjectNamesErrorNamesFile(t *testing.T) {
 		}
 	}
 }
+
+func TestUserLockRefErrorNamesFile(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	write(t, projectConfigFile(e.project), "[components.util]\nref = \"beta\"\n")
+	_, _, err := effectivePins(e.repo, e.home, e.project, "")
+	if err == nil || !strings.Contains(err.Error(), projectConfigFile(e.project)) {
+		t.Fatalf("error = %v, want %s", err, projectConfigFile(e.project))
+	}
+}
