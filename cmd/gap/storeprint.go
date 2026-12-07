@@ -96,7 +96,12 @@ func checkedStore(dir, tree string) bool {
 	return true
 }
 
+var storePrintProbe func()
+
 func storePrint(dir string) (string, bool) {
+	if storePrintProbe != nil {
+		storePrintProbe()
+	}
 	start := time.Now()
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() {
