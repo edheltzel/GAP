@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"strings"
 )
 
 // applyOverrides layers the user's and the repo's overrides onto the distro.
@@ -123,7 +125,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 			}
 			c, err = parseComponent(id, table)
 			if err != nil {
-				return distro{}, fmt.Errorf("%s: %w", path, err)
+				return distro{}, configFault(path, err)
 			}
 			c.User = true
 			c.Config = path
@@ -170,52 +172,53 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				}
 				sort.Strings(names)
 				c.Skills, c.Named = names, true
+				c.NameFrom = map[string]string{}
+				for _, name := range names {
+					c.NameFrom[name] = path
+				}
 			}
 			if err := applyTargets(&c, table); err != nil {
 				return distro{}, fmt.Errorf("%s: components.%s: %w", path, id, err)
 			}
 		}
 		if ref, ok := table["ref"].(string); ok && ref != "" {
-			c.Ref = ref
+			if ref != c.Ref || !c.RefOverride {
+				c.Ref, c.RefFrom = ref, path
+			}
 			c.RefOverride = true
 		}
 		if skills, ok := table["skills"].(map[string]any); ok {
 			c.SkillSet = maps.Clone(c.SkillSet)
+			c.SkillFrom = maps.Clone(c.SkillFrom)
+			c.AliasFrom = maps.Clone(c.AliasFrom)
 			for name, value := range skills {
-				if len(name) > 0 && name[0] == 0 {
+				if strings.HasPrefix(name, "\x00") {
+					continue
+				}
+				spec, ok := value.(map[string]any)
+				if !ok || emptyTable(spec) {
 					continue
 				}
 				if c.Named && !slices.Contains(c.Skills, name) {
-					return distro{}, fmt.Errorf("%s: skill %s is not in package %s", path, name, id)
+					return distro{}, &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: skill %s is not in package %s", path, name, id)}
 				}
-				spec, ok := value.(map[string]any)
-				if !ok {
+				s, set, err := overrideSkill(c.SkillSet[name], spec, !user && c.User && c.ProjectOnly)
+				if err != nil {
+					return distro{}, &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: package %s skill %s: %s", path, id, name, err)}
+				}
+				_, known := c.SkillSet[name]
+				if !set && (c.Named || known) {
 					continue
 				}
-				s := c.SkillSet[name]
-				if load, ok := spec["load"].(string); ok {
-					switch load {
-					case "always", "listed", "project", "command", "off":
-					default:
-						return distro{}, fmt.Errorf("%s: invalid load %q for %s", path, load, name)
-					}
-					s.Load = load
+				if c.SkillFrom == nil {
+					c.SkillFrom = map[string]string{}
 				}
-				if when, ok := spec["when"].(map[string]any); ok {
-					if files, exists := when["files"]; exists {
-						var ok bool
-						s.WhenFiles, ok = files.([]string)
-						if !ok {
-							return distro{}, fmt.Errorf("%s: %s when.files must be a string array", path, name)
-						}
+				c.SkillFrom[name] = path
+				if s.From != c.SkillSet[name].From {
+					if c.AliasFrom == nil {
+						c.AliasFrom = map[string]string{}
 					}
-				}
-				if raw, set := spec["from"]; set && !user && c.User && c.ProjectOnly {
-					from, ok := raw.(string)
-					if !ok || from == "" {
-						return distro{}, fmt.Errorf("%s: skill %s from must be a nonempty string", path, name)
-					}
-					s.From = from
+					c.AliasFrom[name] = path
 				}
 				if c.SkillSet == nil {
 					c.SkillSet = map[string]skillSpec{}
@@ -224,9 +227,14 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 			}
 		}
 		if err := validateUtilityLoads(c); err != nil {
-			return distro{}, fmt.Errorf("%s: %w", path, err)
+			return distro{}, configFault(path, err)
 		}
-		if path != c.Config && !slices.Contains(c.Overrides, path) && !reflect.DeepEqual(before, c) {
+		if c.RefFrom == path {
+			rest := c
+			rest.Ref, rest.RefOverride = before.Ref, before.RefOverride
+			c.RefOnly = !before.RefOverride && !before.User && !componentChanged(before, rest)
+		}
+		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
 			c.Overrides = append(slices.Clone(c.Overrides), path)
 		}
 		d.Components[id] = c
@@ -234,11 +242,132 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 	return d, nil
 }
 
+// overrideSkill applies one skill table. A table that sets nothing, including an
+// empty [components.<id>.skills.<name>], is not an override. A load, when.files, or
+// from that already matches is not an override either. rename is true only for the
+// project file of a project-scoped package, the one layer that can set from.
+func overrideSkill(s skillSpec, spec map[string]any, rename bool) (skillSpec, bool, error) {
+	set := false
+	if raw, present := spec["load"]; present {
+		load, ok := raw.(string)
+		if !ok {
+			return skillSpec{}, false, errors.New("load must be always, listed, project, command, or off")
+		}
+		switch load {
+		case "always", "listed", "project", "command", "off":
+		default:
+			return skillSpec{}, false, errors.New("load must be always, listed, project, command, or off")
+		}
+		if sameLoad(load, s.Load) {
+			load = s.Load
+		}
+		if load != s.Load {
+			s.Load = load
+			set = true
+		}
+	}
+	if when, ok := spec["when"].(map[string]any); ok {
+		if files, exists := when["files"]; exists {
+			list, ok := files.([]string)
+			if !ok {
+				return skillSpec{}, false, errors.New("when.files must be a string array")
+			}
+			if !slices.Equal(list, s.WhenFiles) {
+				s.WhenFiles = list
+				set = true
+			}
+		}
+	}
+	if raw, present := spec["from"]; present && rename {
+		from, ok := raw.(string)
+		if !ok || from == "" {
+			return skillSpec{}, false, errors.New("from must be a nonempty string")
+		}
+		if from != s.From {
+			s.From = from
+			set = true
+		}
+	}
+	return s, set, nil
+}
+
+func lockMismatch(c component, pin lockEntryM1) bool {
+	return pin.Commit != "" && (c.RefOverride || c.User) && c.Ref != pin.Ref
+}
+
+func settleRef(c component, pin lockEntryM1, pinned bool) component {
+	if !pinned || c.RefFrom == "" {
+		return c
+	}
+	if c.Ref != pin.Ref {
+		if c.RefOverride && c.RefFrom != c.Config && !slices.Contains(c.Overrides, c.RefFrom) {
+			c.Overrides = append(slices.Clone(c.Overrides), c.RefFrom)
+		}
+		return c
+	}
+	if c.RefOnly {
+		c.Overrides = slices.DeleteFunc(slices.Clone(c.Overrides), func(p string) bool { return p == c.RefFrom })
+	}
+	c.RefOverride, c.RefFrom, c.RefOnly = false, "", false
+	return c
+}
+
+func sameLoad(a, b string) bool {
+	plain := func(s string) bool { return s == "" || s == "listed" || s == "always" }
+	return a == b || plain(a) && plain(b)
+}
+
+func emptyTable(table map[string]any) bool {
+	for key, value := range table {
+		if strings.HasPrefix(key, "\x00") {
+			continue
+		}
+		if sub, ok := value.(map[string]any); !ok || !emptyTable(sub) {
+			return false
+		}
+	}
+	return true
+}
+
+func skillSettingsOf(c component) map[string]skillSpec {
+	out := map[string]skillSpec{}
+	for name, spec := range c.SkillSet {
+		if spec.Load != "" || len(spec.WhenFiles) > 0 || spec.From != "" {
+			out[name] = spec
+		}
+	}
+	return out
+}
+
+func componentChanged(a, b component) bool {
+	askill, bskill := skillSettingsOf(a), skillSettingsOf(b)
+	a.SkillSet, b.SkillSet = nil, nil
+	a.SkillFrom, b.SkillFrom = nil, nil
+	a.NameFrom, b.NameFrom = nil, nil
+	a.AliasFrom, b.AliasFrom = nil, nil
+	a.RefOverride, b.RefOverride = false, false
+	a.RefFrom, b.RefFrom = "", ""
+	a.RefOnly, b.RefOnly = false, false
+	return !reflect.DeepEqual(a, b) || !reflect.DeepEqual(askill, bskill)
+}
+
+type skillSettingError struct{ msg string }
+
+func (e *skillSettingError) Error() string { return e.msg }
+
+func configFault(path string, err error) error {
+	var bad *skillSettingError
+	if errors.As(err, &bad) {
+		return &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: %s", path, err)}
+	}
+	return fmt.Errorf("%s: %w", path, err)
+}
+
 func validateUtilityLoads(c component) error {
 	if c.User {
 		for name, spec := range c.SkillSet {
 			if spec.Load == "project" {
-				return fmt.Errorf("package %s: skill %s cannot use project load; packages you add install under home", c.ID, name)
+				return &skillSettingError{fmt.Sprintf("package %s: skill %s cannot use project load; packages you add install under home", c.ID, name)}
 			}
 		}
 	}

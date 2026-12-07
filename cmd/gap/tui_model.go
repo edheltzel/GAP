@@ -257,7 +257,11 @@ func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loa
 	for _, p := range list {
 		v := projectInventory(home, repoRoot, p, stores)
 		var fix *lockRepairError
-		if root := canonicalRoot(p.Root); root != here && errors.As(v.Err, &fix) {
+		root := canonicalRoot(p.Root)
+		if errors.As(v.Err, &fix) && (fix.from == projectConfigFile(root) || fix.from == projectConfigFile(p.Root)) {
+			fix.from = ""
+		}
+		if root != here && errors.As(v.Err, &fix) {
 			fix.dir = p.Root
 			if top, err := gitRoot(p.Root); err == nil && canonicalRoot(top) != root {
 				if fix.c.User {

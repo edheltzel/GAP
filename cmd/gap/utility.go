@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -729,12 +730,27 @@ func listUtilities() error {
 }
 
 func addProjectOverrides(items []itemRow, home, repoRoot, projectRoot string) error {
-	d, _, err := registeredPins(repoRoot, home)
+	d, lk, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err
 	}
 	if d, err = mergeProjectOverrides(d, repoRoot, projectRoot, "", nil); err != nil {
 		return err
+	}
+	for _, id := range sortedIDs(d.Components) {
+		pin, pinned := lk.Components[id]
+		c := settleRef(d.Components[id], pin, pinned)
+		d.Components[id] = c
+		if !pinned || c.Disabled || lockMismatch(c, pin) {
+			continue
+		}
+		dir := storePath(home, id, pin.Commit)
+		if state, err := gapStoreCheck(context.Background(), dir, pin.Tree); err != nil || state != storeOK {
+			continue
+		}
+		if _, err := applyManifest(c, dir); err != nil {
+			return err
+		}
 	}
 	for i := range items {
 		if c, ok := d.Components[items[i].ID]; ok {
