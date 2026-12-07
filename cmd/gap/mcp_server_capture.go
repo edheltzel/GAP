@@ -15,123 +15,192 @@ import (
 )
 
 func gapCaptureStore(ctx context.Context, home, dir, scratch, commit, tree string) (checkout, state string, err error) {
+	path, state, root, err := gapCaptureCheckout(ctx, home, dir, scratch, commit, tree)
+	if root != nil {
+		root.Close()
+	}
+	return path, state, err
+}
+
+func gapCaptureCheckout(ctx context.Context, home, dir, scratch, commit, tree string) (checkout, state string, root *os.Root, err error) {
 	if e := gapKnownParent(home, dir); e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	base, e := os.OpenRoot(home)
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	defer base.Close()
 	rel, e := gapRelative(home, dir)
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	st, e := base.Lstat(rel)
 	if os.IsNotExist(e) {
-		return "", storeMissing, nil
+		return "", storeMissing, nil, nil
 	}
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	if !st.IsDir() || !isHexLen(commit, 40) {
-		return "", storeChanged, nil
+		return "", storeChanged, nil, nil
 	}
 	src, e := base.OpenRoot(rel)
 	if e != nil {
-		return captureFailure(captureReadError(e))
+		fail, failed, cause := captureFailure(captureReadError(e))
+		return fail, failed, nil, cause
 	}
 	defer src.Close()
 	opened, e := src.Stat(".")
 	if e != nil {
-		return captureFailure(captureReadError(e))
+		fail, failed, cause := captureFailure(captureReadError(e))
+		return fail, failed, nil, cause
 	}
 	if !os.SameFile(st, opened) {
-		return "", storeChanged, nil
+		return "", storeChanged, nil, nil
 	}
 	for _, name := range []string{".git", ".git/objects"} {
 		st, e := src.Lstat(name)
 		if e != nil && !errors.Is(e, fs.ErrNotExist) {
-			return "", "", e
+			return "", "", nil, e
 		}
 		if e != nil || !st.IsDir() {
 			if _, err := base.Lstat(rel); err != nil {
-				return captureFailure(captureReadError(err))
+				fail, failed, cause := captureFailure(captureReadError(err))
+				return fail, failed, nil, cause
 			}
-			return "", storeChanged, nil
+			return "", storeChanged, nil, nil
 		}
 	}
 	path, e := os.MkdirTemp(scratch, "verified-")
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	if _, e := gapGit(ctx, path, "init", "-q", "--template="); e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	dst, e := os.OpenRoot(path)
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	defer dst.Close()
 	var entries []captureEntry
 	captured, e := gapCaptureEntries(ctx, src, dst, scratch, &entries)
 	if e != nil {
-		return captureFailure(e)
+		fail, failed, cause := captureFailure(e)
+		return fail, failed, nil, cause
 	}
 	private, e := dst.Stat(".")
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
+	}
+	bound, e := os.OpenRoot(path)
+	if e != nil {
+		return "", "", nil, e
+	}
+	openedPrivate, e := bound.Stat(".")
+	if e != nil {
+		bound.Close()
+		return "", "", nil, e
+	}
+	if !os.SameFile(private, openedPrivate) {
+		bound.Close()
+		return "", "", nil, errors.New("private checkout replaced during verification")
 	}
 	defer func() {
-		if err != nil {
+		if err != nil || state != storeOK {
+			bound.Close()
+			root = nil
 			return
 		}
-		current, e := os.Lstat(path)
+		current, e := bound.Stat(".")
 		if e != nil {
-			checkout, state, err = "", "", e
-		} else if !os.SameFile(private, current) {
-			checkout, state, err = "", "", errors.New("private checkout replaced during verification")
+			bound.Close()
+			checkout, state, root, err = "", "", nil, e
+			return
+		}
+		if !os.SameFile(openedPrivate, current) {
+			bound.Close()
+			checkout, state, root, err = "", "", nil, errors.New("private checkout replaced during verification")
 		}
 	}()
-	state, e = verifyCapturedStore(ctx, path, commit, tree)
+	state, e = verifyCapturedStore(ctx, bound, commit, tree)
 	if e != nil {
-		return "", "", e
+		return "", "", nil, e
 	}
 	if state == storeMissing {
-		return "", "", errors.New("private checkout changed during verification")
+		return "", "", nil, errors.New("private checkout changed during verification")
 	}
 	if state != storeOK {
-		return "", state, nil
+		return "", state, nil, nil
 	}
 	current, validation := gapCaptureEntries(ctx, src, nil, scratch, nil)
 	if validation == nil {
 		validation = validateCaptureEntries(ctx, src, entries)
 	}
 	if validation != nil && !errors.Is(validation, errCaptureChanged) {
-		return captureFailure(validation)
+		fail, failed, cause := captureFailure(validation)
+		return fail, failed, nil, cause
 	}
 	live, err := base.Lstat(rel)
 	if os.IsNotExist(err) {
-		return "", storeMissing, nil
+		return "", storeMissing, nil, nil
 	}
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if validation != nil || !os.SameFile(opened, live) || !bytes.Equal(captured, current) {
-		return "", storeChanged, nil
+		return "", storeChanged, nil, nil
 	}
-	return path, storeOK, nil
+	return path, storeOK, bound, nil
 }
 
-func verifyCapturedStore(ctx context.Context, path, commit, tree string) (string, error) {
-	actual, err := gapGit(ctx, path, "rev-parse", "--verify", commit+"^{tree}")
+func verifyCapturedStore(ctx context.Context, root *os.Root, commit, tree string) (string, error) {
+	if missing, err := privateGitMissing(root); err != nil || missing {
+		if missing {
+			return "", errors.New("private checkout metadata missing")
+		}
+		return "", err
+	}
+	actual, err := gapGitAt(ctx, root, "", "rev-parse", "--verify", commit+"^{tree}")
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if err != nil || tree != "" && tree != actual {
-		return storeChanged, ctx.Err()
+		if missing, e := privateGitMissing(root); e != nil || missing {
+			if missing {
+				return "", errors.New("private checkout metadata missing")
+			}
+			return "", e
+		}
+		return storeChanged, nil
 	}
-	if _, err := gapGit(ctx, path, "fsck", "--no-reflogs", "--no-dangling", commit); err != nil {
-		return storeChanged, ctx.Err()
+	if _, err := gapGitAt(ctx, root, "", "fsck", "--no-reflogs", "--no-dangling", commit); err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		if missing, e := privateGitMissing(root); e != nil || missing {
+			if missing {
+				return "", errors.New("private checkout metadata missing")
+			}
+			return "", e
+		}
+		return storeChanged, nil
 	}
-	return gapStoreCheck(ctx, path, actual)
+	return gapStoreCheckRoot(ctx, root, actual)
+}
+
+func privateGitMissing(root *os.Root) (bool, error) {
+	for _, name := range []string{".git", ".git/objects"} {
+		st, err := root.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) || err == nil && !st.IsDir() {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 var errCaptureChanged = errors.New("checkout changed during capture")
@@ -241,7 +310,7 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string, c
 			if e = errors.Join(e, cfg.Close()); e != nil {
 				return e
 			}
-			_, e = gapGit(ctx, dst.Name(), "config", "--no-includes", "--file", cfg.Name(), "--name-only", "--list")
+			_, e = gapGitAt(ctx, dst, "", "config", "--no-includes", "--file", cfg.Name(), "--name-only", "--list")
 			return e
 		}
 		if !strings.HasPrefix(name, ".git/") && gapGitSegment(name) {

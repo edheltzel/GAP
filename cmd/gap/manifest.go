@@ -32,6 +32,11 @@ func hasUtilityManifest(dir string) bool {
 	return err == nil
 }
 
+func hasUtilityManifestRoot(root *os.Root) bool {
+	info, err := root.Lstat(utilityManifestName)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func storeHooks(dir string) (utilityHooks, error) {
 	if !hasUtilityManifest(dir) {
 		return utilityHooks{}, nil
@@ -40,8 +45,27 @@ func storeHooks(dir string) (utilityHooks, error) {
 	return m.Hooks, err
 }
 
+func storeHooksRoot(root *os.Root) (utilityHooks, error) {
+	if !hasUtilityManifestRoot(root) {
+		return utilityHooks{}, nil
+	}
+	m, err := readUtilityManifestRoot(root)
+	return m.Hooks, err
+}
+
 func readUtilityManifest(dir string) (utilityManifest, error) {
 	b, err := readUtilityFile(dir, utilityManifestName)
+	return parseUtilityManifest(dir, b, err, readUtilityFile)
+}
+
+func readUtilityManifestRoot(root *os.Root) (utilityManifest, error) {
+	b, err := readUtilityRoot(root, utilityManifestName)
+	return parseUtilityManifest(root.Name(), b, err, func(_, rel string) ([]byte, error) {
+		return readUtilityRoot(root, rel)
+	})
+}
+
+func parseUtilityManifest(dir string, b []byte, err error, read func(string, string) ([]byte, error)) (utilityManifest, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return utilityManifest{}, fmt.Errorf("%w: no %s at the repo root", errNotUtility, utilityManifestName)
 	}
@@ -84,7 +108,7 @@ func readUtilityManifest(dir string) (utilityManifest, error) {
 		if strings.ContainsAny(name, "/\\") || name == "." || name == ".." {
 			return fail("skill %s is not a plain name", name)
 		}
-		if localSkillDir(dir, name) == "" {
+		if _, err := read(dir, filepath.Join(name, "SKILL.md")); err != nil {
 			return fail("skill %s has no %s/SKILL.md in the repo", name, name)
 		}
 	}
@@ -99,7 +123,7 @@ func readUtilityManifest(dir string) (utilityManifest, error) {
 		if filepath.Ext(clean) != ".md" {
 			return fail("command %s must be a .md file", rel)
 		}
-		if _, err := readUtilityFile(dir, clean); err != nil {
+		if _, err := read(dir, clean); err != nil {
 			return fail("command %s is not a file in the repo: %v", rel, err)
 		}
 	}
@@ -137,6 +161,22 @@ func readUtilityManifest(dir string) (utilityManifest, error) {
 		return fail("declares no skills, commands, hooks, or mcp servers")
 	}
 	return m, nil
+}
+
+func readUtilityRoot(root *os.Root, rel string) ([]byte, error) {
+	f, err := root.Open(filepath.FromSlash(rel))
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", rel)
+	}
+	return io.ReadAll(f)
 }
 
 func readUtilityFile(dir, rel string) ([]byte, error) {

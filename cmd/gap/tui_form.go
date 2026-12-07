@@ -305,9 +305,10 @@ func refConflict(path string) error {
 }
 
 type refSnapshot struct {
-	path string
-	info os.FileInfo
-	data []byte
+	path         string
+	info         os.FileInfo
+	data         []byte
+	modeRepaired bool
 }
 
 func openRefSnapshot(path string) (refSnapshot, *os.File, error) {
@@ -361,7 +362,7 @@ func (s refSnapshot) unchanged() error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if s.info == nil || live == nil || !sameEntryMetadata(s.info, live) {
+	if s.info == nil || live == nil || !s.sameLive(live) {
 		return refConflict(s.path)
 	}
 	if _, ok := statPrint(live); !ok && live.Mode().IsRegular() {
@@ -376,6 +377,13 @@ func (s refSnapshot) unchanged() error {
 	return nil
 }
 
+func (s refSnapshot) sameLive(live os.FileInfo) bool {
+	if s.modeRepaired {
+		return os.SameFile(s.info, live) && s.info.Mode() == live.Mode() && s.info.Size() == live.Size() && s.info.ModTime().Equal(live.ModTime())
+	}
+	return sameEntryMetadata(s.info, live)
+}
+
 func readRefFile(path string) ([]byte, error) {
 	s, err := readRefSnapshot(path)
 	if err != nil {
@@ -384,62 +392,74 @@ func readRefFile(path string) ([]byte, error) {
 	return s.data, s.unchanged()
 }
 
-func compareRefFile(path string, expected []byte) (refSnapshot, error) {
+func compareRefFile(path string, expected []byte) (*refSnapshot, error) {
 	s, err := readRefSnapshot(path)
 	if err == nil && ((s.data == nil) != (expected == nil) || !bytes.Equal(s.data, expected)) {
 		err = refConflict(path)
 	}
-	return s, err
+	return &s, err
 }
 
 func writeRefFile(path string, expected []byte, replacement string, sigs <-chan os.Signal, validate func() error) error {
 	return writeStaged(path, replacement, func(tmp string) error {
-		return commitRefFile(tmp, path, expected, sigs, validate)
+		f, err := os.OpenFile(tmp, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return commitRefFile(f, path, expected, sigs, validate)
 	})
 }
 
-func (s refSnapshot) matchStageMode(tmp string) error {
+func (s *refSnapshot) matchStageMode(f *os.File) error {
 	if s.info == nil {
 		return nil
 	}
-	stage, err := os.Lstat(tmp)
+	stage, err := os.Lstat(f.Name())
 	if err != nil {
 		return err
 	}
 	if !stage.Mode().IsRegular() {
-		return refConflict(tmp)
+		return refConflict(f.Name())
 	}
 	mode := s.info.Mode().Perm()
 	if stage.Mode().Perm() == mode {
 		return nil
 	}
-	f, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
+	if err := f.Chmod(mode); err != nil {
 		return err
 	}
-	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	if !os.SameFile(stage, opened) {
-		return refConflict(tmp)
+	if !os.SameFile(stage, opened) || opened.Mode().Perm() != mode {
+		return refConflict(f.Name())
 	}
-	return f.Chmod(mode)
-}
-
-func commitRefFile(tmp, path string, expected []byte, sigs <-chan os.Signal, validate func() error) error {
-	s, err := compareRefFile(path, expected)
+	repaired, err := os.Lstat(s.path)
 	if err != nil {
 		return err
 	}
-	if err := s.matchStageMode(tmp); err != nil {
+	if !os.SameFile(s.info, repaired) || repaired.Mode().Perm() != mode {
+		return refConflict(s.path)
+	}
+	s.info = repaired
+	s.modeRepaired = true
+	return nil
+}
+
+func commitRefFile(stage *os.File, path string, expected []byte, sigs <-chan os.Signal, validate func() error) error {
+	s, err := compareRefFile(path, expected)
+	if err != nil {
 		return err
 	}
 	if validate != nil {
 		if err := validate(); err != nil {
 			return err
 		}
+	}
+	if err := s.matchStageMode(stage); err != nil {
+		return err
 	}
 	if err := s.unchanged(); err != nil {
 		return err
@@ -449,7 +469,7 @@ func commitRefFile(tmp, path string, expected []byte, sigs <-chan os.Signal, val
 		activeProgress.stop()
 		return errors.New("interrupted before saving the locked ref")
 	default:
-		return os.Rename(tmp, path)
+		return os.Rename(stage.Name(), path)
 	}
 }
 
@@ -508,7 +528,12 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		return err
 	}
 	dir := refSavePath(home)
-	if e = commitRefFile(filepath.Join(dir, "gap.toml"), path, originalConfig, sigs, nil); e != nil {
+	configStage, e := os.OpenFile(filepath.Join(dir, "gap.toml"), os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if e != nil {
+		return errors.Join(e, finishRefSave(dir))
+	}
+	defer configStage.Close()
+	if e = commitRefFile(configStage, path, originalConfig, sigs, nil); e != nil {
 		return errors.Join(e, finishRefSave(dir))
 	}
 	markMutated()
@@ -516,13 +541,19 @@ func saveSelectedPin(home, id, repo, old, ref string, prev, pin lockEntryM1, bef
 		e = beforeLock()
 	}
 	if e == nil {
-		e = commitRefFile(filepath.Join(dir, "gap.lock"), lockPath, originalLock, sigs, func() error {
-			cfg, err := compareRefFile(path, []byte(next))
-			if err != nil {
-				return err
-			}
-			return cfg.unchanged()
-		})
+		lockStage, err := os.OpenFile(filepath.Join(dir, "gap.lock"), os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			e = err
+		} else {
+			defer lockStage.Close()
+			e = commitRefFile(lockStage, lockPath, originalLock, sigs, func() error {
+				cfg, err := compareRefFile(path, []byte(next))
+				if err != nil {
+					return err
+				}
+				return cfg.unchanged()
+			})
+		}
 	}
 	if e != nil {
 		return errors.Join(e, j.abort(home, held))

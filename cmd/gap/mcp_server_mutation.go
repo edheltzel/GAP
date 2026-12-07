@@ -149,7 +149,7 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 	}
 	dir, err := gapJournal(req.Home, false)
 	if err != nil && !os.IsNotExist(err) {
-		return r.fail(codeIO, pending)
+		return r.fail(codeIO, pending && markerErr == nil)
 	}
 	if dir != nil {
 		defer dir.Close()

@@ -941,7 +941,9 @@ func writeStagedAt(path, tmp, text string, commit func(string) error) error {
 	return err
 }
 
-func stageText(path, tmp, text string) (result error) {
+var stageText = realStageText
+
+func realStageText(path, tmp, text string) (result error) {
 	info, err := os.Lstat(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err

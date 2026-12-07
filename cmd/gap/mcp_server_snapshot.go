@@ -35,36 +35,61 @@ func (p gapProject) packageViews(ctx context.Context, scratch string, filter ...
 		var uninst string
 		if v.pin.Commit != "" {
 			dir := storePath(p.Home, id, v.pin.Commit)
+			var verified *os.Root
 			if e = gapKnownParent(p.Home, dir); e != nil {
 				v.state = storeChanged
 			} else if scratch != "" {
-				dir, v.state, e = gapCaptureStore(ctx, p.Home, dir, scratch, v.pin.Commit, v.pin.Tree)
+				dir, v.state, verified, e = gapCaptureCheckout(ctx, p.Home, dir, scratch, v.pin.Commit, v.pin.Tree)
 			} else {
 				v.state, e = gapStoreCheck(ctx, dir, v.pin.Tree)
 			}
 			if ctx.Err() != nil {
+				if verified != nil {
+					verified.Close()
+				}
 				return nil, ctx.Err()
 			}
 			if e != nil {
+				if verified != nil {
+					verified.Close()
+				}
 				if scratch != "" {
 					return nil, e
 				}
 				v.state = storeChanged
 			}
 			if v.state == storeOK {
-				c, e = applyManifest(c, dir)
+				if verified != nil {
+					c, e = applyManifestRoot(c, verified)
+				} else {
+					c, e = applyManifest(c, dir)
+				}
 				if e != nil {
+					if verified != nil {
+						verified.Close()
+					}
 					return nil, e
 				}
 				c.Store = dir
 				v.component = c
 				if c.Manifest {
-					h, e := storeHooks(dir)
+					var h utilityHooks
+					if verified != nil {
+						h, e = storeHooksRoot(verified)
+					} else {
+						h, e = storeHooks(dir)
+					}
 					if e != nil {
+						if verified != nil {
+							verified.Close()
+						}
 						return nil, e
 					}
 					uninst = h.Uninstall
 				}
+			}
+			if verified != nil {
+				verified.Close()
 			}
 			if scratch != "" && dir != "" && e == nil && v.state == storeOK {
 				if e := os.RemoveAll(dir); e != nil {

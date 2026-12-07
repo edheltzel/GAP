@@ -253,7 +253,13 @@ func TestMCPServerProjectAddKeepsRegistrationAndAlias(t *testing.T) {
 	c := gapChanges{plan: &plan, scratch: base, targets: map[string]bool{}}
 	dir := t.TempDir()
 	writeUtilityRepo(t, dir, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\"]\n")
-	if _, e := c.projectAdd(t.Context(), p, component{ID: "demo", Repo: "github.com/example/demo", Ref: "HEAD"}, gapManageInput{Skills: []string{"alias"}, Agents: []string{"claude-code"}}, dir, lockEntryM1{Ref: "HEAD"}, stateFile{}); e != nil {
+	commit, tree := commitAll(t, dir)
+	verified, e := os.OpenRoot(dir)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer verified.Close()
+	if _, e := c.projectAdd(t.Context(), p, component{ID: "demo", Repo: "github.com/example/demo", Ref: "HEAD"}, gapManageInput{Skills: []string{"alias"}, Agents: []string{"claude-code"}}, dir, verified, lockEntryM1{Ref: "HEAD", Commit: commit, Tree: tree}, stateFile{}); e != nil {
 		t.Fatal(e)
 	}
 	for _, s := range plan.Steps {

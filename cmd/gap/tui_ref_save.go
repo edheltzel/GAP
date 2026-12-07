@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 type refSave struct {
@@ -147,6 +148,11 @@ func (j refSave) rollback(home string, held *os.File) error {
 		return err
 	}
 	return writeStagedAt(path, tmp, restore, func(stage string) error {
-		return commitRefFile(stage, path, live, nil, lock.unchanged)
+		f, err := os.OpenFile(stage, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		return commitRefFile(f, path, live, nil, lock.unchanged)
 	})
 }

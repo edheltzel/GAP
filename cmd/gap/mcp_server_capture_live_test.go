@@ -40,8 +40,9 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 				trigger := "fsck"
 				if which == "private before fsck" {
 					trigger = "rev-parse"
+					move = "rm -rf .git"
 				}
-				if which == "private checkout" || which == "private before fsck" {
+				if which == "private checkout" {
 					move = "mv \"$PWD\" " + shellQuote(filepath.Join(scratch, "moved-checkout"))
 				}
 				shim := filepath.Join(t.TempDir(), "git")
@@ -61,9 +62,13 @@ func TestMCPServerCaptureDisappearance(t *testing.T) {
 				if err != nil || state != storeMissing || readString(t, filepath.Join(scratch, "moved-root", "file")) != "tracked" {
 					t.Fatalf("missing live root: %s, %v", state, err)
 				}
-			case "private checkout", "private before fsck":
+			case "private checkout":
 				if err == nil || state != "" || readString(t, filepath.Join(scratch, "moved-checkout", "file")) != "tracked" {
 					t.Fatalf("missing private checkout: %s, %v", state, err)
+				}
+			case "private before fsck":
+				if err == nil || state != "" {
+					t.Fatalf("missing private metadata: %s, %v", state, err)
 				}
 			default:
 				if !os.IsPermission(err) || state != "" {

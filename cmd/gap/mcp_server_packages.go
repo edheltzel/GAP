@@ -90,10 +90,11 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		}
 		dir := ""
 		reused := false
+		var verified *os.Root
 		if !latest {
 			var st string
 			var e error
-			dir, st, e = gapCaptureStore(ctx, p.Home, storePath(p.Home, id, pin.Commit), scratch, pin.Commit, pin.Tree)
+			dir, st, verified, e = gapCaptureCheckout(ctx, p.Home, storePath(p.Home, id, pin.Commit), scratch, pin.Commit, pin.Tree)
 			if e != nil {
 				return e
 			}
@@ -102,8 +103,15 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			}
 			reused = st == storeOK
 			if !reused {
+				if verified != nil {
+					verified.Close()
+					verified = nil
+				}
 				dir = ""
 			}
+		}
+		if verified != nil {
+			defer verified.Close()
 		}
 		if dir == "" {
 			dir, err = os.MkdirTemp(scratch, "package-")
@@ -157,7 +165,9 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 			})
 		}
 		if in.Operation == "add" {
-			c, err = changes.projectAdd(ctx, p, c, in, dir, pin, state)
+			c, err = changes.projectAdd(ctx, p, c, in, dir, verified, pin, state)
+		} else if verified != nil {
+			c, err = applyManifestRoot(c, verified)
 		} else {
 			c, err = applyManifest(c, dir)
 		}
@@ -253,7 +263,10 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						prior.Path = previous[key]
 						if prior.Path == "" {
 							captured, st, e := gapCaptureStore(ctx, p.Home, key, scratch, priorPin.Commit, priorPin.Tree)
-							if e != nil || st != storeOK {
+							if e != nil {
+								return &axiError{Code: codeIO, Message: "Previous store could not be read for drift verification."}
+							}
+							if st != storeOK {
 								return &axiError{Code: codeChanged, Message: "Previous store is unavailable for drift verification."}
 							}
 							prior.Path = captured
@@ -375,14 +388,27 @@ func gapRendered(ctx context.Context, scratch, src string, e manifestEntry, name
 	budget, _ := ctx.Value(gapRenderKey{}).(*gapRenderBudget)
 	return stage, renderSkill(src, stage, renderOpts{Eve: d.Eve, Rename: rename, Quiet: true, budget: budget})
 }
-func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput, dir string, pin lockEntryM1, state stateFile) (component, error) {
+func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item component, in gapManageInput, dir string, verified *os.Root, pin lockEntryM1, state stateFile) (component, error) {
 	id := item.ID
 	var manifest []string
-	if hasUtilityManifest(dir) {
-		m, err := readUtilityManifest(dir)
-		if err != nil {
-			return component{}, err
+	var present bool
+	var m utilityManifest
+	var err error
+	if verified != nil {
+		present = hasUtilityManifestRoot(verified)
+		if present {
+			m, err = readUtilityManifestRoot(verified)
 		}
+	} else {
+		present = hasUtilityManifest(dir)
+		if present {
+			m, err = readUtilityManifest(dir)
+		}
+	}
+	if err != nil {
+		return component{}, err
+	}
+	if present {
 		manifest = m.Skills
 	}
 	sel := addSelection{names: in.Skills, agents: in.Agents, copy: in.Copy, manifest: manifest}
@@ -429,7 +455,11 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	for _, other := range slices.Sorted(maps.Keys(views)) {
 		owners.claimSelected(views[other].component, p.Home, p.Root, p.Root)
 	}
-	candidate, e = validateAddSelection(candidate, dir, p.Root, owners)
+	store := dir
+	if verified != nil {
+		store = verified.Name()
+	}
+	candidate, e = validateAddSelection(candidate, store, p.Root, owners)
 	if e != nil {
 		return component{}, e
 	}

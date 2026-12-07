@@ -213,13 +213,32 @@ func applyTargets(c *component, table map[string]any) error {
 // applyManifest fills a component's skills, commands, and hooks from gap-utility.toml in its pinned store.
 // names in the spec narrows the manifest's skills.
 func applyManifest(c component, store string) (component, error) {
+	root, err := os.OpenRoot(store)
+	if err != nil {
+		if !os.IsNotExist(err) && !c.User {
+			return component{}, err
+		}
+		return applyManifestFrom(c, store, hasUtilityManifest(store), func() (utilityManifest, error) {
+			return readUtilityManifest(store)
+		})
+	}
+	defer root.Close()
+	return applyManifestRoot(c, root)
+}
+
+func applyManifestRoot(c component, root *os.Root) (component, error) {
+	return applyManifestFrom(c, root.Name(), hasUtilityManifestRoot(root), func() (utilityManifest, error) {
+		return readUtilityManifestRoot(root)
+	})
+}
+
+func applyManifestFrom(c component, store string, manifest bool, read func() (utilityManifest, error)) (component, error) {
 	if err := validateUtilityLoads(c); err != nil {
 		return component{}, err
 	}
 	if c.Manifest {
 		return c, nil
 	}
-	manifest := hasUtilityManifest(store)
 	if (manifest || c.User) && (c.Install != "" || c.Doctor != "") {
 		return component{}, fmt.Errorf("package %s: install and doctor belong in the repo's %s, not in its spec", c.ID, utilityManifestName)
 	}
@@ -229,7 +248,7 @@ func applyManifest(c component, store string) (component, error) {
 		}
 		return c, nil
 	}
-	m, err := readUtilityManifest(store)
+	m, err := read()
 	if err != nil {
 		return component{}, fmt.Errorf("package %s: %w", c.ID, err)
 	}
