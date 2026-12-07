@@ -110,6 +110,7 @@ type lineState struct {
 	fence  fence
 	items  []listItem
 	para   bool
+	quotes int
 	opened bool
 }
 
@@ -230,10 +231,18 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	}
 	if content, ok := afterColumn(line, st.column()); ok && !blank && !(opened && empty) {
 		width, rest := measure(content)
-		if width > 3 {
+		depth, indent, inner := quoteStrip(rest)
+		switch {
+		case width > 3:
 			st.para = para
-		} else {
-			st.para = rest != "" && !thematicBreak(rest) && !htmlBlockStart(rest) && !(para && setextEquals(rest)) && !emptyQuote(rest)
+		case depth > 0 && inner == "":
+		case para && depth < st.quotes:
+			st.para = !thematicBreak(rest) && !htmlBlockStart(rest)
+		case indent > 3:
+			st.para, st.quotes = para || inner != "", depth
+		default:
+			st.para = inner != "" && !thematicBreak(inner) && !htmlBlockStart(inner) && !(para && setextEquals(inner))
+			st.quotes = depth
 		}
 	}
 	return false, "", false
@@ -553,14 +562,15 @@ func setextEquals(rest string) bool {
 	return strings.Trim(strings.TrimRight(rest, " \t"), "=") == ""
 }
 
-func emptyQuote(rest string) bool {
-	if !strings.HasPrefix(rest, ">") {
-		return false
-	}
+func quoteStrip(rest string) (depth, indent int, inner string) {
 	for strings.HasPrefix(rest, ">") {
-		_, rest = measure(rest[1:])
+		width, next := measure(rest[1:])
+		depth, indent, rest = depth+1, max(width-1, 0), next
+		if indent > 3 {
+			break
+		}
 	}
-	return rest == ""
+	return depth, indent, rest
 }
 
 func blankLine(line string) bool {
