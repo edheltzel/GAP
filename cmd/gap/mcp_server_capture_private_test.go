@@ -20,7 +20,7 @@ func TestMCPServerPrivateGitLossIsIO(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, which := range []string{"rev-parse", "fsck"} {
+	for _, which := range []string{"rev-parse", "fsck", "ls-tree"} {
 		t.Run(which, func(t *testing.T) {
 			shim := filepath.Join(t.TempDir(), "git")
 			write(t, shim, "#!/bin/sh\n"+shellQuote(git)+" \"$@\" || exit $?\nfor arg do\n if [ \"$arg\" = "+which+" ]; then rm -rf .git || exit 1; fi\ndone\n")
