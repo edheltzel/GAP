@@ -823,6 +823,29 @@ func TestFindOnlyPolicyInDisabledProjectSkipsIndex(t *testing.T) {
 	}
 }
 
+func TestFindScopeStaleSurvivesPartialBuild(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	e.sync(t)
+	d, pins := e.pins(t)
+	d.Components = maps.Clone(d.Components)
+	tools := d.Components["tools"]
+	tools.Store = ""
+	d.Components["tools"] = tools
+	known := map[string]bool{"docs": true, "tools": true}
+	if _, err := buildIndex(e.home, e.project, nil, indexView{d: d, pins: pins}, e.emb, known); err != nil {
+		t.Fatal(err)
+	}
+	partial := d
+	partial.Components = maps.Clone(d.Components)
+	delete(partial.Components, "tools")
+	if _, err := buildIndex(e.home, e.project, nil, indexView{d: partial, pins: pins, ids: known}, e.emb, known); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.manifest(t).StaleIn[find.ProjectScope(e.project)]; !slices.Equal(got, []string{"tools"}) {
+		t.Fatalf("partial build dropped the skipped package's stale mark: %v", got)
+	}
+}
+
 func TestFindScopeExclusionWithoutSegment(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	e.sync(t)

@@ -435,6 +435,11 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			ids[id] = true
 		}
 		var hidden, staleIn []string
+		for _, id := range m.StaleIn[ps] {
+			if _, placed := local.d.Components[id]; !placed && local.has(id) && !wasHidden[id] {
+				staleIn = append(staleIn, id)
+			}
+		}
 		for _, id := range slices.Sorted(maps.Keys(ids)) {
 			_, placed := local.d.Components[id]
 			hide := wasHidden[id]
