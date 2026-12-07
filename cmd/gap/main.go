@@ -44,7 +44,7 @@ func run(args []string) int {
 	cmd.SilenceErrors = true
 	exitCode = 0
 	if err := cmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		writeHumanError(os.Stderr, err)
 		return 1
 	}
 	return exitCode
@@ -1210,14 +1210,22 @@ var stdin struct {
 // stdinLine shares a reader per os.Stdin so pasted answers survive between prompts.
 // A read without a terminating newline returns no answer, so EOF cannot submit a partial confirmation.
 func stdinLine() string {
+	line, err := stdinAnswer()
+	if err != nil {
+		return ""
+	}
+	return line
+}
+
+func stdinAnswer() (string, error) {
 	if stdin.file != os.Stdin {
 		stdin.file, stdin.reader = os.Stdin, bufio.NewReader(os.Stdin)
 	}
 	line, err := stdin.reader.ReadString('\n')
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return line
+	return line, nil
 }
 
 func confirmReplace(dest, backup string) bool {

@@ -13,6 +13,8 @@ Do not rely on remembered `gap` syntax. Ask the installed binary:
 
 Run every other gap command with `--axi` (TOON) or `--format json`. In that mode gap never reads stdin and prints one result with `ok`, `data` or `output`, and `next_steps`.
 
+`gap search <query>` asks skills.sh and prints a `gap add` line per skill. `gap search` with no query, or `gap search --packages`, lists the known packages in `catalog.toml`.
+
 On failure, read `error`:
 
 - `INTERACTION_REQUIRED`: a person must decide. Run `retry_cmd` only when its added flag is what the user asked for; otherwise ask the user.

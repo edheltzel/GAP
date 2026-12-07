@@ -131,11 +131,11 @@ func newFindEnv(t *testing.T, toolsExtra string) *findEnv {
 
 func (e *findEnv) sync(t *testing.T) {
 	t.Helper()
-	captureStd(t, func() {
-		if code := run([]string{"sync", "--yes"}); code != 0 {
-			t.Errorf("sync exit %d", code)
-		}
-	})
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"sync", "--yes"}) })
+	if code != 0 {
+		t.Errorf("sync exit %d\n%s%s", code, stdout, stderr)
+	}
 	if t.Failed() {
 		t.FailNow()
 	}
@@ -649,6 +649,47 @@ func TestUnresolvedGlobalViewStillIndexesTheProject(t *testing.T) {
 	}
 	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-todo"}) {
 		t.Fatalf("project sees %v", got)
+	}
+}
+
+func TestReindexKeepsRecordedSkillWithOneUsableCopy(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\nagents = [\"claude-code\", \"pi\"]\ncopy = true\n")
+	e.sync(t)
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("both copies installed, indexed %v", got)
+	}
+	stores := newStoreCache()
+	global := globalView(e.repo, e.home, stores)
+	d, lk, err := effectivePinsWith(e.repo, e.home, e.project, "", stores)
+	if err != nil || global == nil {
+		t.Fatalf("resolved views: global %v err %v", global != nil, err)
+	}
+	local := indexView{d: d, pins: lk.Components}
+	registered, _, err := registeredPins(e.repo, e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for id := range registered.Components {
+		known[id] = true
+	}
+	if err := os.RemoveAll(filepath.Join(e.home, ".agents", "skills", "do-todo")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildIndex(e.home, e.project, global, local, e.emb, nil, known); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review", "do-todo"}) {
+		t.Fatalf("one usable copy dropped the recorded skill: %v", got)
+	}
+	if err := os.RemoveAll(filepath.Join(e.home, ".claude", "skills", "do-todo")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := buildIndex(e.home, e.project, global, local, e.emb, nil, known); err != nil {
+		t.Fatal(err)
+	}
+	if got := indexedSkills(t, e.home, e.project); !slices.Equal(got, []string{"do-review"}) {
+		t.Fatalf("all copies absent, indexed %v", got)
 	}
 }
 

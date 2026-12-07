@@ -58,7 +58,7 @@ func fangOptions(root *cobra.Command) []fang.Option {
 				printArgError(out, missing)
 				return
 			}
-			fmt.Fprintln(w, err)
+			writeHumanError(w, err)
 		}),
 	}
 	if v := displayVersion(); v != "" {
@@ -154,7 +154,9 @@ Package   a repo gap installs at a locked version; it can hold skills, commands,
 
 gap update moves packages to newer commits. gap self-update updates the gap program
 itself. The two are unrelated.
-New here? Run gap sync, then gap status. Plain gap opens the TUI. More: gap help concepts`,
+New here? Run gap search, then gap add -g owner/repo. gap sync publishes the policy
+after that. Plain gap opens the TUI. More: gap help concepts
+gap reindex rebuilds the local index that gap find searches.`,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -205,7 +207,7 @@ var commandGroups = []struct {
 }{
 	{"start", "get started", []string{"sync", "status", "tui", "add"}},
 	{"manage", "manage", []string{"update", "remove", "check", "pin", "restore"}},
-	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "find", "axi", "describe"}},
+	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "find", "reindex", "axi", "describe"}},
 	{"setup", "setup", []string{"init", "completion", "self-update", "uninstall"}},
 }
 
@@ -222,6 +224,7 @@ Package   a git repo or local folder gap installs at a locked version. It can ho
           commands, hooks, and MCP servers. Without a gap-utility.toml, gap add can read a
           repo's .claude-plugin/plugin.json to find the skills it offers. gap.toml lists the
           default packages; gap add adds yours.
+          In the files, ` + "`components` and `utilities` mean package" + `, and ` + "`gap-utility.toml` is the package file" + `.
 
 The default set is this GAP checkout: global/AGENTS.md, global/commands/*.md, and gap.toml.
 The lock records the exact commit each package installs, its locked version: gap.lock for
@@ -332,7 +335,7 @@ func statusCmd() *cobra.Command {
 	return readOnly(&cobra.Command{
 		Use:     "status",
 		Example: "  gap status",
-		Short:   "Show each package's locked version, store, and skill drift. Writes nothing",
+		Short:   "Show each package's locked version, store, and skill drift (an installed skill that differs from the locked version). Writes nothing",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			err := statusAll()
@@ -457,21 +460,25 @@ func addCmd() *cobra.Command {
 		Long: `add installs skills from any git repository or local folder, with the same flags as
 npx skills add. It records the repo in ~/.config/gap/gap.toml, locks it in
 ~/.config/gap/gap.lock, and installs the skills you pick. A repo with a gap-utility.toml
-also installs its commands, MCP servers, and hooks; a hook asks before it runs unless the
-repo is listed under [trust] repos in ~/.config/gap/gap.toml.
+(the package file, and optional) also installs its commands, MCP servers, and hooks; a
+hook asks before it runs unless the repo is listed under [trust] repos in
+~/.config/gap/gap.toml. A matching skills.sh copy is kept and adopted; one that differs
+is left alone, and gap restore replaces it with the locked copy.
 
-Sources:
+  Sources:
   owner/repo, owner/repo/path, owner/repo@skill, owner/repo@v1.2.3, owner/repo#ref[@skill],
   GitHub, GitLab, and Azure Repos URLs (a tree URL picks the ref and path), git@host:path,
-  ssh:// and https:// git URLs, and a local folder inside a git repository.
+  ssh:// and https:// git URLs, and a local folder inside a git repository, locked at its
+    current commit.
   Download, well-known, and Notion sources are refused.
 
-Scope:
+  Scope:
   project (default, -p, --local)  skills go to <repo>/.agents/skills of the repo you run it
-                                  in, recorded with load = "project" in ~/.config/gap/gap.toml
-                                  and with the selection in that repo's .gap/gap.toml.
-  global (-g)                     skills go to ~/.agents/skills.
-  Without -g, -p, or -y, gap asks. Each agent outside .agents/skills gets a symlink to that
+                                    in, recorded with load = "project" in ~/.config/gap/gap.toml
+                                    and with the selection in that repo's .gap/gap.toml.
+  global (-g)                     skills go to ~/.agents/skills. A default package instead
+                                    copies into both ~/.agents/skills and ~/.claude/skills.
+    Without -g, -p, or -y, gap asks. Each agent outside .agents/skills gets a symlink to that
   copy, or a copy of its own with --copy. gap sync keeps every copy current.
 
 Commands, hooks, and MCP servers are machine-wide in both scopes. gap remove <id>
@@ -492,7 +499,7 @@ removes the package everywhere, including every project copy.`,
 	flags.BoolP("global", "g", false, "install for every project, under home")
 	flags.BoolP("project", "p", false, "install into the current repo (the default)")
 	flags.Bool("local", false, "same as --project")
-	flags.BoolP("yes", "y", false, "install without prompts")
+	flags.BoolP("yes", "y", false, "-y installs every skill in the source, without prompts")
 	flags.BoolP("list", "l", false, "list the source's skills and exit")
 	flags.Bool("all", false, "every skill to every agent, without prompts")
 	flags.StringSliceP("agent", "a", nil, "agents to install to, space-separated or repeated (e.g. -a claude-code codex); '*' for all")
@@ -565,7 +572,7 @@ func removeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "remove <id>",
 		Example:           "  gap remove my-skills",
-		Short:             "Remove a package you added: run its uninstall hook, move its files to ~/.gap/backups",
+		Short:             "Remove a package you added, and every skill it installed, from every project: run its uninstall hook, move its files to ~/.gap/backups. To drop one skill, edit its names instead",
 		Args:              requireArg(argError{cmd: "gap remove", arg: "<id>", usage: "<id>", example: "my-skills"}, nil),
 		ValidArgsFunction: completeIDs(true, ""),
 		RunE:              func(cmd *cobra.Command, args []string) error { return finish(removeUtility(args[0])) },
@@ -595,19 +602,24 @@ on a terminal. ~/.gap/store, state.json, published.json, and the search index an
 }
 
 func searchCmd() *cobra.Command {
-	return readOnly(&cobra.Command{
+	var packages bool
+	cmd := readOnly(&cobra.Command{
 		Use:     "search [query]",
-		Example: "  gap search\n  gap search review",
-		Short:   "Search the package catalog",
-		Args:    cobra.MaximumNArgs(1),
+		Example: "  gap search\n  gap search \"web design\"\n  gap search --packages review",
+		Short:   "Search the skill index for a skill to add",
+		Long: `search asks skills.sh for skills matching the query and prints a gap add line for
+each one. With no query, or with --packages, it searches the package catalog in
+catalog.toml instead.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if agentMode() {
-				return searchAgent(args)
+				return searchAgent(args, packages)
 			}
-			exitCode = runSearch(args)
+			exitCode = runSearch(args, packages)
 			return nil
 		},
 	})
+	cmd.Flags().BoolVar(&packages, "packages", false, "search the package catalog in catalog.toml instead of skills.sh")
+	return cmd
 }
 
 func listCmd() *cobra.Command {

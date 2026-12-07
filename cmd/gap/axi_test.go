@@ -413,7 +413,7 @@ func TestAXIValidationErrors(t *testing.T) {
 
 func TestAXISearchAndSource(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	env, _, code := agentRun(t, rootCmd(), "search", "memory", "--format", "json")
+	env, _, code := agentRun(t, rootCmd(), "search", "--packages", "memory", "--format", "json")
 	data, _ := json.Marshal(env.Data)
 	if code != 0 || !strings.Contains(string(data), `"id":"recall"`) {
 		t.Fatalf("search: code %d data %s", code, data)
@@ -496,7 +496,7 @@ func TestAXIDashboard(t *testing.T) {
 		}
 	})
 	_, text, code := agentRun(t, rootCmd(), "axi")
-	if code != 0 || !strings.HasPrefix(text, "command: gap axi\nok: true\n") || !strings.Contains(text, "inspect: axi describe doctor find list mcp search source") || !strings.Contains(text, "gap describe <command> --axi,") {
+	if code != 0 || !strings.HasPrefix(text, "command: gap axi\nok: true\n") || !strings.Contains(text, "inspect: axi describe doctor find list mcp reindex search source") || !strings.Contains(text, "gap describe <command> --axi,") {
 		t.Fatalf("default toon dashboard (%d):\n%s", code, text)
 	}
 	type dash struct {

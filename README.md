@@ -30,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/edheltzel/GAP/master/scripts/instal
 - With Go, use the version required by [go.mod](go.mod), or newer. The piped script clones the repo into a new checkout under `~/.gap/checkouts/`, then builds `gap` with `go install ./cmd/gap`. The binary goes in `GOBIN` if set, otherwise `$(go env GOPATH)/bin`. Each curl install keeps its own checkout, so earlier installs and published documentation links keep their source.
 - Without Go, the script downloads the latest release for macOS or Linux on amd64 or arm64. It checks the archive's SHA-256 against `checksums.txt`, stops on a mismatch, and installs the binary to `~/.local/bin`. It also clones `master` into `~/.gap/checkout`, or fast-forwards that checkout on a later install. This path needs tar and either shasum or sha256sum.
 
-The script checks whether your shell can find the binary's folder. If not, it prints the exact `export PATH=...` line to add to your shell config. Open a new terminal after adding it. Installation writes the binary and source checkout; `gap sync` publishes the policy and installs the selected packages and skills.
+The script checks whether your shell can find the binary's folder. If not, it prints the exact `export PATH=...` line to add to your shell config. Open a new terminal after adding it. Installation writes the binary and source checkout. Next, `gap search` finds a skill and `gap add` installs it; `gap sync` publishes the policy and installs the selected packages and skills.
 
 The script also installs tab completion for the shell in `$SHELL` with `gap completion --install`. It supports bash, zsh, and fish, and skips any other shell without failing the install. Completion covers commands, flags, item ids for `update`, `check`, `restore`, `remove`, and `pin`, the groups for `sync --only` and `--skip`, and `sync --profile` names. Where each shell's file goes:
 
@@ -74,9 +74,9 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap sync --skip <groups>` / `--only <groups>` / `--yes` | Leave groups out, sync only some, or sync without asking. Groups: `policy` or a package id |
 | `gap sync --profile crew` | Prepare project files for cloud agents without fetching packages or writing to the home directory |
 | `gap sync --remove-codex-legacy` | Same, then strip the old policy copy from Codex home's `AGENTS.md`; see [Set up Codex](#set-up-codex-once-per-machine) |
-| `gap status` | Show each package's locked version, its store copy, and drift in its selected skills. With `recall` on `PATH`, also prints `recall: N promotion candidates` (skipped after 5 seconds or on any Recall error). Writes nothing; exits `1` on skill drift or an unpinned, missing, changed, or unreadable source checkout |
+| `gap status` | Show each package's locked version, its store copy, and drift in its selected skills. A missing project-skill folder counts as drift. With `recall` on `PATH`, also prints `recall: N promotion candidates` (skipped after 5 seconds or on any Recall error). Writes nothing; exits `1` on skill drift or an unpinned, missing, changed, or unreadable source checkout |
 | `gap source` | Print the GAP checkout `gap sync` publishes from. Writes nothing |
-| `gap restore [id]` | Back up and replace selected missing or drifted package skills at the locked commit, reusing a verified store copy |
+| `gap restore [id]` | Back up and replace selected drifted package skills at the locked commit, reusing a verified store copy. A global skill whose copies are all absent is skipped; `gap sync` places it |
 | `gap check [id]` | List the commits waiting on each package's ref after its locked version. Changes no locked version; `gap status` shows the counts from the last check as `new=N`. See [Update packages](#update-packages) |
 | `gap pin <id>@<ref>` | Resolve a default package's branch, tag, or commit and write it to GAP's `gap.lock` |
 | `gap doctor` | Run configured package doctors and report which harness commands are on `PATH` |
@@ -84,7 +84,7 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap update [id]` | Move one package, or every package without `pin = true` when the id is omitted, to the newest commit on its ref. A default package's new locked version goes to `gap.lock` for a PR; a package you added installs right away. Does not update `gap` itself. See [Update packages](#update-packages) |
 | `gap remove <id>` | Remove a package you added and its recorded installations. Default packages cannot be removed; `enabled = false` leaves one out. See [Add a package](#add-a-package) |
 | `gap uninstall [--yes] [--dry-run]` | Preview and remove recorded installations. See [Install `gap`](#install-gap) for removal rules and retained files |
-| `gap search [query]` | Search `catalog.toml`, the list of known packages, by id, tag, or description. Default packages show `included with GAP; gap sync installs it`; other matches show a `gap add` command |
+| `gap search [query]` | Search skills.sh and print a `gap add` line for each skill. With no query, or with `--packages`, search `catalog.toml`, the list of known packages, by id, tag, or description. Default packages show `included with GAP; gap sync installs it`; other matches show a `gap add` command |
 | `gap list` | List every package with the file that declares it, its source (`default` or `user`), repo, ref, locked commit, and hook trust. See [List packages](#list-packages) |
 | `gap axi` | For agents: version, GAP checkout, project, harnesses, package counts with drift and new commits, a one-line command index, and next steps in one call. Prints TOON by default. See [Agent output](#agent-output) |
 | `gap describe [command]` (alias `gap axi schema`) | For agents: the live spec of one command (arguments, flags, safety, examples), or every command with its safety, the global flags, and the error codes. Prints TOON by default |
@@ -300,7 +300,7 @@ GAP's `gap.toml` and your `~/.config/gap/gap.toml` select locked [packages](#pac
 Sync checks every selected skill against its locked store. Existing skills.sh installations are adopted in place when both destinations match that source: GAP records package ownership and removes only that skill's entry from the skills.sh lock. The lock is `$XDG_STATE_HOME/skills/.skill-lock.json` when `XDG_STATE_HOME` is set, otherwise `~/.agents/.skill-lock.json`. Unrelated lock entries and fields stay intact. If GAP cannot save package ownership, adoption fails and restores the previous lock contents. If that restoration also fails, the error includes both failures and the lock path. Missing, unreadable, or malformed locks follow the [migration failure contract](cmd/gap/AGENTS.md#sync-steps). Edited copies go to drift review. For each drifted skill, sync shows the diff and asks:
 
 - `k` keeps the installed copies for this run. Later runs check them again. An incomplete installation still exits `1`.
-- `t` takes the source. Sync backs up both destinations under `~/.gap/backups/`, then reinstalls. A failed install restores the previous destinations.
+- `t` takes the source. Sync backs up both destinations under `~/.gap/backups/`, then reinstalls. A failed install restores the previous destinations. `gap restore` does the same without asking.
 - `s` skips it for now. Sync exits `1`.
 
 With no terminal to ask in, sync lists the drifted skills, leaves those copies in place, and exits `1`. Skills outside the selected packages are never touched, including skills from a package that was removed from `gap.toml`; delete those copies by hand.
@@ -375,7 +375,7 @@ Echo was renamed to Ecko, and both install the same voice service. If you added 
 
 `gap status` checks package source checkouts and selected package skills, using the locked ref when there is one. It does not check Recall's memory database. `store=missing` means the checkout is absent, `store=changed` means its source files differ from the locked version, and `store=unpinned` means `gap.lock` has no entry. For these states, it prints the matching repair command. Ignored, untracked build output does not change the result; tracked edits, deletions, and mode changes still do. Skill drift is checked only when the source checkout matches the lock; an unreadable checkout reports an error.
 
-Status and `gap restore [id]` use the same package overrides and skill selection as sync. `gap restore do-skills` repairs that package's selected missing or drifted skills without asking; omit the id to repair all packages. Restore backs up replaced copies and rolls them back if installation fails. A verified store avoids network access.
+Status and `gap restore [id]` use the same package overrides and skill selection as sync. `gap restore do-skills` repairs that package's selected drifted skills without asking; omit the id to repair all packages. A global skill whose copies are all absent is not drift, so restore skips it and `gap sync` places it. A project skill counts as missing when its copy is absent. Restore backs up replaced copies and rolls them back if installation fails. A verified store avoids network access.
 
 Restore names each repaired skill and the locked commit it came from, then reports the total restored. If nothing needs repair, it reports how many selected skills were checked, or that none were selected. An id limits that confirmation to the requested package.
 
@@ -479,7 +479,7 @@ gap add owner/repo --list           # show the skills and install nothing
 | `-g`, `--global` / `-p`, `--project`, `--local` | Install for every project, or into the repo you run it in (the default with `-y`). Without either, add asks |
 | `-a`, `--agent <ids...>` | Agents to install to, by skills.sh id (`claude-code`, `cursor`, `codex`, ...); `'*'` for all. Default: the agents found on this machine, plus every agent that reads `.agents/skills` |
 | `-s`, `--skill <names...>` | Skills to install; `'*'` for all. Without it, add asks unless the source has one skill or `-y` is set |
-| `-y`, `--yes` / `--all` | No prompts. `--all` also selects every skill and every agent |
+| `-y`, `--yes` / `--all` | No prompts. `-y` installs every skill in the source. `--all` also selects every agent |
 | `--copy` | A separate copy in each agent folder instead of one copy plus symlinks |
 | `-l`, `--list` | List the source's skills and exit; writes nothing but the locked checkout |
 | `--rename <name>` | Install the one selected skill under another name |
@@ -488,7 +488,7 @@ gap add owner/repo --list           # show the skills and install nothing
 | `--json` | With `-y`, print one JSON result per skill on stdout |
 | `--id <id>` | Package id; the default is the repo name, lowercased |
 
-A source is `owner/repo`, `owner/repo/path/to/skills`, a GitHub, GitLab, or Azure Repos URL (a tree URL picks the ref and folder), `git@host:path`, an `ssh://` or `https://` git URL, or a local folder inside a git repository, where gap locks the current commit and notes uncommitted changes it leaves out. Download links, well-known skill sites, and Notion pages are refused because gap locks a git commit. A private GitHub repo that refuses HTTPS is retried over SSH.
+A source is `owner/repo`, `owner/repo/path/to/skills`, a GitHub, GitLab, or Azure Repos URL (a tree URL picks the ref and folder), `git@host:path`, an `ssh://` or `https://` git URL, or a local folder inside a git repository, where gap locks the current commit and notes uncommitted changes it leaves out. Download links, well-known skill sites, and Notion pages are refused because gap locks a git commit; a skills.sh page URL is answered with the `gap add owner/repo --skill name` line for that page. A private GitHub repo that refuses HTTPS is retried over SSH. A matching skills.sh copy is kept and adopted; one that differs is left alone until `gap restore`.
 
 `gap add` resolves the ref (the default branch unless the source names one), locks the commit in `~/.config/gap/gap.lock`, records the repo in `~/.config/gap/gap.toml`, and installs the selected skills. A repo with a [`gap-utility.toml`](#publish-a-package) offers the skills its manifest lists and also installs its commands, MCP servers, and hooks; without one, add finds skills the way skills.sh does. Add reads nothing outside the locked checkout: a skill folder, `SKILL.md`, search folder, or discovery file (`skills-lock.json`, `skills.sh.json`, `.claude-plugin/marketplace.json`, `.claude-plugin/plugin.json`) that resolves outside it through a symlink is skipped unread. These files are yours: they never touch GAP's `gap.toml` or `gap.lock`, and the sync merge gate does not cover them. An id a default package already uses is refused, even when disabled. `policy` and `manifest` are reserved ids. A skill name another package already installs in the same place is refused; `--rename` installs it under another name. A per-skill `load = "project"` is available only to default packages. Disabling a package skips installation while keeping it available to `gap list`, `gap update`, and `gap remove`.
 

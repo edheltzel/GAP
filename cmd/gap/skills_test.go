@@ -92,7 +92,7 @@ func TestSyncMigratesSkillsShInstalls(t *testing.T) {
 			t.Fatalf("a matching copy of %s must be adopted in place, not reinstalled: %v", name, err)
 		}
 	}
-	if strings.Contains(stdout, "Migrated other") || !strings.Contains(stderr, "Skill other was installed by skills.sh from owner/tools; take source moves it to tools") {
+	if strings.Contains(stdout, "Migrated other") || !strings.Contains(stderr, "Skill other was installed by skills.sh from owner/tools; gap restore replaces it with the locked copy from tools") {
 		t.Fatalf("an edited copy must go to drift review:\n%s\n%s", stdout, stderr)
 	}
 	if got := readString(t, filepath.Join(skillDirs(home, "other")[0], "SKILL.md")); got != "edited by hand\n" {

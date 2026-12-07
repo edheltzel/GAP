@@ -50,7 +50,7 @@ A skill selected by a package, through its `gap-utility.toml`, its `names` in `g
 
 ### Package
 A git repository or local folder that GAP installs at a locked version, the way lazy.nvim installs a plugin. It can hold skills, commands, hooks, and MCP servers. Without a `gap-utility.toml`, `gap add` can read a repo's `.claude-plugin/plugin.json` to find the skills it offers. The default packages are listed in GAP's `gap.toml`; a package you add with `gap add` is a user package with its own [lifecycle](README.md#add-a-package). Declarations: [Packages](README.md#packages).
-*Avoid:* component, utility. The code and config still use those words: the `gap.toml` key is `[components.<id>]` and the manifest file is `gap-utility.toml`. They name a package.
+*Avoid:* component, utility. The code and config still use those words: the `gap.toml` key is `[components.<id>]` and the manifest file is `gap-utility.toml`. In the files, `components` and `utilities` mean package, and `gap-utility.toml` is the package file.
 
 ### Manifest
 The `gap-utility.toml` at a package's repo root that declares what it installs. Fields and lifecycle: [Publish a package](README.md#publish-a-package).

@@ -53,7 +53,6 @@ func reindexCmd() *cobra.Command {
 	var noModel bool
 	cmd := &cobra.Command{
 		Use:     "reindex",
-		Hidden:  true,
 		Example: "  gap reindex\n  gap reindex --no-model",
 		Short:   "Rebuild the local search index for gap find",
 		Long: `reindex rebuilds ~/.gap/index from the installed skills, reusing every unchanged
@@ -134,7 +133,7 @@ type indexSkill struct {
 	ref find.SkillRef
 }
 
-func resolveIndexSkills(e manifestEntry) []indexSkill {
+func resolveIndexSkills(home string, e manifestEntry) []indexSkill {
 	out := make([]indexSkill, 0, len(e.Skills))
 	for _, name := range e.Skills {
 		s := indexSkill{ref: find.SkillRef{Name: name}}
@@ -307,7 +306,8 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 		return kept
 	}
 	place := func(id string, pin lockEntryM1, e manifestEntry) (string, error) {
-		skills := resolveIndexSkills(e)
+		e.Skills = indexableSkillNames(home, e)
+		skills := resolveIndexSkills(home, e)
 		refs := make([]find.SkillRef, len(skills))
 		for i, sk := range skills {
 			refs[i] = sk.ref
@@ -369,6 +369,9 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			keys[id] = []string{}
 			for _, e := range selectedEntries(c, c.Store, root) {
 				if root == "" && e.Project != "" {
+					continue
+				}
+				if _, err := os.Stat(c.Store); errors.Is(err, fs.ErrNotExist) {
 					continue
 				}
 				key, err := place(id, pin, e)
@@ -499,6 +502,52 @@ func dropFromIndex(home, id string) error {
 	}
 	_, err = find.GC(dir, m)
 	return err
+}
+
+func indexableSkillNames(home string, e manifestEntry) []string {
+	state, err := readState(home)
+	recorded := map[string]bool{}
+	if err == nil {
+		entry := state.Components[e.ID]
+		root := entryHome(home, e)
+		for _, name := range entry.Skills {
+			recorded[name] = true
+		}
+		for _, name := range entry.ProjectSkills[root] {
+			recorded[name] = true
+		}
+		for name := range entry.Dests[root] {
+			recorded[name] = true
+		}
+	}
+	var names []string
+	target := entryHome(home, e)
+	for _, name := range e.Skills {
+		if !recorded[name] {
+			names = append(names, name)
+			continue
+		}
+		if skillInstalledInScope(target, e, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// skillInstalledInScope reports whether any managed harness destination in the
+// skill's current scope holds a usable SKILL.md. A recorded skill stays indexed
+// while one copy remains and drops only when every copy is absent.
+func skillInstalledInScope(home string, e manifestEntry, name string) bool {
+	dests := entryDests(home, e, name)
+	if len(dests) == 0 {
+		return false
+	}
+	for _, d := range dests {
+		if info, err := os.Stat(filepath.Join(d.Dir, "SKILL.md")); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // indexAfterSync refreshes the search index for the packages this sync selected. It never
@@ -643,7 +692,7 @@ func runFind(query string, k int) error {
 	}
 	idx, notes := find.Load(indexDir(home), []string{find.HomeScope, find.ProjectScope(projectRoot)})
 	if idx == nil || len(idx.Chunks) == 0 {
-		msg := "No search index yet. Run gap reindex to build it."
+		msg := "No search index yet. Run gap reindex to build it. gap find searches installed skills only; gap search finds one to install."
 		if len(notes) > 0 {
 			msg = "The search index cannot be read (" + strings.Join(notes, "; ") + "). Run gap reindex to rebuild it."
 		}

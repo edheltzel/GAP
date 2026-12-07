@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,6 +112,104 @@ func TestSearchIgnoresLocalStateAndStaysPlainWhenPiped(t *testing.T) {
 	stderr.Reset()
 	if code := searchTo(&stdout, &stderr, "no-such-utility"); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "No package matches") {
 		t.Fatalf("no match: code = %d stdout = %q stderr = %q", code, stdout.String(), stderr.String())
+	}
+}
+
+// A phrase matches words that sit next to each other, not only one word that
+// equals the whole phrase. Exact ids still rank ahead of those matches.
+func TestSearchPackagesMatchesPhrase(t *testing.T) {
+	entries := []catalogEntry{
+		{ID: "echo", Description: "Local voice notification server", Tags: []string{"voice", "notifications"}},
+		{ID: "voice-notification", Description: "unrelated"},
+		{ID: "recall", Description: "Local memory", Tags: []string{"memory"}},
+	}
+	var got []string
+	for _, e := range searchCatalog(entries, "voice notification") {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, ",") != "voice-notification,echo" {
+		t.Fatalf("phrase query matched %v; want the exact id first, then the entry whose words contain the phrase", got)
+	}
+	source := t.TempDir()
+	write(t, filepath.Join(source, "gap.toml"), "schema = \"2\"\n")
+	ctx := context.Background()
+	matches, _, err := gapReadApp{catalog: func(context.Context) ([]byte, error) {
+		return []byte("[utilities.echo]\nrepo = \"github.com/edheltzel/Echo\"\ndescription = \"Local voice notification server\"\ntags = [\"voice\", \"notifications\"]\n"), nil
+	}, Project: gapProject{Source: source}}.catalogMatches(ctx, "voice notification")
+	if err != nil || len(matches) != 1 || matches[0].ID != "echo" {
+		t.Fatalf("MCP catalog search for %q = %+v: %v", "voice notification", matches, err)
+	}
+}
+
+// A literal case-insensitive package id ranks ahead of an id that only matches
+// once punctuation is stripped. Phrase search still requires adjacent words.
+func TestSearchCatalogLiteralIDBeforePunctuationEquivalent(t *testing.T) {
+	entries := []catalogEntry{
+		{ID: "do.skills", Description: "Dotted id that tokenizes like do-skills", Tags: []string{"other"}},
+		{ID: "do-skills", Description: "The do skill library", Tags: []string{"workflow"}},
+		{ID: "echo", Description: "voice notification server", Tags: []string{"voice", "notifications"}},
+	}
+	var got []string
+	for _, e := range searchCatalog(entries, "do.skills") {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, ",") != "do.skills,do-skills" {
+		t.Fatalf("literal id must rank before the punctuation-equivalent id, got %v", got)
+	}
+	var dashed []string
+	for _, e := range searchCatalog(entries, "do-skills") {
+		dashed = append(dashed, e.ID)
+	}
+	if strings.Join(dashed, ",") != "do-skills,do.skills" {
+		t.Fatalf("literal dashed id must rank before the dotted equivalent, got %v", dashed)
+	}
+	var phrase []string
+	for _, e := range searchCatalog(entries, "voice notification") {
+		phrase = append(phrase, e.ID)
+	}
+	if strings.Join(phrase, ",") != "echo" {
+		t.Fatalf("phrase search must still require adjacent words, got %v", phrase)
+	}
+}
+
+func TestSearchPackagesMatchesExactID(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "catalog.toml"), ""+
+		"[utilities.do-skills]\nrepo = \"github.com/edheltzel/Do-Skills\"\ndescription = \"The do skill library\"\ntags = [\"workflow\"]\n\n"+
+		"[utilities.skills]\nrepo = \"github.com/example/skills\"\ndescription = \"A skills package\"\ntags = [\"skills\"]\n\n"+
+		"[utilities.do]\nrepo = \"github.com/example/do\"\ndescription = \"Does things\"\ntags = [\"do\"]\n\n"+
+		"[utilities.alpha]\nrepo = \"github.com/example/alpha\"\ndescription = \"Unrelated\"\ntags = [\"do-skills\"]\n")
+	write(t, filepath.Join(root, "gap.toml"), "schema = \"2\"\n")
+	sourceRootFor = root
+	t.Cleanup(func() { sourceRootFor = "" })
+	var code int
+	stdout, stderr := captureStd(t, func() { code = run([]string{"search", "--packages", "do-skills"}) })
+	if code != 0 {
+		t.Fatalf("gap search --packages do-skills exit %d:\n%s%s", code, stdout, stderr)
+	}
+	id := ""
+	for _, line := range strings.Split(stdout, "\n") {
+		if strings.Contains(line, " - ") {
+			id = strings.TrimSpace(strings.SplitN(line, " - ", 2)[0])
+			break
+		}
+	}
+	if id != "do-skills" {
+		t.Fatalf("exact package id do-skills must rank first, got %q:\n%s", id, stdout)
+	}
+	second := ""
+	seen := 0
+	for _, line := range strings.Split(stdout, "\n") {
+		if !strings.Contains(line, " - ") {
+			continue
+		}
+		seen++
+		if seen == 2 {
+			second = strings.TrimSpace(strings.SplitN(line, " - ", 2)[0])
+		}
+	}
+	if second != "alpha" {
+		t.Fatalf("after the exact id, the earlier id that matches through its tag must come next, got %q:\n%s", second, stdout)
 	}
 }
 

@@ -1129,6 +1129,21 @@ func removeUtility(id string) error {
 		return nil
 	}
 	moveOut := func(path string, changed bool) error { return move(path, changed, false) }
+	lockPath := skillLockPath(home)
+	lockBytes, err := os.ReadFile(lockPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil {
+		for _, name := range entry.Skills {
+			if shared[name] {
+				continue
+			}
+			if _, err := dropSkillObject(lockBytes, name); err != nil {
+				return fmt.Errorf("skills.sh lock %s: %w", lockPath, err)
+			}
+		}
+	}
 	for _, name := range entry.Skills {
 		if shared[name] {
 			for _, owner := range sharedSkillOwners[name] {
@@ -1149,7 +1164,7 @@ func removeUtility(id string) error {
 				return err
 			}
 		}
-		if err := restoreSkillLock(skillLockSnap{path: skillLockPath(home), name: name, hadFile: fileExists(skillLockPath(home))}); err != nil {
+		if err := dropSkillLockEntry(home, name); err != nil {
 			return err
 		}
 	}

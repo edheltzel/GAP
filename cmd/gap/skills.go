@@ -190,8 +190,21 @@ func driftCount(e manifestEntry, home, name string, record bool, git *gitInitCac
 		before = destPrints(src, dests, git)
 	}
 	wants := map[bool]string{}
+	present := false
+	for _, d := range dests {
+		if _, err := os.Lstat(d.Dir); err == nil {
+			present = true
+			break
+		}
+	}
 	n := 0
 	for _, d := range dests {
+		if _, err := os.Lstat(d.Dir); errors.Is(err, os.ErrNotExist) {
+			if e.Project != "" || present {
+				n++
+			}
+			continue
+		}
 		if !record && skillPrintMatches(e, src, name, d, git) {
 			continue
 		}
@@ -280,7 +293,7 @@ func readSkillLock(home string) (map[string]lockEntry, error) {
 		Skills map[string]lockEntry `json:"skills"`
 	}
 	if err := json.Unmarshal(b, &lock); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("skills.sh lock %s: %w", skillLockPath(home), err)
 	}
 	return lock.Skills, nil
 }
@@ -394,7 +407,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 			if e.Project == "" {
 				if skills, err := readSkillLock(home); err == nil {
 					if locked, found := skills[name]; found {
-						fmt.Fprintf(os.Stderr, "Skill %s was installed by skills.sh from %s; take source moves it to %s\n", name, lockLabel(locked), cmp.Or(e.Owner, e.Source))
+						fmt.Fprintf(os.Stderr, "Skill %s was installed by skills.sh from %s; gap restore replaces it with the locked copy from %s\n", name, lockLabel(locked), cmp.Or(e.Owner, e.Source))
 					}
 				}
 			}
@@ -412,8 +425,27 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 						fmt.Println("Missing skill destination: " + d.Dir)
 					}
 				}
-				fmt.Printf("%s: [k]eep installed, [t]ake source, [s]kip? ", name)
-				choice = strings.ToLower(strings.TrimSpace(stdinLine()))
+				shown := ""
+				for _, d := range dests {
+					if _, err := os.Stat(d.Dir); err == nil {
+						shown = d.Dir
+						break
+					}
+				}
+				prompt := fmt.Sprintf("Installed copy of %s differs from the locked version at %s. gap restore replaces it. [k]eep installed, [t]ake source, [s]kip? ", name, shown)
+				for {
+					fmt.Print(prompt)
+					line, err := stdinAnswer()
+					if err != nil {
+						choice = "s"
+						break
+					}
+					choice = strings.ToLower(strings.TrimSpace(line))
+					if choice != "" || !termReady() {
+						break
+					}
+					fmt.Println("Answer k, t, or s.")
+				}
 			})
 			switch choice {
 			case "k":
@@ -487,6 +519,9 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 	}
 	for _, d := range dests {
 		if _, err := os.Lstat(d.Dir); errors.Is(err, os.ErrNotExist) {
+			if err := os.MkdirAll(filepath.Dir(d.Dir), 0o755); err != nil {
+				return nil, errors.Join(err, restore())
+			}
 			continue
 		} else if err != nil {
 			return nil, errors.Join(err, restore())
@@ -549,54 +584,6 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 		markMutated()
 	}
 	return nil, errors.Join(installErr, cleanErr)
-}
-
-type skillLockSnap struct {
-	path, name string
-	hadFile    bool
-	hadSkill   bool
-	entry      json.RawMessage
-}
-
-func restoreSkillLock(snap skillLockSnap) error {
-	if !snap.hadFile {
-		if _, err := os.Lstat(snap.path); err == nil {
-			return os.Remove(snap.path)
-		}
-		return nil
-	}
-	b, err := os.ReadFile(snap.path)
-	if err != nil {
-		if !snap.hadSkill {
-			return nil
-		}
-		b = []byte(`{"skills":{}}`)
-	}
-	var root map[string]json.RawMessage
-	if err := json.Unmarshal(b, &root); err != nil {
-		return err
-	}
-	skills := map[string]json.RawMessage{}
-	if raw := root["skills"]; len(raw) > 0 {
-		if err := json.Unmarshal(raw, &skills); err != nil {
-			return err
-		}
-	}
-	if snap.hadSkill {
-		skills[snap.name] = snap.entry
-	} else {
-		delete(skills, snap.name)
-	}
-	encoded, err := json.Marshal(skills)
-	if err != nil {
-		return err
-	}
-	root["skills"] = encoded
-	out, err := json.MarshalIndent(root, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(snap.path, append(out, '\n'), 0o644)
 }
 
 // findSkillDir returns the folder named name that holds a regular SKILL.md, searching each base under checkout in order.

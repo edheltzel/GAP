@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,21 +89,53 @@ func validCatalogRepo(repo string) error {
 	return nil
 }
 
+func words(text string) []string {
+	return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
+	})
+}
+
+func phrase(text, query string) bool {
+	got, want := words(text), words(query)
+	if len(want) == 0 || len(got) < len(want) {
+		return false
+	}
+	for i := 0; i+len(want) <= len(got); i++ {
+		if slices.Equal(got[i:i+len(want)], want) {
+			return true
+		}
+	}
+	return false
+}
+
 func searchCatalog(entries []catalogEntry, query string) []catalogEntry {
 	q := strings.ToLower(strings.TrimSpace(query))
-	var matches []catalogEntry
+	var literal, equivalent, matches []catalogEntry
 	for _, e := range entries {
-		if q == "" || strings.Contains(strings.ToLower(e.ID), q) || tagMatches(e.Tags, q) || strings.Contains(strings.ToLower(e.Description), q) {
+		if q != "" && strings.EqualFold(e.ID, q) {
+			literal = append(literal, e)
+			continue
+		}
+		if q != "" && slices.Equal(words(e.ID), words(q)) {
+			equivalent = append(equivalent, e)
+			continue
+		}
+		if q == "" || phrase(e.ID, q) || tagMatches(e.Tags, q) || phrase(e.Description, q) {
 			matches = append(matches, e)
 		}
 	}
-	sort.Slice(matches, func(i, j int) bool { return matches[i].ID < matches[j].ID })
-	return matches
+	byID := func(rows []catalogEntry) func(i, j int) bool {
+		return func(i, j int) bool { return rows[i].ID < rows[j].ID }
+	}
+	sort.Slice(literal, byID(literal))
+	sort.Slice(equivalent, byID(equivalent))
+	sort.Slice(matches, byID(matches))
+	return append(append(literal, equivalent...), matches...)
 }
 
 func tagMatches(tags []string, q string) bool {
 	for _, t := range tags {
-		if strings.Contains(strings.ToLower(t), q) {
+		if phrase(t, q) {
 			return true
 		}
 	}
@@ -120,9 +154,32 @@ func addCommand(e catalogEntry, distroIDs map[string]bool) string {
 	return "gap add " + e.Repo
 }
 
-// runSearch prints the catalog entries matching args. It exits 0 with matches and 1 with none or on error.
-func runSearch(args []string) int {
-	return searchTo(os.Stdout, os.Stderr, strings.Join(args, " "))
+// runSearch prints skills.sh hits for a query, or the package catalog when the query is empty or
+// packages is set. It exits 0 with matches and 1 with none or on error.
+func runSearch(args []string, packages bool) int {
+	query := strings.Join(args, " ")
+	if packages || strings.TrimSpace(query) == "" {
+		return searchTo(os.Stdout, os.Stderr, query)
+	}
+	return searchSkillsTo(os.Stdout, os.Stderr, query)
+}
+
+// searchSkillsTo prints one gap add line per skills.sh hit. A query with no hit names the catalog instead.
+func searchSkillsTo(stdout, stderr io.Writer, query string) int {
+	hits, err := searchSkills(context.Background(), query, 20)
+	if err != nil {
+		fmt.Fprintln(stderr, "gap search:", err)
+		return 1
+	}
+	if len(hits) == 0 {
+		fmt.Fprintf(stderr, "No skill matches %q.\n", query)
+		fmt.Fprintln(stderr, "gap search with no query lists the known packages.")
+		return 1
+	}
+	for _, h := range hits {
+		fmt.Fprintf(stdout, "gap add %s --skill %s\n", h.Source, h.Skill)
+	}
+	return 0
 }
 
 func searchMatches(query string) ([]catalogEntry, map[string]bool, error) {
@@ -161,6 +218,7 @@ func searchTo(stdout, stderr io.Writer, query string) int {
 	}
 	if len(matches) == 0 {
 		fmt.Fprintf(stderr, "No package matches %q.\n", query)
+		fmt.Fprintln(stderr, "gap search with no query lists the known packages.")
 		return 1
 	}
 	rows := make([][]string, 0, len(matches))
