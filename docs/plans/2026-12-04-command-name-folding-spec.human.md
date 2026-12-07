@@ -2,12 +2,14 @@
 
 ```mermaid
 flowchart LR
-  A[Claim] --> B{Both dirs exist and differ?}
-  B -->|yes| C[Different directory]
-  B -->|no, missing or same inode| D{Writable private probe?}
-  D -->|aliases| E[One owner, refuse the second]
-  D -->|two files| F[Publish both]
-  D -->|cannot tell| G[Refuse, no write]
+  A[Claim] --> B{Recorded path literally a current destination?}
+  B -->|yes| C[Compare there]
+  B -->|no: symlink, missing, moved| D[Compare in every destination]
+  C --> E{Probe or live SameFile}
+  D --> E
+  E -->|one file, two owners| F[Refuse, name both owners]
+  E -->|two files| G[Publish]
+  E -->|cannot tell| H[Refuse, no write]
 ```
 
 ## Goal
@@ -25,16 +27,24 @@ One command basename must not replace another package's file when the volume tre
 
 ## Next
 
-Probe only inside a private directory on that volume, and only where the plan writes. Keep a historical claim when its directory is missing, the same inode, or no current destination at all. Any failed probe refuses. Check the owner before the bytes. The proof GAP wrote a file is the SHA-256 already in the ledger, not the inode. No new ledger field, no migration.
+Probe only inside a private directory on that volume, wherever the plan writes a command or changes a claim (pin-only updates too). A claim narrows to one destination only when its recorded path is literally that destination; symlinked, missing, or moved paths are checked everywhere. Any failed probe refuses. Check the owner before the bytes, on MCP and CLI, at plan time and write time. The proof GAP wrote a file is the SHA-256 already in the ledger, one digest per alias group. No new ledger field, no migration.
+
+Errors: `COMMAND_OWNER_CONFLICT` names both owners; `COMMAND_PROBE_UNCERTAIN` names the folder and step. Both reach the MCP client. A write-time refusal after the store and lock landed is a partial receipt, not `not_started`.
 
 ## Red team
 
 | Attack | Holds by |
 | --- | --- |
 | Symlink HOME, dir removed (HIGH A) | Missing dir keeps the claim |
-| Symlink HOME retargeted elsewhere | Orphan claim checked in every destination (was a hole) |
+| Symlink HOME retargeted, even onto another destination | Symlinked claim checked in every destination (was a hole) |
 | `0500` dir, `guide.md` vs `Guide.md` (HIGH B) | Probe fails, refuse before store and lock |
-| Future code ignores a failed probe | Key returns an error, no silent raw name |
+| Future code ignores a failed probe | Every caller returns the error; fault-injection rows catch a dropped one |
+| Pin-only update, no command written | Still probed (was a hole) |
+| CLI alias with identical bytes | Live `SameFile` owner check first (was a hole) |
+| Same owner renames `Guide.md` to `guide.md` | One digest per alias group (was a hole) |
+| Conflict after store and lock landed | Partial receipt (was a hole) |
+| NTFS 8.3 short names | Live check for existing names; new `~1`-shaped names refuse |
+| Removed global command | Kept as master: digest proves GAP's own bytes |
 | Reused inode number | Ledger digest, not inode (draft's inode record could not tell) |
 | Old ledger, normal update | Works as on master (draft would have blocked every update) |
 | Foreign alias with identical bytes | Owner checked first (was a hole) |
@@ -51,4 +61,4 @@ Full matrix and steps: [2026-12-04-command-name-folding-spec.md](2026-12-04-comm
 
 ## Todo
 
-(D) 2026-12-02 Command-name case and Unicode equivalence across filesystems: master uses strict exact matching (safe, refuses before writes). Two attempts in PR213 (folding tables, destination probes) each introduced HIGH ownership regressions (symlinked HOME missing directory, denied probes missing APFS aliases). Needs a design spec before another attempt id:gap-command-name-folding report:.empryo/tmp/tabs/tab-mx409k9ar1e8/review213b-proof/REPORT.md +gap note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-04-command-name-folding-spec.md
+(D) 2026-12-02 Command-name case and Unicode equivalence across filesystems: master uses strict exact matching (safe, refuses before writes). Two attempts in PR213 (folding tables, destination probes) each introduced HIGH ownership regressions (symlinked HOME missing directory, denied probes missing APFS aliases). Needs a design spec before another attempt id:gap-command-name-folding report:.empryo/tmp/tabs/tab-mx409k9ar1e8/review213b-proof/REPORT.md +gap note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-04-command-name-folding-spec.md owner:Odin @crew branch:docs/command-name-folding-spec head:f1ca9a7d spec:docs/plans/2026-12-04-command-name-folding-spec.md @waiting Ed decides build or not
