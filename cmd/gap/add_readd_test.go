@@ -1240,20 +1240,59 @@ func TestRemoveKeepsLinkedNestedSkillWithUnverifiableRecord(t *testing.T) {
 }
 
 func TestReaddRefusesNestedSkillWithUnverifiableRecord(t *testing.T) {
-	e := bundledUtilEnv(t)
-	args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
-	expectAddExit(t, 0, args)
-	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
-	unverifiableRecord(t, e.home, dir)
-	mine := filepath.Join(dir, "mine", "SKILL.md")
-	write(t, mine, "---\nname: mine\ndescription: user\n---\nmine\n")
-	stderr := expectAddExit(t, 1, args)
-	if !fileExists(mine) || !strings.Contains(stderr, "nested skills the record does not") {
-		t.Fatalf("re-add replaced a copy it could not verify: %s", stderr)
+	for _, record := range []string{"unrendered", "no-tree"} {
+		t.Run(record, func(t *testing.T) {
+			e := bundledUtilEnv(t)
+			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+			expectAddExit(t, 0, args)
+			dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+			unverifiableRecord(t, e.home, dir)
+			if record == "no-tree" {
+				state, err := readState(e.home)
+				if err != nil {
+					t.Fatal(err)
+				}
+				delete(state.Components["util"].DestTrees, realOr(dir))
+				if err := writeState(e.home, state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mine := filepath.Join(dir, "mine", "SKILL.md")
+			write(t, mine, "---\nname: mine\ndescription: user\n---\nmine\n")
+			stderr := expectAddExit(t, 1, args)
+			if !fileExists(mine) || !strings.Contains(stderr, "nested skills the record does not") {
+				t.Fatalf("re-add replaced a copy it could not verify: %s", stderr)
+			}
+		})
+	}
+}
+
+func TestReaddAliasToAnotherSkillVerifiesOlderRecordWithPriorSource(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+	write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother\n")
+	commitAll(t, e.remote)
+	base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy", "--rename", "alias"}
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
+	dir := filepath.Join(e.home, ".claude", "skills", "alias")
+	if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) {
+		t.Fatal("bundled nested skill was not installed")
+	}
+	dropNestedRecord(t, e.home)
+	write(t, filepath.Join(dir, "SKILL.md"), readString(t, filepath.Join(dir, "SKILL.md"))+"local edit\n")
+	stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other-skill"))
+	if strings.Contains(stderr, "nested skills the record does not") {
+		t.Fatalf("re-add could not verify bundled children with the prior source: %s", stderr)
 	}
 }
 
 func TestRemoveKeepsCategoryWithoutRecordedTree(t *testing.T) {
+	for _, child := range []string{"regular", "linked"} {
+		t.Run(child, func(t *testing.T) { removeKeepsCategoryWithoutRecordedTree(t, child) })
+	}
+}
+
+func removeKeepsCategoryWithoutRecordedTree(t *testing.T, kind string) {
 	e := bundledUtilEnv(t)
 	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
 	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
@@ -1272,7 +1311,18 @@ func TestRemoveKeepsCategoryWithoutRecordedTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	child := filepath.Join(dir, "topic", "child", "SKILL.md")
-	write(t, child, "---\nname: child\ndescription: user\n---\nchild\n")
+	if kind == "linked" {
+		ext := filepath.Join(t.TempDir(), "SKILL.md")
+		write(t, ext, "---\nname: child\ndescription: user\n---\nchild\n")
+		if err := os.MkdirAll(filepath.Dir(child), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(ext, child); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		write(t, child, "---\nname: child\ndescription: user\n---\nchild\n")
+	}
 	out := removeUtil(t)
 	if !fileExists(child) || !strings.Contains(out, "it became a skill category") {
 		t.Fatalf("remove moved a category the record has no tree for:\n%s", out)
