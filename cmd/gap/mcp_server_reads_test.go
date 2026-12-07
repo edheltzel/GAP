@@ -581,3 +581,25 @@ func TestListBadDeclaredLoadIsValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestListKeepsPinnedHooksWhenLoose(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n[hooks]\ndoctor = \"true\"\n", "master")
+	for _, project := range []string{"", "[components.util]\nenabled = false\n", "[components.util]\nref = \"v2\"\n[components.util.skills.new-skill]\nload = \"off\"\n"} {
+		write(t, projectConfigFile(f.project), project)
+		failed, wire := f.mcpList(t)
+		var out struct {
+			Data struct {
+				Packages []struct {
+					Hooks int    `json:"hooks"`
+					Store string `json:"store"`
+				} `json:"packages"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(wire), &out); err != nil {
+			t.Fatal(err)
+		}
+		if failed || len(out.Data.Packages) != 1 || out.Data.Packages[0].Hooks != 1 || out.Data.Packages[0].Store != storeOK {
+			t.Fatalf("gap_list for %q: %s", project, wire)
+		}
+	}
+}
