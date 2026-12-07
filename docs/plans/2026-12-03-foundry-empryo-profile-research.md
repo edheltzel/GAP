@@ -1,4 +1,4 @@
-Summary: Foundry mostly follows GAP's intent as a home repo, but misses several literal GAP practices: no folder docs/handoff location, em dashes in tracked notes, and no worktree directory. Empryo can load Foundry's instructions automatically when opened there, while a profile adds reusable tab behavior; there is no configured default profile today. GAP sync plus a profile covers much of the setup, but does not turn the profile into a remote home-repo loader or absorb commands, hooks, or MCP configuration.
+Summary: Foundry mostly follows GAP's intent as a home repo. Em dashes in tracked notes, a code change in `bin/` with no `FOLDER.md`, and an unrequired module docstring are confirmed mismatches; handoff and worktree rules are unverified because no handoff or parallel task is evidenced. Empryo can load Foundry's instructions automatically when opened there, while a profile adds reusable tab behavior; there is no configured default profile today. GAP sync plus a profile covers much of the setup, but does not turn the profile into a remote home-repo loader or absorb commands, hooks, or MCP configuration.
 
 # Foundry and Empryo profile research
 
@@ -8,15 +8,15 @@ As of 2026-12-03. Read-only inspection of `/Users/ed/Developer/Foundry`, GAP pol
 
 | Rule | Score | Evidence |
 |---|---|---|
-| AGENTS.md / DOX chain | Partly | Foundry has a root `AGENTS.md` that explains scope and links folder guidance, but no child `AGENTS.md` or Child DOX Index is present (`Foundry/AGENTS.md:1-43`; file inventory). GAP expects parent/child ownership and refreshed indexes (`GAP/global/docs/agents/dox.md:9-17, 37-47`). |
-| FOLDER.md files | Not | Foundry has no `FOLDER.md`. It has `docs/folder-doc.md`, a generic template, and `docs/self-updating-docs.md` tells agents to read/update `FOLDER.md` (`Foundry/docs/self-updating-docs.md:5-7`). GAP also requires FOLDER.md only where applicable (`GAP/global/docs/agents/folder-docs.md:1-3`). |
+| AGENTS.md / DOX chain | Followed | Foundry has one root `AGENTS.md` that explains scope and links folder guidance (`Foundry/AGENTS.md:1-42`). No folder is a durable boundary that needs a child: `bin/` holds one script, `docs/` two templates, `wiki/` one index (`git ls-files`). GAP asks for a child only at such a boundary, plus a DOX pass after meaningful change (`GAP/global/docs/agents/dox.md:17, 39-46`). The one behavior change, `23c92b8a` (the pointer check warns instead of blocking), shipped with the matching Pointer check section in `cef679ca`. |
+| FOLDER.md files | Not | Foundry has no `FOLDER.md` (`git ls-files`); `docs/folder-doc.md` is a generic template. Its rule, added in `e4a9d640` on 2026-11-16, says to create one after changing code in a folder that has none (`Foundry/docs/self-updating-docs.md:7`), matching GAP (`GAP/global/docs/agents/folder-docs.md:3`). Commit `23c92b8a` on 2026-11-18 changed `bin/foundry-check` from blocking to warning, and `bin/` still has no `FOLDER.md`. |
 | Project todo and home route | Followed | Foundry has a project `todo.txt` (`Foundry/todo.txt:1-6`), and `/Users/ed/todo.txt:11` routes `+foundry` to `/Users/ed/Developer/Foundry/todo.txt`. The local instructions describe this split (`Foundry/AGENTS.md:17-19`). |
-| Default branch | Followed | Current branch and `origin/HEAD` both resolve to `master`; only `master` is listed. GAP requires `master` (`GAP/global/AGENTS.md:45`). |
-| Worktrees under `.worktrees/` | Partly | No worktree is currently present and no `.worktrees/` directory exists. The main checkout is on `master`; there is no evidence of an active parallel task needing a worktree. GAP requires `.worktrees/<name>` for parallel or isolated work (`GAP/global/docs/agents/vcs-project-wins.md:5-8`). |
-| `docs/plans/handoffs` | Not | No `docs/plans/` or handoffs directory exists. GAP's default handoff location is `docs/plans/handoffs/` (`GAP/global/docs/agents/handoffs.md:5-10`); Foundry does not define another location. |
-| No code comments | Followed | Tracked code is just `bin/foundry-check`; it has a shebang and module docstring, but no inline comment tokens. The root policy forbids code comments (`GAP/global/AGENTS.md:40`; `GAP/global/docs/agents/comments.md:5-12`). |
-| No conflicting CLAUDE.md | Followed | `Foundry/CLAUDE.md:1` contains only `@AGENTS.md`, so it forwards to the same project instructions rather than conflicting. GAP warns against ancestor pointers that suppress project AGENTS (`GAP/global/AGENTS.md:11,25`). |
-| No em dashes | Not | Tracked `regroup/2026-11-18-regroup-foundry.md:8-20,28-30` uses em dashes repeatedly; tracked `.codegraph/.gitignore:1-3` also uses them. GAP says to use a plain hyphen (`GAP/global/AGENTS.md:25`). |
+| Default branch | Followed | Current branch and `origin/HEAD` both resolve to `master`; only `master` is listed, and GitHub reports `master` as the default branch. GAP requires `master` (`GAP/global/AGENTS.md:46`). |
+| Worktrees under `.worktrees/` | Unverified | No `.worktrees/` directory or linked worktree exists (`git worktree list`). GAP requires a worktree for parallel or isolated work (`GAP/global/docs/agents/vcs-project-wins.md:6`). Every commit landed on `master` in sequence, and the local reflog shows one 43-second checkout of `foundry-home-cleanup` in the main checkout on 2026-11-19 with no commits. Neither establishes a parallel or isolated task. |
+| `docs/plans/handoffs` | Unverified | No `docs/plans/` or handoffs directory exists. At `4e86a4c0` Foundry names no other location, so GAP's default applies when a handoff is written (`GAP/global/docs/agents/handoffs.md:5-7`). No Foundry handoff appears in its tracked files or history, and the regroup found no resume point on file (`Foundry/regroup/2026-11-18-regroup-foundry.md:4`). Absence alone does not establish a violation. |
+| No code comments | Partly | Tracked code is just `bin/foundry-check`. Besides the shebang, a tool directive GAP allows, it has no `#` comments, but it opens with a module docstring that restates its behavior (`Foundry/bin/foundry-check:2`). GAP keeps a doc comment only when the language or a public API requires it (`GAP/global/AGENTS.md:41`; `GAP/global/docs/agents/comments.md:7-9`); a standalone Python script requires neither. |
+| No conflicting CLAUDE.md | Followed | `Foundry/CLAUDE.md:1` contains only `@AGENTS.md`, so it forwards to the same project instructions rather than conflicting. GAP warns against ancestor pointers that suppress project AGENTS (`GAP/global/AGENTS.md:11`). |
+| No em dashes | Not | Tracked `regroup/2026-11-18-regroup-foundry.md:8-20,28-30` (committed in `c84a761c`) uses em dashes repeatedly; tracked `.codegraph/.gitignore:1` also uses one. GAP says to use a plain hyphen (`GAP/global/AGENTS.md:26`). |
 
 Foundry's Git pre-commit hook invokes `bin/foundry-check`, which warns about pointer problems and never blocks commits (`.git/hooks/pre-commit`; `Foundry/AGENTS.md:21-23`; `Foundry/bin/foundry-check:58-64`). This is useful repo-specific wiring, not proof of a GAP-wide hook.
 
@@ -56,10 +56,22 @@ Foundry is a close match: its root says it is the home repo, tells sessions to s
 
 ## Verdicts
 
-1. **GAP compliance:** Partly. Most home-repo and routing foundations are in place; handoff/FOLDER conventions, em-dash style, and an actual worktree layout are gaps or unproven.
+1. **GAP compliance:** Partly. Home-repo, routing, branch, and instruction foundations are in place; FOLDER.md upkeep, em-dash style, and a module docstring miss the rules, and handoff and worktree use are unproven.
 2. **Profile conversion:** Easy for model, mode, effort, tools, selected skills, routing, features and tab instructions; not a complete container for commands, hooks, MCP, or Foundry's repo pointers.
 3. **Automatic loading:** Foundry's AGENTS.md is already loaded when Foundry is the active project because global Empryo config enables `codex`; no default profile is set. A profile can be made default, but direct external-repo instruction loading is unproven.
 4. **Home repo fit:** Strong fit already. `gap sync` plus a profile covers shared policy/skills plus tab setup, but does not replace Foundry or automatically bundle every Empryo integration.
+
+## Rescored 2026-12-07
+
+Roborev job 793 on #224 flagged scores built from absent paths alone. Each check was rescored against Foundry commit `4e86a4c0` (2026-11-19) and its history. Uncommitted Foundry edits dated 2026-12-04 (handoff location and `.worktrees/` wording in `AGENTS.md`, two `.gitignore` lines, and a staged removal of the regroup note) postdate the audit and are not scored.
+
+- AGENTS.md / DOX chain: Partly → Followed. No folder is a durable boundary, and the one behavior change came with its `AGENTS.md` update.
+- FOLDER.md files: stays Not, now on an observed trigger. `23c92b8a` changed code in `bin/` after Foundry adopted the FOLDER.md rule, and `bin/` has no `FOLDER.md`.
+- Worktrees under `.worktrees/`: Partly → Unverified. No parallel or isolated task is evidenced.
+- `docs/plans/handoffs`: Not → Unverified. No handoff was written, so the location rule never applied.
+- No code comments: Followed → Partly. The module docstring in `bin/foundry-check` is a doc comment nothing requires.
+
+Revised GAP score: 4 followed, 1 partly, 2 not followed, 2 unverified across nine checks.
 
 Biggest risks or blockers:
 - A default profile affects all new tabs and can change permission mode; review the profile and use project scope if global behavior is not intended (`https://empryo.com/docs/tools/profiles`).
