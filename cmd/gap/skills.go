@@ -589,6 +589,8 @@ func replaceSkill(home string, e manifestEntry, name string) ([]destResult, erro
 // findSkillDir returns the folder named name that holds a regular SKILL.md, searching each base under checkout in order.
 // Within one base the shallowest match wins, and a tie goes to the first path in lexical order,
 // so a repo that ships several copies of a skill always resolves to the same one.
+var readSkillDir = readDirOnly
+
 func findSkillDir(checkout, name string, bases ...string) string {
 	root, err := os.OpenRoot(checkout)
 	if err != nil {
@@ -596,34 +598,40 @@ func findSkillDir(checkout, name string, bases ...string) string {
 	}
 	defer root.Close()
 	for _, base := range bases {
-		found, best := "", -1
-		var walk func(dir string, depth int)
-		walk = func(dir string, depth int) {
-			if best >= 0 && depth >= best {
-				return
-			}
-			entries, err := readDirOnly(root, dir)
-			if err != nil {
-				return
-			}
-			slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-			if best < 0 || depth < best {
+		level := []string{base}
+		for len(level) > 0 {
+			read := map[string][]fs.DirEntry{}
+			for _, dir := range level {
+				if path.Base(dir) != name {
+					continue
+				}
+				entries, err := readSkillDir(root, dir)
+				if err != nil {
+					continue
+				}
+				read[dir] = entries
 				for _, entry := range entries {
-					if entry.Name() == "SKILL.md" && entry.Type().IsRegular() && path.Base(dir) == name {
-						found, best = dir, depth
-						break
+					if entry.Name() == "SKILL.md" && entry.Type().IsRegular() {
+						return filepath.Join(checkout, filepath.FromSlash(dir))
 					}
 				}
 			}
-			for _, entry := range entries {
-				if entry.IsDir() && entry.Name() != "node_modules" && entry.Name() != ".git" {
-					walk(path.Join(dir, entry.Name()), depth+1)
+			var next []string
+			for _, dir := range level {
+				entries, ok := read[dir]
+				if !ok {
+					var err error
+					if entries, err = readSkillDir(root, dir); err != nil {
+						continue
+					}
+				}
+				for _, entry := range entries {
+					if entry.IsDir() && entry.Name() != "node_modules" && entry.Name() != ".git" {
+						next = append(next, path.Join(dir, entry.Name()))
+					}
 				}
 			}
-		}
-		walk(base, 0)
-		if found != "" {
-			return filepath.Join(checkout, filepath.FromSlash(found))
+			level = next
 		}
 	}
 	return ""

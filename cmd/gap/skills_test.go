@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -347,6 +348,26 @@ func TestFindSkillDirIsDeterministic(t *testing.T) {
 	}
 	if got := entrySkillDir(manifestEntry{Path: root, SkillPath: "z/x"}, "x"); got != filepath.Join(root, "z", "x") {
 		t.Fatalf("skill path pointing at the skill directory itself: %s", got)
+	}
+}
+
+func TestFindSkillDirStopsAtShallowestMatch(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "z", "x", "SKILL.md"), "shallow\n")
+	write(t, filepath.Join(root, "a", "b", "c", "d", "e", "f", "README.md"), "deep\n")
+	var read []string
+	readSkillDir = func(r *os.Root, name string) ([]fs.DirEntry, error) {
+		read = append(read, name)
+		return readDirOnly(r, name)
+	}
+	t.Cleanup(func() { readSkillDir = readDirOnly })
+	if got := findSkillDir(root, "x", "."); got != filepath.Join(root, "z", "x") {
+		t.Fatalf("got %s", got)
+	}
+	for _, dir := range read {
+		if strings.Count(dir, "/") > 1 {
+			t.Fatalf("read %s below the shallowest match; reads: %v", dir, read)
+		}
 	}
 }
 
