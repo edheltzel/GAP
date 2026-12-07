@@ -27,6 +27,15 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 	if e != nil || !meta.IsDir() {
 		return storeChanged, nil
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return gapStoreCheckRoot(ctx, dir, root, tree)
+}
+
+func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree string) (string, error) {
 	raw, err := gapGit(ctx, dir, "ls-tree", "-rz", tree)
 	if err != nil {
 		return "", err
@@ -45,16 +54,16 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 	}
 	changed := errors.New("store changed")
 	var n int64
-	err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, e error) error {
+	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return e
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		rel, _ := filepath.Rel(dir, path)
+		rel := filepath.FromSlash(name)
 		if rel == ".git" {
-			return filepath.SkipDir
+			return fs.SkipDir
 		}
 		if d.IsDir() {
 			return nil
@@ -80,7 +89,7 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 				return errors.New("store byte limit exceeded")
 			}
 			fmt.Fprintf(h, "blob %d\x00", st.Size())
-			f, e := os.Open(path)
+			f, e := root.Open(rel)
 			if e != nil {
 				return e
 			}
@@ -93,11 +102,11 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 			if fields[0] != "120000" {
 				return changed
 			}
-			target, e := os.Readlink(path)
+			target, e := root.Readlink(rel)
 			if e != nil {
 				return e
 			}
-			if !gapContainedLink(ctx, dir, rel, target) {
+			if !gapContainedLink(ctx, root, rel, target) {
 				return changed
 			}
 
@@ -119,12 +128,7 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 	return storeOK, nil
 }
 
-func gapContainedLink(ctx context.Context, dir, rel, target string) bool {
-	root, e := os.OpenRoot(dir)
-	if e != nil {
-		return false
-	}
-	defer root.Close()
+func gapContainedLink(ctx context.Context, root *os.Root, rel, target string) bool {
 	parent := filepath.Dir(rel)
 	parts := strings.Split(filepath.ToSlash(target), "/")
 	if filepath.IsAbs(target) || filepath.VolumeName(target) != "" {
