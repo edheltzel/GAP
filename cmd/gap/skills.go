@@ -699,7 +699,10 @@ func treeRepo(dir string) (string, string, error) {
 
 func nestedTreeMatches(recorded, dir, parent, rel string) (bool, error) {
 	if parent == "" || recorded == "" || !verifiedStore(recorded, filepath.Base(recorded)) {
-		return false, nil
+		return true, nil
+	}
+	if _, err := git(recorded, "cat-file", "-e", parent+"^{tree}"); err != nil {
+		return true, nil
 	}
 	want, err := git(recorded, "rev-parse", parent+":"+filepath.ToSlash(rel))
 	if err != nil || !isHexLen(want, 40) {
@@ -1033,11 +1036,15 @@ func shareDests(home, from, to, root, name string, project bool) error {
 	addInstalledDests(&entry, root, name, project, dirs)
 	for _, dir := range dirs {
 		key := realOr(dir)
-		if tree := state.Components[from].DestTrees[key]; tree != "" && entry.DestTrees[key] == "" {
-			if entry.DestTrees == nil {
-				entry.DestTrees = map[string]string{}
-			}
-			entry.DestTrees[key] = tree
+		tree, had := state.Components[from].DestTrees[key], entry.DestTrees[key]
+		if tree == "" || had != "" && had != tree {
+			continue
+		}
+		if entry.DestTrees == nil {
+			entry.DestTrees = map[string]string{}
+		}
+		entry.DestTrees[key] = tree
+		if _, has := entry.DestNested[key]; had == "" || !has {
 			if nested, ok := state.Components[from].DestNested[key]; ok {
 				if entry.DestNested == nil {
 					entry.DestNested = map[string]map[string]string{}

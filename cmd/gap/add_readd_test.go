@@ -882,24 +882,47 @@ func TestRemoveSharedOwnersKeepNestedSkillTheRecordLacks(t *testing.T) {
 }
 
 func TestRemoveSharedOwnersBackUpEditedBundledNestedSkill(t *testing.T) {
-	e := newUtilityEnv(t, readdManifest)
-	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), "---\nname: example\ndescription: bundled\n---\nbundled example\n")
-	commitAll(t, e.remote)
-	dir := sharedReaddOwners(t, e)
-	write(t, filepath.Join(dir, "note.txt"), "local note\n")
-	if code := run([]string{"remove", "util"}); code != 0 {
-		t.Fatal("remove util failed")
-	}
-	if _, err := os.Lstat(filepath.Join(dir, "note.txt")); err != nil {
-		t.Fatalf("shared transfer moved the destination: %v", err)
-	}
-	var code int
-	out, stderr := captureStd(t, func() { code = run([]string{"remove", "other"}) })
-	if code != 0 || !strings.Contains(out, "Kept your edited copy at") {
-		t.Fatalf("last owner did not back up the edited copy: code %d\n%s\n%s", code, out, stderr)
-	}
-	if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("edited copy with a bundled nested skill stayed in place: %v", err)
+	for _, records := range []string{"current", "mixed"} {
+		t.Run(records, func(t *testing.T) {
+			e := newUtilityEnv(t, readdManifest)
+			write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), "---\nname: example\ndescription: bundled\n---\nbundled example\n")
+			commitAll(t, e.remote)
+			dir := sharedReaddOwners(t, e)
+			write(t, filepath.Join(dir, "note.txt"), "local note\n")
+			if records == "mixed" {
+				state, err := readState(e.home)
+				if err != nil {
+					t.Fatal(err)
+				}
+				other := state.Components["other"]
+				other.DestNested = nil
+				state.Components["other"] = other
+				if err := writeState(e.home, state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if code := run([]string{"remove", "util"}); code != 0 {
+				t.Fatal("remove util failed")
+			}
+			if _, err := os.Lstat(filepath.Join(dir, "note.txt")); err != nil {
+				t.Fatalf("shared transfer moved the destination: %v", err)
+			}
+			state, err := readState(e.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := state.Components["other"].DestNested[realOr(dir)]; !ok {
+				t.Fatal("shared transfer dropped the nested-skill record")
+			}
+			var code int
+			out, stderr := captureStd(t, func() { code = run([]string{"remove", "other"}) })
+			if code != 0 || !strings.Contains(out, "Kept your edited copy at") {
+				t.Fatalf("last owner did not back up the edited copy: code %d\n%s\n%s", code, out, stderr)
+			}
+			if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("edited copy with a bundled nested skill stayed in place: %v", err)
+			}
+		})
 	}
 }
 
@@ -1139,9 +1162,37 @@ func TestRemoveKeepsLinkedNestedSkill(t *testing.T) {
 	}
 }
 
+func dropNestedRecord(t *testing.T, home string) {
+	t.Helper()
+	state, err := readState(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["util"]
+	entry.DestNested = nil
+	state.Components["util"] = entry
+	if err := writeState(home, state); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRemoveKeepsNewNestedSkillWithOlderRecord(t *testing.T) {
+	e := bundledUtilEnv(t)
+	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	dropNestedRecord(t, e.home)
+	write(t, filepath.Join(dir, "mine", "SKILL.md"), "---\nname: mine\ndescription: user\n---\nmine\n")
+	out := removeUtil(t)
+	if !fileExists(filepath.Join(dir, "mine", "SKILL.md")) || !strings.Contains(out, "it holds nested skills the record does not") {
+		t.Fatalf("remove moved a new nested skill under an older record:\n%s", out)
+	}
+}
+
 func TestRemoveBacksUpEditedCopyWithBundledSkill(t *testing.T) {
-	for _, layout := range []string{"project", "older-pin", "metadata", "rename"} {
+	for _, layout := range []string{"project", "older-pin", "metadata", "rename", "upgraded-project", "upgraded-metadata", "upgraded-rename"} {
 		t.Run(layout, func(t *testing.T) {
+			upgraded := strings.HasPrefix(layout, "upgraded-")
+			layout = strings.TrimPrefix(layout, "upgraded-")
 			e := bundledUtilEnv(t)
 			args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
 			dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
@@ -1166,6 +1217,9 @@ func TestRemoveBacksUpEditedCopyWithBundledSkill(t *testing.T) {
 				commitAll(t, e.remote)
 				t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(e.home, "new-claude"))
 				expectAddExit(t, 0, args)
+			}
+			if upgraded {
+				dropNestedRecord(t, e.home)
 			}
 			out := removeUtil(t)
 			if _, err := os.Lstat(dir); !os.IsNotExist(err) {
