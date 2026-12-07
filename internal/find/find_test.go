@@ -258,6 +258,11 @@ func TestChunksListFenceEdges(t *testing.T) {
 		{"loose item fence", []string{"- item", "", "  ```sh", "  # code", "# Next"}},
 		{"tab across the item column", []string{"- item", "\t```sh", "  # code", "\t```", "", "# Next"}},
 		{"empty item then blank", []string{"- ", "", "  ```sh", "# code", "  ```", "# Next"}},
+		{"heading inside the item", []string{"- Item", "  ## Subheading", "  " + repeatWord("eta", 60), "  ~~~sh", "  # code", "# Next"}},
+		{"after a nested item", []string{"- Item", "  - Nested", "  ```sh", "  # code", "# Next"}},
+		{"deep nested item", []string{"1. a", "   - b", "     - c", "       ```sh", "       # code", "# Next"}},
+		{"tab after the item column", []string{"- Item", "  \t```sh", "  # code", "  \t```", "", "# Next"}},
+		{"ordered line inside a paragraph", []string{"Some text", "2. and continues", "   ```sh", "# code", "   ```", "# Next"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")

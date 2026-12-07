@@ -101,15 +101,21 @@ func joinChunk(heading, text string) string {
 }
 
 type lineState struct {
-	fence    fence
-	item     bool
-	empty    bool
-	column   int
-	markLine string
+	fence fence
+	items []int
+	empty bool
+	para  bool
+}
+
+func (st *lineState) column() int {
+	if len(st.items) == 0 {
+		return 0
+	}
+	return st.items[len(st.items)-1]
 }
 
 func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
-	if st.fence.open() && st.fence.item && strings.TrimSpace(line) != "" && !continues(line, st.column) {
+	if st.fence.open() && st.fence.item && strings.TrimSpace(line) != "" && !continues(line, st.fence.column) {
 		st.fence = fence{}
 	}
 	if st.fence.open() {
@@ -119,27 +125,26 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		return true, "", false
 	}
 	blank := strings.TrimSpace(line) == ""
-	if open, column, marker := listOpen(line); open {
-		st.item, st.column, st.markLine = true, column, marker
-		st.empty = strings.TrimSpace(line[len(marker):]) == ""
-	} else if st.item && blank && st.empty {
-		st.item = false
-	} else if st.item && !blank && !continues(line, st.column) {
-		st.item = false
+	popped := false
+	for !blank && len(st.items) > 0 && !continues(line, st.column()) {
+		st.items, popped = st.items[:len(st.items)-1], true
+	}
+	if open, column, empty, interrupts := listOpen(line, st.column()); open && (popped || !st.para || interrupts) {
+		st.items, st.empty = append(st.items, column), empty
+	} else if len(st.items) > 0 && blank && st.empty {
+		st.items = st.items[:len(st.items)-1]
 	} else if !blank {
 		st.empty = false
 	}
-	if found, owned := openFence(line, st.item, st.column); found.open() {
+	st.para = false
+	if found := openFence(line, len(st.items) > 0, st.column()); found.open() {
 		st.fence = found
-		if !owned {
-			st.item = false
-		}
 		return true, "", false
 	}
 	if h, ok := atxHeading(line); ok {
-		st.item = false
 		return false, h, true
 	}
+	st.para = !blank
 	return false, "", false
 }
 
@@ -322,26 +327,26 @@ type fence struct {
 
 func (f fence) open() bool { return f.size > 0 }
 
-func openFence(line string, item bool, column int) (fence, bool) {
+func openFence(line string, item bool, column int) fence {
 	if item {
 		if content, ok := afterColumn(line, column); ok {
-			if f, _ := openFence(content, false, 0); f.open() {
-				return fence{char: f.char, size: f.size, item: true, column: column}, true
+			if f := openFence(content, false, 0); f.open() {
+				return fence{char: f.char, size: f.size, item: true, column: column}
 			}
 		}
 	}
 	trimmed, ok := indentUpTo3(line)
 	if !ok {
-		return fence{}, false
+		return fence{}
 	}
 	for _, c := range []byte{'`', '~'} {
 		n := fenceRun(trimmed, c)
 		if n < 3 || (c == '`' && strings.ContainsRune(trimmed[n:], '`')) {
 			continue
 		}
-		return fence{char: c, size: n}, true
+		return fence{char: c, size: n}
 	}
-	return fence{}, false
+	return fence{}
 }
 
 func closes(line string, f fence) bool {
@@ -353,12 +358,17 @@ func closes(line string, f fence) bool {
 	return ok && fenceRun(trimmed, f.char) >= f.size && strings.TrimSpace(strings.TrimLeft(trimmed, string(f.char))) == ""
 }
 
-func listOpen(line string) (bool, int, string) {
-	width, rest := measure(line)
+func listOpen(line string, base int) (open bool, column int, empty bool, interrupts bool) {
+	content, ok := afterColumn(line, base)
+	if !ok {
+		return false, 0, false, false
+	}
+	width, rest := measure(content)
 	if width > 3 || rest == "" || thematicBreak(rest) {
-		return false, 0, ""
+		return false, 0, false, false
 	}
 	marker := 0
+	first := true
 	if rest[0] == '-' || rest[0] == '+' || rest[0] == '*' {
 		marker = 1
 	} else {
@@ -366,27 +376,29 @@ func listOpen(line string) (bool, int, string) {
 			marker++
 		}
 		if marker == 0 || marker >= len(rest) || (rest[marker] != '.' && rest[marker] != ')') {
-			return false, 0, ""
+			return false, 0, false, false
 		}
+		first = strings.TrimLeft(rest[:marker], "0") == "1"
 		marker++
 	}
 	if marker >= len(rest) {
-		return false, 0, ""
+		return false, 0, false, false
 	}
 	pad := 0
 	for marker+pad < len(rest) && (rest[marker+pad] == ' ' || rest[marker+pad] == '\t') {
 		pad++
 	}
 	if pad == 0 {
-		return false, 0, ""
+		return false, 0, false, false
 	}
-	column := width
+	column = base + width
 	for i := 0; i < marker+pad; {
 		r, n := utf8.DecodeRuneInString(rest[i:])
 		column += runeWidth(r, column)
 		i += n
 	}
-	return true, column, line[:len(line)-len(rest)+marker]
+	empty = strings.TrimSpace(rest[marker:]) == ""
+	return true, column, empty, first && !empty
 }
 
 func thematicBreak(s string) bool {
@@ -415,6 +427,9 @@ func continues(line string, column int) bool {
 }
 
 func afterColumn(line string, column int) (string, bool) {
+	if column == 0 {
+		return line, true
+	}
 	width := 0
 	for i := 0; i < len(line); {
 		r, n := utf8.DecodeRuneInString(line[i:])
@@ -423,15 +438,26 @@ func afterColumn(line string, column int) (string, bool) {
 			if r != '\t' {
 				return "", false
 			}
-			return strings.Repeat(" ", next-column) + line[i+n:], true
+			return strings.Repeat(" ", next-column) + expandIndent(line[i+n:], next), true
 		}
 		i += n
 		width = next
 		if width == column {
-			return line[i:], true
+			return expandIndent(line[i:], column), true
 		}
 	}
 	return "", false
+}
+
+func expandIndent(s string, column int) string {
+	var b strings.Builder
+	i := 0
+	for ; i < len(s) && (s[i] == ' ' || s[i] == '\t'); i++ {
+		w := runeWidth(rune(s[i]), column)
+		b.WriteString(strings.Repeat(" ", w))
+		column += w
+	}
+	return b.String() + s[i:]
 }
 
 func measure(line string) (int, string) {
