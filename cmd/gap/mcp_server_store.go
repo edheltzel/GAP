@@ -55,10 +55,14 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 	}
 	changed := errors.New("store changed")
 	var n int64
-	err = walkRoot(root, ".", func(rel string, d fs.DirEntry) error {
+	err = walkRoot(root, func(name string, d fs.DirEntry, e error) error {
+		if e != nil {
+			return e
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		rel := filepath.FromSlash(name)
 		if rel == ".git" {
 			return fs.SkipDir
 		}
@@ -125,28 +129,50 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 	return storeOK, nil
 }
 
-func walkRoot(root *os.Root, dir string, fn func(rel string, d fs.DirEntry) error) error {
-	f, err := root.Open(dir)
+func walkRoot(root *os.Root, fn fs.WalkDirFunc) error {
+	st, err := root.Stat(".")
 	if err != nil {
+		return fn(".", nil, err)
+	}
+	err = walkRootDir(root, ".", fs.FileInfoToDirEntry(st), fn)
+	if errors.Is(err, fs.SkipDir) || errors.Is(err, fs.SkipAll) {
+		return nil
+	}
+	return err
+}
+
+func walkRootDir(root *os.Root, name string, d fs.DirEntry, fn fs.WalkDirFunc) error {
+	if err := fn(name, d, nil); err != nil || !d.IsDir() {
+		if errors.Is(err, fs.SkipDir) && d.IsDir() {
+			err = nil
+		}
 		return err
 	}
-	entries, err := f.ReadDir(-1)
-	f.Close()
-	if err != nil {
-		return err
+	f, err := root.Open(name)
+	var entries []fs.DirEntry
+	if err == nil {
+		entries, err = f.ReadDir(-1)
+		f.Close()
 	}
-	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
-	for _, d := range entries {
-		rel := filepath.Join(dir, d.Name())
-		if err := fn(rel, d); errors.Is(err, fs.SkipDir) && d.IsDir() {
-			continue
-		} else if err != nil {
+	if err != nil {
+		if err = fn(name, d, err); err != nil {
+			if errors.Is(err, fs.SkipDir) {
+				err = nil
+			}
 			return err
 		}
-		if d.IsDir() {
-			if err := walkRoot(root, rel, fn); err != nil {
-				return err
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	for _, entry := range entries {
+		child := entry.Name()
+		if name != "." {
+			child = name + "/" + child
+		}
+		if err := walkRootDir(root, child, entry, fn); err != nil {
+			if errors.Is(err, fs.SkipDir) {
+				break
 			}
+			return err
 		}
 	}
 	return nil

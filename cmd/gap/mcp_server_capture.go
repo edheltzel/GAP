@@ -204,7 +204,7 @@ func gapCaptureEntries(ctx context.Context, src, dst *os.Root, scratch string, c
 		}
 		return info, captureReadError(err)
 	}
-	e := fs.WalkDir(src.FS(), ".", func(name string, d fs.DirEntry, e error) error {
+	e := walkRoot(src, func(name string, d fs.DirEntry, e error) error {
 		if e != nil {
 			return captureReadError(e)
 		}

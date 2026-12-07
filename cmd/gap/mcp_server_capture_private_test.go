@@ -48,6 +48,23 @@ func TestMCPServerStoreCheckKeepsByteNames(t *testing.T) {
 	}
 }
 
+func TestMCPServerCaptureKeepsByteNames(t *testing.T) {
+	a, scratch := mcpReadFixture(t)
+	dir := filepath.Join(a.Project.Home, "checkout")
+	if err := os.MkdirAll(filepath.Join(dir, "d\xff"), 0o755); err != nil {
+		t.Skipf("file system refuses non-UTF-8 names: %v", err)
+	}
+	write(t, filepath.Join(dir, "d\xff", "file"), "tracked")
+	commit, tree := commitAll(t, dir)
+	path, state, err := gapCaptureStore(t.Context(), a.Project.Home, dir, scratch, commit, tree)
+	if err != nil || state != storeOK {
+		t.Fatalf("capture with a byte name: %s %v", state, err)
+	}
+	if got := readString(t, filepath.Join(path, "d\xff", "file")); got != "tracked" {
+		t.Fatalf("private copy holds %q", got)
+	}
+}
+
 func TestMCPServerStoreCheckReadsOpenedRoot(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "checkout")
 	write(t, filepath.Join(dir, "file"), "tracked")
