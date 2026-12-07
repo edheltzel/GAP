@@ -300,6 +300,65 @@ func TestStoreStateWritesNoPrint(t *testing.T) {
 	}
 }
 
+func TestRecordedStoreCheckWritesPrint(t *testing.T) {
+	dir, tree, prints := printedStore(t)
+	if err := os.RemoveAll(prints); err != nil {
+		t.Fatal(err)
+	}
+	cache := newStoreCache()
+	cache.record = true
+	if got, err := cache.state(dir, tree); err != nil || got != storeOK || !storePrintMatches(dir, tree) {
+		t.Fatalf("recorded check: got %q err %v", got, err)
+	}
+	write(t, filepath.Join(dir, "extra.md"), "new\n")
+	changed := newStoreCache()
+	changed.record = true
+	if got, err := changed.state(dir, tree); err != nil || got != storeChanged || storePrintMatches(dir, tree) {
+		t.Fatalf("edited store: got %q err %v matched %v", got, err, storePrintMatches(dir, tree))
+	}
+}
+
+func TestRecordStoreStateWalksStalePrintTwice(t *testing.T) {
+	dir, tree, _ := printedStore(t)
+	if _, err := git(dir, "config", "gap.test", "stale"); err != nil {
+		t.Fatal(err)
+	}
+	settle()
+	walks := 0
+	storePrintProbe = func() { walks++ }
+	t.Cleanup(func() { storePrintProbe = nil })
+	if got, err := recordStoreState(dir, tree); err != nil || got != storeOK {
+		t.Fatalf("record: got %q err %v", got, err)
+	}
+	if walks != 2 {
+		t.Fatalf("stale fingerprint walked the store %d times, want 2", walks)
+	}
+	storePrintProbe = nil
+	if !storePrintMatches(dir, tree) {
+		t.Fatal("verified store did not save a fresh fingerprint")
+	}
+}
+
+func TestRecordStoreStateWalksUnsavedStoreInsideSlot(t *testing.T) {
+	dir, tree, prints := printedStore(t)
+	if err := os.RemoveAll(prints); err != nil {
+		t.Fatal(err)
+	}
+	var outside int
+	storePrintProbe = func() {
+		if len(storeCheckSlots) == 0 {
+			outside++
+		}
+	}
+	t.Cleanup(func() { storePrintProbe = nil })
+	if got, err := recordStoreState(dir, tree); err != nil || got != storeOK {
+		t.Fatalf("record: got %q err %v", got, err)
+	}
+	if outside != 0 {
+		t.Fatalf("%d walks of a store with no saved fingerprint ran outside a check slot", outside)
+	}
+}
+
 func TestStorePrintRefusesUnplainGitPaths(t *testing.T) {
 	cases := map[string]func(t *testing.T){
 		"relative GIT_CONFIG_GLOBAL": func(t *testing.T) {

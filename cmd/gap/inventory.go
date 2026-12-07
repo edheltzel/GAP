@@ -34,6 +34,7 @@ type storeCache struct {
 	misses int
 	waits  int
 	git    *gitInitCache
+	record bool
 }
 
 var verifyStore = fullStoreState
@@ -70,7 +71,11 @@ func (c *storeCache) state(dir, tree string) (string, error) {
 		<-r.done
 		return r.state, r.err
 	}
-	r.state, r.err = checkStore(dir, tree)
+	if c.record {
+		r.state, r.err = recordStoreState(dir, tree)
+	} else {
+		r.state, r.err = checkStore(dir, tree)
+	}
 	close(r.done)
 	return r.state, r.err
 }

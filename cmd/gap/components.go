@@ -630,6 +630,32 @@ func storeState(dir, tree string) (string, error) {
 }
 
 func fullStoreState(dir, tree string) (string, error) {
+	return verifyTree(dir, tree)
+}
+
+func recordStoreState(dir, tree string) (string, error) {
+	saved := savedPrint(storePrintPath(dir, tree))
+	var before string
+	printed := false
+	if saved != "" {
+		before, printed = storePrint(dir)
+		if printed && before == saved {
+			return storeOK, nil
+		}
+	}
+	storeCheckSlots <- struct{}{}
+	defer func() { <-storeCheckSlots }()
+	if saved == "" {
+		before, printed = storePrint(dir)
+	}
+	state, err := verifyTree(dir, tree)
+	if err == nil && state == storeOK {
+		saveStorePrint(dir, tree, before, printed)
+	}
+	return state, err
+}
+
+func verifyTree(dir, tree string) (string, error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return storeMissing, nil
 	} else if err != nil {

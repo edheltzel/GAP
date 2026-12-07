@@ -572,6 +572,7 @@ func indexAfterSync(home, projectRoot, profile string, d distro, pins map[string
 			known[id] = true
 		}
 		stores := newStoreCache()
+		stores.record = true
 		full, _, err := effectivePinsWith(repoRoot, home, projectRoot, profile, stores)
 		if err != nil {
 			return err
@@ -620,6 +621,7 @@ func runReindex(ctx context.Context, noModel bool) error {
 	}
 	stop := beginWorking("Reading packages")
 	stores := newStoreCache()
+	stores.record = true
 	d, lk, err := effectivePinsWith(repoRoot, home, projectRoot, "", stores)
 	var global *indexView
 	known := map[string]bool{}
