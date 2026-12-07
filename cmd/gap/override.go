@@ -190,7 +190,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if skills, ok := table["skills"].(map[string]any); ok {
 			c.SkillSet = maps.Clone(c.SkillSet)
 			c.SkillFrom = maps.Clone(c.SkillFrom)
-			c.NameFrom = maps.Clone(c.NameFrom)
+			c.AliasFrom = maps.Clone(c.AliasFrom)
 			for name, value := range skills {
 				if strings.HasPrefix(name, "\x00") {
 					continue
@@ -215,10 +215,10 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 				}
 				c.SkillFrom[name] = path
 				if s.From != c.SkillSet[name].From {
-					if c.NameFrom == nil {
-						c.NameFrom = map[string]string{}
+					if c.AliasFrom == nil {
+						c.AliasFrom = map[string]string{}
 					}
-					c.NameFrom[name] = path
+					c.AliasFrom[name] = path
 				}
 				if c.SkillSet == nil {
 					c.SkillSet = map[string]skillSpec{}
@@ -344,6 +344,7 @@ func componentChanged(a, b component) bool {
 	a.SkillSet, b.SkillSet = nil, nil
 	a.SkillFrom, b.SkillFrom = nil, nil
 	a.NameFrom, b.NameFrom = nil, nil
+	a.AliasFrom, b.AliasFrom = nil, nil
 	a.RefOverride, b.RefOverride = false, false
 	a.RefFrom, b.RefFrom = "", ""
 	a.RefOnly, b.RefOnly = false, false

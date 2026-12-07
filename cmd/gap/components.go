@@ -46,6 +46,7 @@ type component struct {
 	SkillPath   string
 	SkillFrom   map[string]string
 	NameFrom    map[string]string
+	AliasFrom   map[string]string
 	Color       string
 	Agents      []string
 	Copy        bool
@@ -248,7 +249,9 @@ func applyManifest(c component, store string) (component, error) {
 	}
 	if c.Named {
 		for _, name := range c.Skills {
-			if !slices.Contains(m.Skills, cmp.Or(c.SkillSet[name].From, name)) {
+			if from := c.SkillSet[name].From; from != "" && !slices.Contains(m.Skills, from) {
+				return component{}, fmt.Errorf("package %s: skill %s comes from %s, which its %s does not declare (%s)", c.ID, name, from, utilityManifestName, cmp.Or(c.AliasFrom[name], c.Config, c.Store))
+			} else if from == "" && !slices.Contains(m.Skills, name) {
 				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare (%s)", c.ID, name, utilityManifestName, cmp.Or(c.NameFrom[name], c.Config, c.Store))
 			}
 		}

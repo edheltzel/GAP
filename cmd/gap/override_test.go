@@ -258,12 +258,15 @@ func TestProjectNamesErrorNamesFile(t *testing.T) {
 	if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"util": pin}}); err != nil {
 		t.Fatal(err)
 	}
-	for text, name := range map[string]string{
-		"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n":                                                   "missing",
-		"[components.util]\nload = \"project\"\nnames = [\"alias\"]\n[components.util.skills.alias]\nfrom = \"missing\"\n": "alias",
+	alias := "[components.util]\nload = \"project\"\nnames = [\"alias\"]\n[components.util.skills.alias]\nfrom = \"missing\"\n"
+	for _, tc := range []struct{ text, profile string }{
+		{"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n", "[components.util.skills.missing]\nload = \"off\"\n"},
+		{alias, "[components.util.skills.alias]\nload = \"off\"\n"},
+		{alias, "[components.util]\nnames = [\"alias\"]\n"},
 	} {
+		text := tc.text
 		write(t, projectConfigFile(project), text)
-		write(t, filepath.Join(repo, "profiles", "late.toml"), "[components.util.skills."+name+"]\nload = \"off\"\n")
+		write(t, filepath.Join(repo, "profiles", "late.toml"), tc.profile)
 		_, _, err := effectivePins(repo, home, project, "")
 		if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) {
 			t.Fatalf("%q: error = %v, want %s", text, err, projectConfigFile(project))

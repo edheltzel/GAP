@@ -65,22 +65,29 @@ func (p gapProject) scanPackages(ctx context.Context, scratch string, inventory 
 					probe.Named, probe.Skills, probe.SkillSet = false, nil, nil
 				}
 				probe, e = applyManifest(probe, dir)
-				if e != nil {
+				pending := e != nil && !c.Disabled && lockMismatch(c, pin)
+				if e != nil && !pending {
 					return nil, manifestFailure(e)
 				}
-				if loose {
-					probe.Named, probe.Skills, probe.SkillSet = c.Named, c.Skills, c.SkillSet
-				}
-				c = probe
-				c.Store = dir
-				v.component = c
-				if c.Manifest {
-					h, e := storeHooks(dir)
-					if e != nil {
-						return nil, e
+				if !pending {
+					if loose {
+						probe.Named, probe.SkillSet = c.Named, c.SkillSet
+						if c.Named {
+							probe.Skills = c.Skills
+						}
 					}
-					uninst = h.Uninstall
+					c = probe
+					c.Store = dir
+					v.component = c
+					if c.Manifest {
+						h, e := storeHooks(dir)
+						if e != nil {
+							return nil, e
+						}
+						uninst = h.Uninstall
+					}
 				}
+				e = nil
 			}
 			if scratch != "" && dir != "" && e == nil && v.state == storeOK {
 				if e := os.RemoveAll(dir); e != nil {

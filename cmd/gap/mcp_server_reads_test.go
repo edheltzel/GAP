@@ -486,3 +486,25 @@ func TestListRunsNoCleanFilter(t *testing.T) {
 		t.Fatal("gap list ran a git clean filter")
 	}
 }
+
+func TestConflictingRefKeepsSkillClaims(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	write(t, projectConfigFile(f.project), "[components.util]\nref = \"v2\"\n")
+	views, err := f.p.packageViews(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := views["util"].component.Skills; !slices.Contains(got, "util-skill") {
+		t.Fatalf("skills of a package with a pending ref = %v", got)
+	}
+}
+
+func TestDoctorReportsRefConflictBeforeManifest(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n\n[mcp.srv]\ncommand = [\"run\"]\nenv = [\"bad\"]\n", "master")
+	write(t, projectConfigFile(f.project), "[components.util]\nref = \"v2\"\n")
+	_, err := gapReadApp{Project: f.p}.doctor(t.Context(), []string{"util"}, false, false)
+	var ae *axiError
+	if !errors.As(err, &ae) || ae.Code != "MUTATION_CONFLICT" {
+		t.Fatalf("doctor error = %v", err)
+	}
+}
