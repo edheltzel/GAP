@@ -1201,24 +1201,81 @@ func TestRemoveKeepsNewNestedSkillWithOlderRecord(t *testing.T) {
 	}
 }
 
-func TestRemoveBacksUpCopyWhoseOlderRecordNoStoreRenders(t *testing.T) {
-	e := bundledUtilEnv(t)
-	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
-	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
-	dropNestedRecord(t, e.home)
-	state, err := readState(e.home)
+func unverifiableRecord(t *testing.T, home, dir string) {
+	t.Helper()
+	dropNestedRecord(t, home)
+	state, err := readState(home)
 	if err != nil {
 		t.Fatal(err)
 	}
 	entry := state.Components["util"]
 	entry.DestTrees[realOr(dir)] = strings.Repeat("0", 40)
 	state.Components["util"] = entry
-	if err := writeState(e.home, state); err != nil {
+	if err := writeState(home, state); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRemoveBacksUpCopyWhoseOlderRecordNoStoreRenders(t *testing.T) {
+	e := bundledUtilEnv(t)
+	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	unverifiableRecord(t, e.home, dir)
 	out := removeUtil(t)
 	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
 		t.Fatalf("a copy with an unverifiable older record stayed installed: %v\n%s", err, out)
+	}
+}
+
+func TestRemoveKeepsLinkedNestedSkillWithUnverifiableRecord(t *testing.T) {
+	e := bundledUtilEnv(t)
+	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	unverifiableRecord(t, e.home, dir)
+	nested := linkNestedSkill(t, dir, "dir")
+	out := removeUtil(t)
+	if !fileExists(nested) || !strings.Contains(out, "it holds nested skills the record does not") {
+		t.Fatalf("remove moved a linked nested skill under an unverifiable record:\n%s", out)
+	}
+}
+
+func TestReaddRefusesNestedSkillWithUnverifiableRecord(t *testing.T) {
+	e := bundledUtilEnv(t)
+	args := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"}
+	expectAddExit(t, 0, args)
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	unverifiableRecord(t, e.home, dir)
+	mine := filepath.Join(dir, "mine", "SKILL.md")
+	write(t, mine, "---\nname: mine\ndescription: user\n---\nmine\n")
+	stderr := expectAddExit(t, 1, args)
+	if !fileExists(mine) || !strings.Contains(stderr, "nested skills the record does not") {
+		t.Fatalf("re-add replaced a copy it could not verify: %s", stderr)
+	}
+}
+
+func TestRemoveKeepsCategoryWithoutRecordedTree(t *testing.T) {
+	e := bundledUtilEnv(t)
+	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
+	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["util"]
+	delete(entry.DestTrees, realOr(dir))
+	delete(entry.DestNested, realOr(dir))
+	state.Components["util"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(dir, "topic", "child", "SKILL.md")
+	write(t, child, "---\nname: child\ndescription: user\n---\nchild\n")
+	out := removeUtil(t)
+	if !fileExists(child) || !strings.Contains(out, "it became a skill category") {
+		t.Fatalf("remove moved a category the record has no tree for:\n%s", out)
 	}
 }
 

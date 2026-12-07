@@ -1175,7 +1175,7 @@ func renderedNestedFrom(e manifestEntry, src, name string, eve bool, recorded st
 	return nested
 }
 
-func releaseRetainedDest(dir string, entry stateEntry, home string, e manifestEntry, name string) (string, error) {
+func releaseRetainedDest(dir string, entry stateEntry, home string, e manifestEntry, name string, strict bool) (string, error) {
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", nil
@@ -1185,39 +1185,39 @@ func releaseRetainedDest(dir string, entry stateEntry, home string, e manifestEn
 	}
 	key := realOr(dir)
 	recorded := entry.DestTrees[key]
-	if recorded == "" {
-		return "", nil
-	}
-	matches, err := matchesRecordedTree(dir, recorded)
-	if err != nil {
-		return "its tree cannot be hashed", nil
-	}
-	if !matches {
-		if !fileExists(filepath.Join(dir, "SKILL.md")) {
-			nested, err := nestedTrees(dir)
-			if err != nil || len(nested) > 0 || len(categoryConflict(dir)) > 0 {
-				return "it became a skill category", nil
-			}
-		}
-		nested, ok := entry.DestNested[key]
-		if !ok {
-			nested = renderedNested(home, e, name, recorded)
-		}
-		foreign, err := foreignNestedSkill(dir, nested)
+	if recorded != "" {
+		matches, err := matchesRecordedTree(dir, recorded)
 		if err != nil {
 			return "its tree cannot be hashed", nil
 		}
-		if foreign {
-			return "it holds nested skills the record does not", nil
+		if matches {
+			return "", nil
 		}
+	}
+	if !fileExists(filepath.Join(dir, "SKILL.md")) {
+		nested, err := nestedTrees(dir)
+		if err != nil || len(nested) > 0 || len(categoryConflict(dir)) > 0 {
+			return "it became a skill category", nil
+		}
+	}
+	if recorded == "" {
+		return "", nil
+	}
+	nested, ok := entry.DestNested[key]
+	if !ok {
+		nested = renderedNested(home, e, name, recorded)
+	}
+	foreign, err := foreignNestedSkill(dir, nested, strict)
+	if err != nil {
+		return "its tree cannot be hashed", nil
+	}
+	if foreign {
+		return "it holds nested skills the record does not", nil
 	}
 	return "", nil
 }
 
-func foreignNestedSkill(dir string, nested map[string]string) (found bool, result error) {
-	if nested == nil {
-		return false, nil
-	}
+func foreignNestedSkill(dir string, nested map[string]string, strict bool) (found bool, result error) {
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -1258,6 +1258,13 @@ func foreignNestedSkill(dir string, nested map[string]string) (found bool, resul
 			return fs.SkipAll
 		}
 		if !info.Mode().IsRegular() {
+			return nil
+		}
+		if nested == nil {
+			if strict {
+				found = true
+				return fs.SkipAll
+			}
 			return nil
 		}
 		matches, err := matchesRecordedTree(path, nested[filepath.ToSlash(rel)])

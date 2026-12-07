@@ -1167,7 +1167,7 @@ func removeUtility(id string) error {
 				}
 				continue
 			}
-			release, err := releaseRetainedDest(dir, gate.state.Components[id], home, componentEntry(c, c.Store), name)
+			release, err := releaseRetainedDest(dir, gate.state.Components[id], home, componentEntry(c, c.Store), name, false)
 			if err != nil {
 				return err
 			}
@@ -1209,7 +1209,7 @@ func removeUtility(id string) error {
 					}
 					continue
 				}
-				release, err := releaseRetainedDest(dir, gate.state.Components[id], home, project, name)
+				release, err := releaseRetainedDest(dir, gate.state.Components[id], home, project, name, false)
 				if err != nil {
 					return err
 				}
