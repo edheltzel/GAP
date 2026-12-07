@@ -107,9 +107,10 @@ type listItem struct {
 }
 
 type lineState struct {
-	fence fence
-	items []listItem
-	para  bool
+	fence  fence
+	items  []listItem
+	para   bool
+	opened bool
 }
 
 func (st *lineState) column() int {
@@ -186,6 +187,7 @@ func htmlBlockStart(s string) bool {
 }
 
 func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
+	st.opened = false
 	if st.fence.open() && st.fence.item && !blankLine(line) && !continues(line, st.fence.column) {
 		st.fence = fence{}
 	}
@@ -204,21 +206,23 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		st.items, popped = st.items[:len(st.items)-1], true
 	}
 	opened, empty := false, false
+	breaks := newBreakTail(line)
 	content, _ := afterColumn(line, st.column())
-	if open, column, e, interrupts, rest := itemStart(content, st.column()); open && (popped || !st.para || interrupts) {
+	if open, column, e, interrupts, rest := itemStart(content, st.column(), breaks); open && (popped || !st.para || interrupts) {
 		for open {
 			st.items = append(st.items, listItem{column: column, empty: e})
 			opened, empty = true, e
-			open, column, e, _, rest = itemStart(rest, column)
+			open, column, e, _, rest = itemStart(rest, column, breaks)
 		}
 	} else if n := len(st.items); n > 0 && blank && st.items[n-1].empty {
 		st.items = st.items[:n-1]
 	} else if n := len(st.items); n > 0 && !blank {
 		st.items[n-1].empty = false
 	}
+	para := st.para && !opened
 	st.para = false
 	if found := openFence(line, len(st.items) > 0, st.column()); found.open() {
-		st.fence = found
+		st.fence, st.opened = found, true
 		return true, "", false
 	}
 	if h, ok := atxHeading(line); ok {
@@ -226,7 +230,11 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	}
 	if content, ok := afterColumn(line, st.column()); ok && !blank && !(opened && empty) {
 		width, rest := measure(content)
-		st.para = rest != "" && (width > 3 || !thematicBreak(rest))
+		if width > 3 {
+			st.para = para
+		} else {
+			st.para = rest != "" && !thematicBreak(rest) && !htmlBlockStart(rest)
+		}
 	}
 	return false, "", false
 }
@@ -267,7 +275,7 @@ func sections(body string) []section {
 			endPara()
 			continue
 		}
-		if wasFence != inFence {
+		if (wasFence && !inFence) || st.opened {
 			endPara()
 		}
 		para = append(para, line)
@@ -441,13 +449,51 @@ func listOpen(line string, base int) (open bool, column int, empty bool, interru
 	if !ok {
 		return false, 0, false, false
 	}
-	open, column, empty, interrupts, _ = itemStart(content, base)
+	open, column, empty, interrupts, _ = itemStart(content, base, newBreakTail(content))
 	return open, column, empty, interrupts
 }
 
-func itemStart(content string, base int) (open bool, column int, empty bool, interrupts bool, next string) {
+type breakTail struct {
+	size  int
+	char  byte
+	start int
+	count []int
+}
+
+func newBreakTail(line string) breakTail {
+	t := breakTail{size: len(line), start: len(line)}
+	for t.start > 0 {
+		c := line[t.start-1]
+		if c == ' ' || c == '\t' {
+			t.start--
+			continue
+		}
+		if t.char == 0 && (c == '-' || c == '*' || c == '_') {
+			t.char = c
+		}
+		if c != t.char {
+			break
+		}
+		t.start--
+	}
+	t.count = make([]int, len(line)-t.start+1)
+	for i := len(line) - 1; i >= t.start; i-- {
+		t.count[i-t.start] = t.count[i-t.start+1]
+		if line[i] == t.char {
+			t.count[i-t.start]++
+		}
+	}
+	return t
+}
+
+func (t breakTail) is(rest string) bool {
+	at := t.size - len(rest)
+	return rest != "" && at >= t.start && rest[0] == t.char && t.count[at-t.start] >= 3
+}
+
+func itemStart(content string, base int, breaks breakTail) (open bool, column int, empty bool, interrupts bool, next string) {
 	width, rest := measure(content)
-	if width > 3 || rest == "" || thematicBreak(rest) {
+	if width > 3 || rest == "" || breaks.is(rest) {
 		return false, 0, false, false, ""
 	}
 	marker := 0
