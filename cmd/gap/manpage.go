@@ -157,9 +157,6 @@ func manPage(root *cobra.Command) string {
 }
 
 func manShown(c *cobra.Command) bool {
-	if c.Name() == "reindex" {
-		return true
-	}
 	if c.IsAvailableCommand() {
 		return true
 	}

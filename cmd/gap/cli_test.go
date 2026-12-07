@@ -154,6 +154,41 @@ func TestManCoversEveryCommand(t *testing.T) {
 	}
 }
 
+func TestManMatchesHelpCommands(t *testing.T) {
+	man, err := runGap(t, "man")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parents []*cobra.Command
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		if c.HasAvailableSubCommands() && (!c.HasParent() || manShown(c)) {
+			parents = append(parents, c)
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(rootCmd())
+	for _, p := range parents {
+		buf := new(bytes.Buffer)
+		root := rootCmd()
+		root.SetOut(buf)
+		root.SetErr(buf)
+		root.SetArgs(append(strings.Fields(p.CommandPath())[1:], "--help"))
+		if err := fang.Execute(context.Background(), root, fangOptions(root)...); err != nil {
+			t.Fatalf("%s --help: %v", p.CommandPath(), err)
+		}
+		for _, c := range p.Commands() {
+			inHelp := regexp.MustCompile("(?m)^\\s+" + regexp.QuoteMeta(c.Name()) + "(\\s|$)").MatchString(buf.String())
+			inMan := strings.Contains(man, ".TP\n\\fB"+roffLiteral(c.CommandPath())+"\\fR")
+			if inHelp != inMan || inMan != manShown(c) {
+				t.Errorf("%s: help lists it %v, man page lists it %v", c.CommandPath(), inHelp, inMan)
+			}
+		}
+	}
+}
+
 func TestUnknownCommandFails(t *testing.T) {
 	cmd := rootCmd()
 	cmd.SetOut(new(bytes.Buffer))
