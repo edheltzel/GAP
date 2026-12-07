@@ -1158,17 +1158,35 @@ func renderedNestedIn(home string, e manifestEntry, name, recorded string) map[s
 		}
 		earlier := e
 		earlier.Path = store
-		src := entrySkillDir(earlier, name)
-		if src == "" {
-			continue
-		}
-		for _, eve := range []bool{false, true} {
-			if nested := renderedNestedFrom(earlier, src, name, eve, recorded); nested != nil {
-				return nested
+		for _, src := range storeSkillDirs(store, entrySkillDir(earlier, name)) {
+			for _, eve := range []bool{false, true} {
+				if nested := renderedNestedFrom(earlier, src, name, eve, recorded); nested != nil {
+					return nested
+				}
 			}
 		}
 	}
 	return nil
+}
+
+func storeSkillDirs(store, first string) []string {
+	var dirs []string
+	if first != "" {
+		dirs = append(dirs, first)
+	}
+	filepath.WalkDir(store, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() && d.Name() == ".git" {
+			return fs.SkipDir
+		}
+		if d.Type().IsRegular() && d.Name() == "SKILL.md" && filepath.Dir(path) != first {
+			dirs = append(dirs, filepath.Dir(path))
+		}
+		return nil
+	})
+	return dirs
 }
 
 func renderedNestedFrom(e manifestEntry, src, name string, eve bool, recorded string) map[string]string {
@@ -1187,7 +1205,7 @@ func renderedNestedFrom(e manifestEntry, src, name string, eve bool, recorded st
 	return nested
 }
 
-func releaseRetainedDest(dir string, entry stateEntry, home, name string, strict bool, entries ...manifestEntry) (string, error) {
+func releaseRetainedDest(dir string, entry stateEntry, home, name string, entries ...manifestEntry) (string, error) {
 	info, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) || info != nil && info.Mode()&os.ModeSymlink != 0 {
 		return "", nil
@@ -1207,7 +1225,7 @@ func releaseRetainedDest(dir string, entry stateEntry, home, name string, strict
 		}
 	}
 	if !fileExists(filepath.Join(dir, "SKILL.md")) {
-		skills, err := foreignNestedSkill(dir, nil, true)
+		skills, err := foreignNestedSkill(dir, nil)
 		if err != nil || skills || len(categoryConflict(dir)) > 0 {
 			return "it became a skill category", nil
 		}
@@ -1216,7 +1234,7 @@ func releaseRetainedDest(dir string, entry stateEntry, home, name string, strict
 	if !ok && recorded != "" {
 		nested = renderedNested(home, entries, name, recorded)
 	}
-	foreign, err := foreignNestedSkill(dir, nested, strict)
+	foreign, err := foreignNestedSkill(dir, nested)
 	if err != nil {
 		return "its tree cannot be hashed", nil
 	}
@@ -1226,7 +1244,7 @@ func releaseRetainedDest(dir string, entry stateEntry, home, name string, strict
 	return "", nil
 }
 
-func foreignNestedSkill(dir string, nested map[string]string, strict bool) (found bool, result error) {
+func foreignNestedSkill(dir string, nested map[string]string) (found bool, result error) {
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -1270,11 +1288,8 @@ func foreignNestedSkill(dir string, nested map[string]string, strict bool) (foun
 			return nil
 		}
 		if nested == nil {
-			if strict {
-				found = true
-				return fs.SkipAll
-			}
-			return nil
+			found = true
+			return fs.SkipAll
 		}
 		matches, err := matchesRecordedTree(path, nested[filepath.ToSlash(rel)])
 		if err != nil || !matches {

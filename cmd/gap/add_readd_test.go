@@ -1216,14 +1216,33 @@ func unverifiableRecord(t *testing.T, home, dir string) {
 	}
 }
 
-func TestRemoveBacksUpCopyWhoseOlderRecordNoStoreRenders(t *testing.T) {
+func TestRemoveKeepsCopyWhoseOlderRecordNoStoreRenders(t *testing.T) {
 	e := bundledUtilEnv(t)
 	expectAddExit(t, 0, []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy"})
 	dir := filepath.Join(e.home, ".claude", "skills", "util-skill")
 	unverifiableRecord(t, e.home, dir)
 	out := removeUtil(t)
-	if _, err := os.Lstat(dir); !os.IsNotExist(err) {
-		t.Fatalf("a copy with an unverifiable older record stayed installed: %v\n%s", err, out)
+	if !fileExists(filepath.Join(dir, "examples", "SKILL.md")) || !strings.Contains(out, "it holds nested skills the record does not") {
+		t.Fatalf("remove moved nested skills it could not verify:\n%s", out)
+	}
+}
+
+func TestRemoveKeepsUserSkillInAliasMovedToAnotherSource(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
+	write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother\n")
+	commitAll(t, e.remote)
+	base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy", "--rename", "alias"}
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
+	dir := filepath.Join(e.home, ".claude", "skills", "alias")
+	dropNestedRecord(t, e.home)
+	mine := filepath.Join(dir, "mine", "SKILL.md")
+	write(t, mine, "---\nname: mine\ndescription: user\n---\nmine\n")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(e.home, "claude-next"))
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "other-skill"))
+	out := removeUtil(t)
+	if !fileExists(mine) {
+		t.Fatalf("remove moved a user skill out of a retained alias:\n%s", out)
 	}
 }
 
@@ -1268,9 +1287,14 @@ func TestReaddRefusesNestedSkillWithUnverifiableRecord(t *testing.T) {
 }
 
 func TestReaddAliasToAnotherSkillVerifiesOlderRecordWithPriorSource(t *testing.T) {
-	for _, layout := range []string{"global", "project", "dropped-source"} {
+	for _, layout := range []string{"global", "project", "dropped-source", "project-named", "dropped-source-named"} {
 		t.Run(layout, func(t *testing.T) {
+			named := strings.HasSuffix(layout, "-named")
+			layout = strings.TrimSuffix(layout, "-named")
 			e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
+			if named {
+				write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), "---\nname: Utility Helper\ndescription: util\n---\nutil\n")
+			}
 			write(t, filepath.Join(e.remote, "skills", "util-skill", "examples", "SKILL.md"), bundledExample)
 			write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother\n")
 			commitAll(t, e.remote)
