@@ -559,3 +559,25 @@ func TestListBadSkillLoadIsValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestListBadDeclaredLoadIsValidation(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	distro := filepath.Join(f.source, "gap.toml")
+	base, err := os.ReadFile(distro)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := userConfigFile(f.home)
+	for _, tc := range []struct{ distro, user, file, pkg, skill string }{
+		{"[components.util.skills.pick]\nload = false\n", "", distro, "package util", "skill pick"},
+		{"", "[components.mine]\nrepo = \"github.com/o/r\"\nref = \"master\"\n[components.mine.skills.grab]\nload = false\n", user, "package mine", "skill grab"},
+		{"", "[components.mine]\nrepo = \"github.com/o/r\"\nref = \"master\"\n[components.mine.skills.grab]\nload = \"project\"\n", user, "package mine", "skill grab"},
+	} {
+		write(t, distro, string(base)+tc.distro)
+		write(t, user, tc.user)
+		failed, wire := f.mcpList(t)
+		if !failed || !strings.Contains(wire, codeValidation) || !strings.Contains(wire, tc.file) || !strings.Contains(wire, tc.pkg) || !strings.Contains(wire, tc.skill) {
+			t.Fatalf("gap_list for %q%q: %s", tc.distro, tc.user, wire)
+		}
+	}
+}

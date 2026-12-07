@@ -14,7 +14,7 @@ func (p gapProject) distro() (distro, error) {
 	if e != nil {
 		return distro{}, e
 	}
-	return declaredIn(parseDistroBytes(b))(path)
+	return distroAt(path, b)
 }
 func gapLocalLock(base, dir string) (lockFile, error) {
 	b, e := gapLocalBytes(base, filepath.Join(dir, "gap.lock"))

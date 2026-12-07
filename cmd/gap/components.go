@@ -80,7 +80,16 @@ func readDistro(repoRoot string) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
-	return declaredIn(parseDistroBytes(b))(path)
+	return distroAt(path, b)
+}
+
+func distroAt(path string, b []byte) (distro, error) {
+	d, err := declaredIn(parseDistroBytes(b))(path)
+	var bad *skillSettingError
+	if errors.As(err, &bad) {
+		return d, &axiError{Code: codeValidation, Message: path + strings.TrimPrefix(err.Error(), "gap.toml")}
+	}
+	return d, err
 }
 
 func declaredIn(d distro, err error) func(string) (distro, error) {
@@ -335,7 +344,7 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 			case "always", "listed", "project", "command", "off":
 				s.Load = load
 			default:
-				return nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
+				return nil, &skillSettingError{fmt.Sprintf("skill %s load must be always, listed, project, command, or off", name)}
 			}
 		}
 		if raw, present := spec["when"]; present {

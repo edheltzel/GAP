@@ -125,7 +125,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 			}
 			c, err = parseComponent(id, table)
 			if err != nil {
-				return distro{}, fmt.Errorf("%s: %w", path, err)
+				return distro{}, configFault(path, err)
 			}
 			c.User = true
 			c.Config = path
@@ -227,7 +227,7 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 			}
 		}
 		if err := validateUtilityLoads(c); err != nil {
-			return distro{}, fmt.Errorf("%s: %w", path, err)
+			return distro{}, configFault(path, err)
 		}
 		if c.RefFrom == path {
 			rest := c
@@ -351,11 +351,23 @@ func componentChanged(a, b component) bool {
 	return !reflect.DeepEqual(a, b) || !reflect.DeepEqual(askill, bskill)
 }
 
+type skillSettingError struct{ msg string }
+
+func (e *skillSettingError) Error() string { return e.msg }
+
+func configFault(path string, err error) error {
+	var bad *skillSettingError
+	if errors.As(err, &bad) {
+		return &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: %s", path, err)}
+	}
+	return fmt.Errorf("%s: %w", path, err)
+}
+
 func validateUtilityLoads(c component) error {
 	if c.User {
 		for name, spec := range c.SkillSet {
 			if spec.Load == "project" {
-				return fmt.Errorf("package %s: skill %s cannot use project load; packages you add install under home", c.ID, name)
+				return &skillSettingError{fmt.Sprintf("package %s: skill %s cannot use project load; packages you add install under home", c.ID, name)}
 			}
 		}
 	}
