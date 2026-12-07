@@ -22,14 +22,15 @@ func (m *tuiModel) View() tea.View {
 	return v
 }
 
-func (m *tuiModel) bodyHeight() int {
-	switch {
-	case m.running():
-		return max(m.height-m.headHeight()-2, 6)
-	case m.mode == modeSummary:
-		return max(m.height-m.headHeight()-2, 6)
+func (m *tuiModel) chromeRows() int {
+	if m.running() || m.mode == modeSummary {
+		return 2
 	}
-	return max(m.height-m.headHeight()-4, 6)
+	return 4
+}
+
+func (m *tuiModel) bodyHeight() int {
+	return max(m.height-m.headHeight()-m.chromeRows(), 6)
 }
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
@@ -46,7 +47,12 @@ func (m *tuiModel) lockWarning() string {
 	if text == "" {
 		return ""
 	}
-	return m.st.bad.Render(ansi.Wrap(text, max(m.width, 1), ""))
+	width := max(m.width, 1)
+	lines := strings.Split(ansi.Wrap(text, width, ""), "\n")
+	if rows := max(m.height-m.chromeRows()-6, 1); len(lines) > rows {
+		lines = append(lines[:rows-1], ansi.Truncate(lockRecovery, width, "\u2026"))
+	}
+	return m.st.bad.Render(strings.Join(lines, "\n"))
 }
 
 func (m *tuiModel) headHeight() int {
@@ -213,6 +219,7 @@ func (m *tuiModel) sizePaneHeight() {
 
 func (m *tuiModel) render() string {
 	m.sizePaneHeight()
+	m.sizeHelp()
 	m.help.SetWidth(max(m.width-1, 1))
 	fit := func(s string) string { return ansi.Truncate(s, m.width, "\u2026") }
 	if m.running() || m.mode == modeSummary {
@@ -406,9 +413,16 @@ func (m *tuiModel) helpBody(width int) string {
 func (m *tuiModel) openHelp() {
 	m.showHelp, m.chord = true, ""
 	m.helpVP.SetWidth(max(m.width-4, 1))
-	m.helpVP.SetHeight(max(m.bodyHeight()-4, 1))
+	m.sizeHelp()
 	m.helpVP.SetContent(m.helpBody(max(m.width-4, 1)))
 	m.helpVP.GotoTop()
+}
+
+func (m *tuiModel) sizeHelp() {
+	if height := max(m.bodyHeight()-4, 1); m.showHelp && m.helpVP.Height() != height {
+		m.helpVP.SetHeight(height)
+		m.helpVP.SetYOffset(m.helpVP.YOffset())
+	}
 }
 
 func (m *tuiModel) helpView() string {

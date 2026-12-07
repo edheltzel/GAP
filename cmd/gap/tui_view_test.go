@@ -280,6 +280,77 @@ func TestTUIConfirmBlockedWhenNoTargetFits(t *testing.T) {
 	}
 }
 
+func holdTUILock(t *testing.T, m *tuiModel) *retainedMutation {
+	t.Helper()
+	r := &execRunner{}
+	r.locks.pgid, r.locks.release, r.locks.timer = 4242, func() {}, time.AfterFunc(time.Hour, func() {})
+	t.Cleanup(r.locks.close)
+	m.runner = r
+	return &r.locks
+}
+
+func TestTUILockWarningKeepsControlsOnScreen(t *testing.T) {
+	for _, tc := range []struct {
+		w, h int
+		run  bool
+		want []string
+	}{
+		{20, 11, false, []string{"Quit and reopen", "1 Items", "NORMAL", "? all keys"}},
+		{20, 13, false, []string{"Lock held", "Quit and reopen", "1 Items", "NORMAL", "? all keys"}},
+		{32, 12, false, []string{"Lock held", "Quit and reopen gap", "1 Items", "NORMAL", "? all keys"}},
+		{60, 11, false, []string{"Quit and reopen gap", "1 Items", "NORMAL", "? all keys"}},
+		{32, 10, true, []string{"Lock held", "Quit and reopen gap", "RUN"}},
+	} {
+		m, _ := tuiFixture(t)
+		if tc.run {
+			press(m, "j", "space", "space", "d", "enter")
+		}
+		holdTUILock(t, m)
+		m.Update(tea.WindowSizeMsg{Width: tc.w, Height: tc.h})
+		raw := strings.Split(m.render(), "\n")
+		text := ansi.Strip(strings.Join(raw, "\n"))
+		if len(raw) > tc.h {
+			t.Errorf("%dx%d: %d lines:\n%s", tc.w, tc.h, len(raw), text)
+			continue
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(text, want) {
+				t.Errorf("%dx%d: %q missing:\n%s", tc.w, tc.h, want, text)
+			}
+		}
+		for i, l := range raw {
+			if lw := ansi.StringWidth(l); lw > tc.w {
+				t.Errorf("%dx%d: line %d is %d cols", tc.w, tc.h, i, lw)
+			}
+		}
+	}
+}
+
+func TestTUIHelpResizesWithLockWarning(t *testing.T) {
+	m, _ := tuiFixture(t)
+	held := holdTUILock(t, m)
+	m.Update(tea.WindowSizeMsg{Width: 32, Height: 16})
+	press(m, "?")
+	m.render()
+	held.close()
+	m.helpVP.SetYOffset(1)
+	raw := strings.Split(m.render(), "\n")
+	if want := m.bodyHeight() - 4; m.helpVP.Height() != want {
+		t.Fatalf("help height %d after the warning cleared, want %d", m.helpVP.Height(), want)
+	}
+	if m.helpVP.YOffset() != 1 {
+		t.Fatalf("scroll offset %d, want 1", m.helpVP.YOffset())
+	}
+	if len(raw) > 16 {
+		t.Fatalf("help is %d lines", len(raw))
+	}
+	holdTUILock(t, m)
+	raw = strings.Split(m.render(), "\n")
+	if want := m.bodyHeight() - 4; m.helpVP.Height() != want || len(raw) > 16 {
+		t.Fatalf("help height %d, want %d; %d lines:\n%s", m.helpVP.Height(), want, len(raw), ansi.Strip(strings.Join(raw, "\n")))
+	}
+}
+
 func TestTUIRunSignalledChildIsCancelled(t *testing.T) {
 	old := tuiExecutable
 	t.Cleanup(func() { tuiExecutable = old })
