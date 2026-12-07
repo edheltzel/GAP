@@ -275,6 +275,10 @@ func TestChunksListFenceEdges(t *testing.T) {
 		{"indented code then an ordered item", []string{"    ***", "2. Item", "   ```sh", "   # code", "# Next"}},
 		{"html comment before an ordered item", []string{"- Item", "<!-- comment -->", "2. Item", "   ```sh", "   # code", "# Next"}},
 		{"marker line ending in a NUL byte", []string{"- - -\x00", "  ```sh", "  # code", "# Next"}},
+		{"ordered item after a setext underline", []string{"Setup", "=====", "2. Item", "   ~~~sh", "   # code", "     ~~~", "# Next"}},
+		{"ordered item after an empty quote line", []string{"> Quote", ">", "2. Item", "   ~~~sh", "   # code", "     ~~~", "# Next"}},
+		{"ordered item after a nested empty quote line", []string{"> > Quote", "> >", "2. Item", "   ~~~sh", "   # code", "     ~~~", "# Next"}},
+		{"thematic break of spaced dashes", []string{"- - -", "  ```sh", "# code", "  ```", "# Next"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")

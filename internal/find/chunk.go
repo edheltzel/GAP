@@ -233,7 +233,7 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		if width > 3 {
 			st.para = para
 		} else {
-			st.para = rest != "" && !thematicBreak(rest) && !htmlBlockStart(rest)
+			st.para = rest != "" && !thematicBreak(rest) && !htmlBlockStart(rest) && !(para && setextEquals(rest)) && !emptyQuote(rest)
 		}
 	}
 	return false, "", false
@@ -547,6 +547,20 @@ func thematicBreak(s string) bool {
 		}
 	}
 	return n >= 3
+}
+
+func setextEquals(rest string) bool {
+	return strings.Trim(strings.TrimRight(rest, " \t"), "=") == ""
+}
+
+func emptyQuote(rest string) bool {
+	if !strings.HasPrefix(rest, ">") {
+		return false
+	}
+	for strings.HasPrefix(rest, ">") {
+		_, rest = measure(rest[1:])
+	}
+	return rest == ""
 }
 
 func blankLine(line string) bool {
