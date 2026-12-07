@@ -119,7 +119,7 @@ The probe's own cleanup test (`TestReview213BProbePrivateCleanup`) passed: the p
 CLI stays exact. MCP keeps `foldedCommandName` unless every destination proves it is case-sensitive.
 
 - Plus: already shipped; refused both HIGH cases in the #213b baseline.
-- Minus: over-folds. One insensitive destination folds every destination. `ß` collides with `ss` on ext4. `I` collides with `ı` and with `İ` on ExFAT, where #213b showed they are distinct. A 64-entry sample can miss an alias and then under-fold. Does not fix the product bug on APFS case-sensitive volumes, where NFC and NFD still alias and this key returns the raw name once `pathconf` says case-sensitive.
+- Minus: over-folds. One insensitive destination folds every destination. `ß` collides with `ss` on ext4. `I` collides with `ı` and with `İ` on ExFAT, where #213b showed they are distinct. A 64-entry sample can miss an alias and then under-fold. Does not fix the product bug on APFS case-sensitive volumes. Once every probed directory is case-sensitive and `commandDirNormalizationSensitive` reports sensitive, `commandNameKey` returns the raw name (`mcp_server_command_case.go`). When that probe reports normalization-insensitive, the key is `norm.NFD.String`, not the raw name. On current macOS a case-sensitive APFS volume is still normalization-insensitive, so NFC and NFD stay one key there only because of that NFD branch. A probe that reports the volume as normalization-sensitive returns the raw name and lets the two spellings through.
 
 ### B. Pure identity, no table
 
@@ -132,9 +132,24 @@ For each destination directory, create a private probe directory on that same vo
 
 Three rules, applied per destination, before any managed write.
 
-1. **Historical claims survive a missing path.** Compare a recorded command to this destination when the recorded directory and this directory are the same inode, or either path cannot be statted. Skip it only when both directories exist, both stats succeed, and `os.SameFile` is false. A symlink spelling of `HOME` is the same directory when the inode matches. Absence is not difference. This is the negation of the `dc826dff` filter, which skipped on `sameFile == false` and therefore skipped on stat errors.
-2. **Live alias keys come from a private probe, or not at all.** If the destination directory exists and is writable, create `.gap-command-<random>` mode `0700` inside it (or, only when this destination's parent is the volume root GAP already has open, beside a not-yet-created destination — never on a different volume). Learn the key by `O_EXCL` create plus `SameFile`, as in `f27216b5`. Map only names that were actually created or that aliased a created name. Never `OpenFile` a path outside that private directory.
-3. **Any doubt uses the exact key and refuses alias uncertainty.** If the probe cannot be created, a create returns anything but success or `EEXIST` against a name this probe just created, `lstat` fails, cleanup cannot remove exactly the files this probe created, or the probe directory's identity changes before removal: abort this destination's plan with `not_started` / `mutated: false`. Do not fall through to `foldedCommandName` (attempt 1, over-fold, can refuse a legal ExFAT pair and still hides uncertainty). Do not fall through to the raw name (attempt 2, under-fold, the `0500` bug). Exact match remains the comparison for claims that were proved unrelated, and for the CLI path, which does not probe.
+1. **Historical claims survive a missing path.** Each recorded command path is compared against the destination its directory is, and against every destination when that cannot be proved. Compare a recorded command to this destination when the recorded directory and this directory are the same inode, or either path cannot be statted. Skip it here only when both directories exist, both stats succeed, `os.SameFile` is false, and the recorded directory is the same inode as another current command destination, where it is compared instead. A recorded directory that exists but matches no current destination (an orphan, for example a ledger path spelled through a symlink that now points elsewhere) is compared against every destination, as master does. A symlink spelling of `HOME` is the same directory when the inode matches. Absence is not difference, and "somewhere else" is not "nowhere". This is the negation of the `dc826dff` filter, which skipped on `sameFile == false` and therefore skipped on stat errors. Every claim is compared in at least one destination, so the filter can only narrow which key applies, never drop a claim.
+2. **Live alias keys come from a private probe, or not at all.** Probe only destinations this plan will write a command into. Create `.gap-command-<random>` mode `0700` inside the destination directory. When the destination directory does not exist yet, create it inside the nearest existing ancestor instead: nothing can be mounted on a path that does not exist, and ext4 and f2fs `casefold` is inherited by a new subdirectory, so the probe directory has the folding the destination will get. Where `FS_IOC_GETFLAGS` works, the probe directory's `casefold` flag must equal the destination's (or the ancestor's); a mismatch refuses. Learn the key by `O_EXCL` create plus `SameFile`, as in `f27216b5`: create each candidate basename (incoming names and every claim compared in this destination) once; an `EEXIST` is an alias only after `lstat` of that name succeeds and `SameFile` matches a file this probe created. This also catches aliases no table knows, such as NTFS 8.3 short names under `drvfs`. Never `OpenFile` a path outside the private directory.
+3. **Any doubt refuses.** If the probe cannot be created, a create returns anything but success or `EEXIST` against a name this probe just created, `lstat` fails, cleanup cannot remove exactly the files this probe created, or the probe directory's identity changes before removal: abort this destination's plan with `not_started` / `mutated: false`. Do not fall through to `foldedCommandName` (attempt 1, over-fold, can refuse a legal ExFAT pair and still hides uncertainty). Do not fall through to the raw name (attempt 2, under-fold, the `0500` bug). The key function returns `(key, error)`, not a bare string, so no caller can read a zero value as "distinct": the nil-probe path in attempt 2 becomes a compile error instead of a fallback. A destination this plan does not write into is not probed and keeps the exact key, as master does, so an unwritable directory blocks only plans that publish into it. The CLI path does not probe and keeps the exact key.
+4. **Publication refuses an untracked file and a foreign alias at the live destination.** The check runs twice: in MCP planning, before the store and lock commit, and again in `publish` right before the write. It reads the live destination path, not the store copy. A foreign alias is a recorded command path, under another owner, whose basename the rule 2 probe says is the same file as the name about to be published (`guide.md` beside a recorded `Guide.md`, or NFC beside a recorded NFD). An untracked file is a regular file or symlink already at the destination that no ledger digest vouches for (below). Either one aborts this destination with `not_started`, `mutated: false`, and an error that names both owners when two exist. The plan does not replace the file, does not record a new owner, and does not publish the rest of that destination.
+
+Ownership and the proof that GAP wrote a file are two records, and both already exist:
+
+- **Owner**: `~/.gap/state.json`, `components[id].commands`, a list of destination paths as recorded (`recordOwnership`, `cmd/gap/doctor.go`). `checkCommandClaims` reads it.
+- **Proof of publication**: the ledger (`readLedger`, `cmd/gap/main.go:988`) maps a destination path to the SHA-256 of the bytes GAP last wrote there (`publish`, `cmd/gap/main.go:1641`, sets `ledger[dest] = digest(payload)`). `ours` allows a replace only when the file is absent, its bytes equal the payload, or its digest equals the ledger digest.
+
+The content digest is the durable proof, not the inode. An inode number can be reused after the published file is deleted, and two paths with one inode prove only that the volume aliases them. A digest match proves the bytes at the path are bytes GAP wrote there. A recycled inode with other bytes fails it. A recycled inode with the same bytes holds nothing GAP did not write, so replacing it loses no user data. No new ledger field is needed, and no existing ledger entry needs migration, so an install whose ledger predates this design keeps updating its own commands exactly as on master.
+
+Two changes to how that proof is used:
+
+1. **Owner before bytes.** `ours` allows a replace when the live bytes equal the payload. On an alias that is not enough: package `demo` publishing `guide.md` with the same bytes as `previous`'s `Guide.md` would pass `ours` and then `recordOwnership` would give one inode two owners. The owner check in rule 4 runs first, so a foreign alias refuses even when the bytes match.
+2. **Digest under the recorded spelling.** The ledger is keyed by the exact spelling GAP wrote. When the probe says the destination name aliases a recorded path of the same owner, the digest to compare is `ledger[recorded path]`, not `ledger[dest]` (which is empty). The same owner may then replace the file when that digest matches. When it does not match, the file was changed after GAP wrote it, and the normal foreign path applies: MCP refuses; the CLI prompts on a terminal and backs up, as on master.
+
+Any `lstat` or read error other than `ENOENT` on the destination or the recorded path refuses. A missing recorded path is not "no owner": rule 1 keeps the claim, and the owner check still names it.
 
 Normalization and case are not separate flags. The probe observes both, because the volume either returns one inode or two. `pathconf` and `statfs` may skip the probe when they prove "sensitive and normalization-sensitive" (default ext4). They may never skip the probe in the sensitive direction: "this magic number usually folds" is not `SameFile`.
 
@@ -144,14 +159,37 @@ Normalization and case are not separate flags. The probe observes both, because 
 | Missing dir, symlink HOME | claim kept only because there is no dir filter | filter drops the claim (HIGH) | claim kept unless both dirs exist and differ |
 | ExFAT `I` vs `ı` | `cases.Fold` merges them | correct if the probe can write | correct, else refuse |
 | ext4 `Guide` vs `guide` | distinct only if every dest is sensitive | distinct | distinct |
-| APFS NFC vs NFD | distinct today once case-sensitive (wrong) | one key | one key |
-| Writes during preflight | none | a private directory | a private directory only when the dest is writable; otherwise no write and no publish |
+| APFS NFC vs NFD | one key today on case-sensitive APFS, because the normalization-insensitive branch returns `norm.NFD.String`; raw, and therefore distinct, if that probe ever reports sensitive (wrong) | one key | one key |
+| Writes during preflight | none | a private directory | a private directory only in destinations the plan writes; refuse if it cannot be made |
+
+## Red team against the two regressions
+
+Each row is an attack on candidate C built from one of the two #213 HIGH failures. "Holds" names the rule that stops it. Rows marked "revised" were holes in the previous draft of this spec and are fixed above.
+
+| # | Attack | Without the rule | Holds by |
+| --- | --- | --- | --- |
+| A1 | Failure A as reproduced: claim spelled through `home-alias`, command dir removed, same basename republished | `dc826dff` drops the claim on the stat error | Rule 1: a stat error keeps the claim; exact basename collides; refuse (row 10) |
+| A2 | As A1, and the `home-alias` symlink itself removed | Same drop | Rule 1: still a stat error |
+| A3 (revised) | `home-alias` retargeted to another existing directory; the published file still sits in the real `HOME` | Previous draft skipped the claim (both dirs exist, differ), then wrote into the real `HOME`; identical bytes passed `ours` and recorded a second owner | Rule 1 orphan clause: the recorded dir matches no current destination, so it is compared everywhere; rule 4 owner-before-bytes (row 25) |
+| A4 | Recorded dir and new dir both exist and are two current destinations (`.claude/commands` vs `.pi/agent/prompts`) | n/a | Rule 1 skips it here and compares it in its own destination (row 11) |
+| A5 | Destination dir missing on first publish, two packages bring `Guide.md` and `guide.md` | Probe in a missing dir is impossible; attempt 2 returned the raw name | Rule 2 probes in the nearest existing ancestor; rule 3 refuses if it cannot (row 27) |
+| B1 | Failure B as reproduced: `0500` command dir, `previous` owns `Guide.md`, `demo` updates with `guide.md` | Nil probe returned the raw name, pin committed | Rule 3: probe cannot be created, refuse before store and lock (row 12) |
+| B2 | Dir writable, `Guide.md` itself `0400` | Attempt 2 `OpenFile` `EACCES` kept the raw name | Rule 2 never opens `Guide.md`; the private probe learns the alias; owners collide |
+| B3 | Sibling create returns `EACCES`, `EIO`, `ENAMETOOLONG` | Raw name | Rule 3 (row 14) |
+| B4 | A future caller ignores a failed probe | Same class as the nil fallback | Rule 3: the key returns `(key, error)`; a dropped error is a compile or vet failure, not a silent raw key |
+| B5 | Unwritable command dir, plan updates a package with no commands there | Previous draft would refuse every plan, a new over-refusal | Rule 2 probes only destinations the plan writes; others keep master's exact key (row 26) |
+| B6 | Probe succeeds, then the destination becomes unwritable before sync writes | n/a | `publish` fails at write time; the claim check already passed honestly. Receipt states for a failed write stay as in the MCP spec |
+| R1 (revised) | Inode number reused after the published file is deleted | Previous draft added a device, inode, and "generation" record; a file cannot present a generation, so the check could not tell a reused inode apart | Rule 4 uses the existing ledger SHA-256 of the written bytes; other bytes fail `ours` (row 24) |
+| R2 (revised) | An install whose ledger predates this design updates its own command | Previous draft refused every replace without a new identity record, so no command could ever update again | Rule 4 needs no new field; same-owner, same-path updates behave as on master (row 28) |
+| R3 (revised) | Foreign alias whose bytes equal the incoming payload | `ours` allows it (`existing == payload`) and `recordOwnership` adds a second owner | Rule 4 checks the owner before the bytes (row 23d) |
+
+The previous draft also said the ledger maps a path to an owner. It maps a path to a content digest; owners live in `state.json`. Rule 4 is now written against those two real records.
 
 ## Recommendation
 
-Ship candidate C. Keep strict exact matching as the fallback for the CLI owner check and for any destination whose probe did not run. A destination whose probe did not run does not publish; it refuses. Do not delete `foldedCommandName` until C has the matrix below green on Darwin and Linux, because rolling back to the #210 key is the known-safe behavior if C cannot land. Do not revive `cases.Fold()` as a default.
+Ship candidate C. Strict exact matching stays the CLI owner check and the key for destinations the plan does not write. A destination the plan writes whose probe did not finish refuses; it never falls back to the exact key or to the fold. Do not delete `foldedCommandName` until C has the matrix below green on Darwin and Linux, because rolling back to the #210 key is the known-safe behavior if C cannot land. Do not revive `cases.Fold()` as a default.
 
-`checkCommandClaims` grows a directory filter only in the form in rule 1. The zero-argument CLI call keeps comparing every historical basename, exact.
+`checkCommandClaims` grows a directory filter only in the form in rule 1, orphan claims included. The zero-argument CLI call keeps comparing every historical basename, exact.
 
 ## Test matrix
 
@@ -159,8 +197,9 @@ Each deny case asserts the preflight error names both owners, `not_started`, `mu
 
 | # | Case | Volume | Expect |
 | --- | --- | --- | --- |
-| 1 | `Guide.md` then `guide.md`, two packages | APFS default, HFS+ if present, ExFAT, NTFS-via-WSL | deny |
+| 1 | `Guide.md` then `guide.md`, two packages | APFS default (case-insensitive), HFS+ if present, ExFAT, NTFS-via-WSL | deny |
 | 2 | same pair | APFS case-sensitive, ext4, tmpfs | allow, two files |
+| 2a | same pair | APFS case-insensitive | deny: the two spellings are one inode, so this is not the two-file allow |
 | 3 | `Café.md` (U+00E9) then `Cafe\u0301.md` (e + U+0301) | APFS default and case-sensitive, HFS+ | deny, one inode |
 | 4 | same NFC/NFD pair | ext4, tmpfs, ExFAT (normalization-sensitive) | allow, two files |
 | 5 | `Σ.md`, `ς.md`, `σ.md` | APFS default | deny when `SameFile` says one inode; do not hard-code the fold |
@@ -169,7 +208,7 @@ Each deny case asserts the preflight error names both owners, `not_started`, `mu
 | 8 | Turkish locale process, `I.md` vs `ı.md` vs `İ.md` | ext4 | allow all three; locale must not change the key |
 | 9 | `ß.md` then `ss.md` | APFS, ext4, ExFAT | allow unless `SameFile` reports one inode (it does not on these) |
 | 10 | Historical claim through symlink HOME, command dir removed, same basename republished | APFS | deny, the #213b failure A fixture |
-| 11 | Same as 10, but the recorded dir and the new dir both exist and `SameFile` is false | any | allow (different directory) |
+| 11 | Same as 10, but the recorded dir is another current command destination that exists, and `SameFile` is false | any | allow here; the claim is compared in its own destination |
 | 12 | Command dir `0500`, `Guide.md` exists, update as `guide.md` | APFS default | deny, no lock/store commit, the #213b failure B fixture |
 | 13 | Probe `Mkdir` returns `EACCES`, `EROFS`, `ENOSPC` | any, fault-inject if no real volume | deny, destination untouched, no probe left behind |
 | 14 | `OpenFile` of the second spelling returns `EACCES` or `EIO`, not `EEXIST` and not `ENOENT` | fault-inject | deny, not an exact-key success |
@@ -180,15 +219,25 @@ Each deny case asserts the preflight error names both owners, `not_started`, `mu
 | 19 | Probe directory replaced between create and cleanup | fault-inject | cleanup error, plan not applied, foreign directory not removed |
 | 20 | `HOME` itself is a symlink | APFS | claims resolve through it; no write outside the resolved tree |
 | 21 | CLI `checkCommandOwners` with no probe | any | exact key, unchanged from master |
+| 22 | Untracked file already at the live destination (`guide.md` present, not in this package's ledger) | APFS default and case-sensitive | deny before the write, destination bytes unchanged, `not_started`, `mutated: false` |
+| 23a | Foreign case alias (recorded `Guide.md` owned by another package, publish `guide.md`) | APFS case-insensitive | deny: `SameFile` proves one inode, both owners are named, inode unchanged |
+| 23b | Same case pair | APFS case-sensitive | allow, two files, unless `SameFile` says one inode |
+| 23c | Foreign normalization alias (recorded NFD owned by another package, publish NFC) | APFS case-insensitive and APFS case-sensitive | deny on both: NFD and NFC stay one inode on both variants, both owners are named, inode unchanged |
+| 23d | Foreign alias with bytes identical to the incoming payload | APFS case-insensitive | deny: owner check before `ours`; no second owner in `state.json` |
+| 24 | Published file deleted, a new file with other bytes created at the same path, fault-injected to reuse the recorded device and inode number, then a later publish of the same command | any | deny in MCP, `not_started`, `mutated: false`, bytes unchanged; CLI prompts and backs up as on master. Inode equality is never the proof; the ledger digest is |
+| 25 | Recorded command path spelled through `home-alias`, alias retargeted to another existing directory, file still in the real `HOME`, same basename republished | APFS | deny: orphan claim compared in every destination |
+| 26 | Command dir `0500`, plan updates a package with no command there | any | allow, no probe, exact key as master |
+| 27 | Destination dir missing, `Guide.md` and `guide.md` from two packages; repeat under an ext4 `casefold` parent | APFS default, ext4 casefold | deny (probe in the nearest ancestor); ext4 without casefold allows two files |
+| 28 | Ledger and `state.json` written by master, same owner updates its command at the same path | any | allow, digest matches, no migration step |
 
-Rows 10 and 12 are the regression gates. They must fail on `dc826dff` and pass on this design. A green unit test that replaces `SameFile` with a stub is not enough.
+Rows 10, 12, and 25 are the regression gates. Rows 10 and 12 must fail on `dc826dff` and pass on this design; row 25 must pass on this design and on master. Rows 22, 23, 23d, and 24 are the publication gates for rule 4. Rows 26 and 28 guard against new over-refusal. Publication gates run against the live destination path, not a store copy, and a stub that replaces `SameFile` does not count. A green unit test that replaces `SameFile` with a stub is not enough.
 
 ## Step plan
 
 1. Review this spec. No code in that step.
-2. Add the matrix as tests that skip on the wrong volume, including rows 10 and 12 as real MCP planning against a disposable home. Confirm both fail on `dc826dff` and that row 10 and 12 still refuse on master.
-3. Change the historical-claim filter to rule 1 only. CLI keeps the exact key.
-4. Replace `commandNameKey`'s fold fallback with rule 2 and rule 3: probe when writable, refuse otherwise. Delete the "nil probe returns the raw name" path. Do not publish that destination.
+2. Add the matrix as tests that skip on the wrong volume, including rows 10, 12, 22, 23, 23d, 25, 26, and 28 as real MCP planning against a disposable home that is never a real `gap sync` against the user's HOME. Confirm rows 10 and 12 fail on `dc826dff` and still refuse on master. Rows 22 and 23 must refuse on this design.
+3. Change the historical-claim filter to rule 1 only, orphan claims included. CLI keeps the exact key.
+4. Replace `commandNameKey`'s fold fallback with rule 2 and rule 3: probe the destinations the plan writes, refuse when the probe cannot finish. The key returns `(key, error)`; delete the "nil probe returns the raw name" path. Then add rule 4's owner-before-bytes check and the recorded-spelling digest lookup, with no new ledger field.
 5. Re-run the matrix on Darwin and in the Linux fixture. Re-run `TestMCPServerPinOnlyCommandCase` and `TestMCPServerCommandDestinationEquivalence`.
 6. Only then remove `foldedCommandName` and the 64-entry sampler, or leave them unused behind the refuse path until the next cleanup. Update `cmd/gap/AGENTS.md` in the same change.
 
@@ -196,6 +245,7 @@ Rows 10 and 12 are the regression gates. They must fail on `dc826dff` and pass o
 
 - Whether skill folders use the same probe. They stay on today's checks.
 - A new ledger spelling. Recorded paths stay as written.
+- The CLI terminal prompt. On master a CLI user who answers yes to "replace foreign file" on an alias gets a backup and a second owner in `state.json`. This spec keeps the CLI exact and leaves that prompt as it is.
 - Mounting NTFS or ExFAT in CI. Those rows run when a developer has the volume, and they skip cleanly otherwise. Skipping is not a pass on APFS.
 
 ## Todo

@@ -19,13 +19,25 @@ One command basename must not replace another package's file when the volume tre
 | | Result |
 | --- | --- |
 | CLI owner check | Exact basename. Safe. Misses real APFS aliases. |
-| MCP key on master (#210) | Folds when unsure. Refused both HIGH bugs. Wrong on ExFAT `I`/`ı` and on APFS NFC/NFD. |
+| MCP key on master (#210) | Folds when unsure. Refused both HIGH bugs. Wrong on ExFAT `I`/`ı`. APFS NFC/NFD is right only through its NFD branch. |
 | #213 tables | `cases.Fold` is not ExFAT or APFS. |
 | #213 probes | HIGH: symlink HOME plus a missing command dir dropped the old claim. HIGH: a `0500` dir made `Guide.md` and `guide.md` look different, then the pin committed. |
 
 ## Next
 
-Probe only inside a private directory on that volume. Keep a historical claim when its directory is missing or is the same inode, including through a symlinked HOME. Any failed probe refuses. Exact match stays the fallback, never a reason to publish.
+Probe only inside a private directory on that volume, and only where the plan writes. Keep a historical claim when its directory is missing, the same inode, or no current destination at all. Any failed probe refuses. Check the owner before the bytes. The proof GAP wrote a file is the SHA-256 already in the ledger, not the inode. No new ledger field, no migration.
+
+## Red team
+
+| Attack | Holds by |
+| --- | --- |
+| Symlink HOME, dir removed (HIGH A) | Missing dir keeps the claim |
+| Symlink HOME retargeted elsewhere | Orphan claim checked in every destination (was a hole) |
+| `0500` dir, `guide.md` vs `Guide.md` (HIGH B) | Probe fails, refuse before store and lock |
+| Future code ignores a failed probe | Key returns an error, no silent raw name |
+| Reused inode number | Ledger digest, not inode (draft's inode record could not tell) |
+| Old ledger, normal update | Works as on master (draft would have blocked every update) |
+| Foreign alias with identical bytes | Owner checked first (was a hole) |
 
 ## Risks
 
