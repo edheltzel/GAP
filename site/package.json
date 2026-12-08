@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "astro dev",
+    "prebuild": "git rev-parse --is-shallow-repository | grep -qx true && GIT_TERMINAL_PROMPT=0 git fetch --unshallow --quiet || true",
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "astro check",

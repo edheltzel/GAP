@@ -13,7 +13,7 @@ import {
   stripBase,
 } from "@cloudflare/nimbus-docs/runtime";
 import { components } from "../components";
-import { ogImage, siteName } from "../site.js";
+import { ogImage, pageTitles, siteName } from "../site.js";
 
 export const getStaticPaths = getDocsStaticPaths;
 
@@ -70,6 +70,7 @@ const head = [
 
 <DocsLayout
   title={entry.data.title}
+  headTitle={pageTitles[entry.id as keyof typeof pageTitles]}
   description={entry.data.description}
   sidebar={sidebar}
   headings={toc}
