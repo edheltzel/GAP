@@ -19,6 +19,6 @@ On failure, read `error`:
 
 - `INTERACTION_REQUIRED`: a person must decide. Run `retry_cmd` only when its added flag is what the user asked for; otherwise ask the user.
 - `UNTRUSTED_HOOK`: never add a repo to `[trust]` on your own; ask the user.
-- Any other code: follow `hint` and `retry_cmd`. `mutated: true` means gap wrote something before it stopped.
+- Any other code: follow `hint` and `retry_cmd`. `mutated: true` means gap wrote something before it stopped. A missing or unreadable search index retries as `gap reindex --keywords`, which rebuilds the keyword index from installed skills and never uses the network. Do not run `gap sync --yes` to repair the index.
 
 Before a command whose `safety.read_only` is false, tell the user what it will change.

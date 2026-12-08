@@ -602,15 +602,27 @@ on a terminal. ~/.gap/store, state.json, published.json, and the search index an
 }
 
 func searchCmd() *cobra.Command {
-	var packages bool
+	var packages, local bool
+	var k int
 	cmd := readOnly(&cobra.Command{
 		Use:     "search [query]",
-		Example: "  gap search\n  gap search \"web design\"\n  gap search --packages review",
+		Example: "  gap search\n  gap search \"web design\"\n  gap search --packages review\n  gap search --local \"review my PR\"",
 		Short:   "Search the skill index for a skill to add",
 		Long: `search asks skills.sh for skills matching the query and prints a gap add line for
 each one. With no query, or with --packages, it searches the package catalog in
-catalog.toml instead.`,
+catalog.toml instead. --local searches the skills installed on this machine through
+the local index, the same search as gap find.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("k") && !local {
+				return &axiError{Code: codeValidation, Message: "--k needs --local", Hint: "gap search --local <query> --k 10"}
+			}
+			if local {
+				if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+					return &axiError{Code: codeValidation, Message: "--local needs a query", Hint: "gap search --local <query>"}
+				}
+				return finish(runFind(args[0], k, "search"))
+			}
 			if agentMode() {
 				return searchAgent(args, packages)
 			}
@@ -619,6 +631,9 @@ catalog.toml instead.`,
 		},
 	})
 	cmd.Flags().BoolVar(&packages, "packages", false, "search the package catalog in catalog.toml instead of skills.sh")
+	cmd.Flags().BoolVar(&local, "local", false, "search installed skills through the local index, the same way gap find does")
+	cmd.Flags().IntVar(&k, "k", 10, "with --local, number of skills to show")
+	cmd.MarkFlagsMutuallyExclusive("packages", "local")
 	return cmd
 }
 

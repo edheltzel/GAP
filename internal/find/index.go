@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	HomeScope = "home"
-	NoVectors = "none"
-	layoutDir = "v1"
+	HomeScope   = "home"
+	NoVectors   = "none"
+	KeptVectors = "kept-vectors"
+	layoutDir   = "v1"
 )
 
 const chunkVersion = 2
@@ -280,6 +281,14 @@ func HasSegment(dir, key string) bool {
 	return err == nil
 }
 
+func ValidSegment(dir, key string) bool {
+	seg, err := readSegment(dir, key)
+	if err != nil {
+		return false
+	}
+	return len(seg.Vectors) == 0 || len(seg.Vectors) == len(seg.Chunks)
+}
+
 func WriteSegment(dir, key string, seg Segment) error {
 	if !keyPattern.MatchString(key) {
 		return fmt.Errorf("invalid segment key %q", key)
@@ -295,6 +304,10 @@ func WriteSegment(dir, key string, seg Segment) error {
 		_, err := w.Write(buf.Bytes())
 		return err
 	})
+}
+
+func ReadSegment(dir, key string) (Segment, error) {
+	return readSegment(dir, key)
 }
 
 func readSegment(dir, key string) (Segment, error) {
@@ -317,11 +330,16 @@ type Loaded struct {
 	Chunks    []Chunk
 	Vectors   [][]float32
 	Revisions []string
+	pkgs      []string
 }
 
 var loadProbe func(dir string)
 
 func Load(dir string, scopes []string) (*Loaded, []string) {
+	return LoadHiding(dir, scopes, nil)
+}
+
+func LoadHiding(dir string, scopes []string, disabled map[string]bool) (*Loaded, []string) {
 	if _, err := os.Lstat(dir); openMissing(err) {
 		return nil, nil
 	}
@@ -348,6 +366,9 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 	hidden := map[string]bool{}
 	staleIn := map[string]bool{}
 	for _, scope := range scopes {
+		if scope == KeptVectors {
+			continue
+		}
 		if scope != HomeScope {
 			for _, pkg := range m.Hidden[scope] {
 				hidden[pkg] = true
@@ -358,9 +379,12 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 		}
 	}
 	for _, scope := range scopes {
+		if scope == KeptVectors {
+			continue
+		}
 		for _, key := range m.Scopes[scope] {
 			info := m.Segments[key]
-			if seen[key] || (scope == HomeScope && hidden[info.Pkg]) {
+			if seen[key] || disabled[info.Pkg] || (scope == HomeScope && hidden[info.Pkg]) {
 				continue
 			}
 			seen[key] = true
@@ -386,6 +410,7 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 				idx.Vectors = append(idx.Vectors, v)
 			}
 			idx.Revisions = append(idx.Revisions, rev)
+			idx.pkgs = append(idx.pkgs, info.Pkg)
 		}
 	}
 	return idx, notes

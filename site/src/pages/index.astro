@@ -140,7 +140,7 @@ const around = (i: number) => ({
             <div class="n"><span>Add</span><i>01</i></div>
             <h3>gap add owner/repo</h3>
             <p>
-              Takes the flags of <code>npx skills add</code>. Locks the repo in your own lock file and installs its skills for the agents you pick. It asks whether to install in this project or globally; <code>-y</code> picks this project and <code>-g</code> picks global. A manifest's commands, MCP servers, and install hook come with it. <code>gap search</code> finds one.
+              Takes the flags of <code>npx skills add</code>. Locks the repo in your own lock file and installs its skills for the agents you pick. It asks whether to install in this project or globally; <code>-y</code> picks this project and <code>-g</code> picks global. A manifest's commands, MCP servers, and install hook come with it. <code>gap search</code> searches the package catalog. <code>gap search --local</code> searches installed skills through the local index. A missing index is rebuilt with <code>gap reindex --keywords</code>, which never uses the network.
             </p>
           </article>
           <article class="card">
