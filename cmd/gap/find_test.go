@@ -1435,6 +1435,71 @@ func TestWarmSearchHidesEveryPackageAProjectTurnsOff(t *testing.T) {
 	}
 }
 
+func TestCachedProjectSegmentHonorsLiveDisabledPackage(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	config := projectConfigFile(e.project)
+	write(t, config, "[components.tools]\nagents = [\"claude-code\"]\n[components.tools.skills.do-todo]\nload = \"project\"\n[components.tools.skills.do-todo.when]\nfiles = [\"todo.marker\"]\n")
+	write(t, filepath.Join(e.project, "todo.marker"), "\n")
+	e.sync(t)
+	noNetwork(t)
+	if e.keys(t, find.ProjectScope(e.project))["tools"] == "" {
+		t.Fatal("tools has no cached project segment")
+	}
+	if env, _, code := agentRun(t, rootCmd(), "find", "manage my todo list", "--format", "json"); !searchSeesDoTodo(t, env, "before disabling tools", code) {
+		t.Fatal("find missed the cached project skill before disabling tools")
+	}
+	before := e.manifest(t).BuiltAt
+	write(t, config, "[components.tools]\nenabled = false\n")
+	env, _, code := agentRun(t, rootCmd(), "find", "manage my todo list", "--format", "json")
+	_, raw := decodeData[findResult](t, env)
+	if searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("find returned a disabled package from a cached project segment: %s", raw)
+	}
+	if !e.manifest(t).BuiltAt.Equal(before) {
+		t.Fatal("find rebuilt the cached index")
+	}
+}
+
+func TestHomeOnlyIndexHidesEveryPackageAProjectTurnsOff(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
+	disabled := e.project
+	write(t, projectConfigFile(disabled), "[components.tools]\nenabled = false\n[components.docs]\nenabled = false\n")
+	noNetwork(t)
+	old := newEmbedder
+	newEmbedder = func(string) (find.Embedder, string) { return nil, find.ReasonNoModel }
+	t.Cleanup(func() { newEmbedder = old })
+	t.Chdir(e.home)
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json"); code != 0 {
+		t.Fatalf("reindex --keywords from home: exit %d", code)
+	}
+	m := e.manifest(t)
+	if len(m.Scopes) != 1 || len(m.Scopes[find.HomeScope]) == 0 || len(m.Hidden) != 0 {
+		t.Fatalf("expected only home segments and no cached exclusions, got scopes %v, hidden %v", m.Scopes, m.Hidden)
+	}
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	_, raw := decodeData[findResult](t, env)
+	if !searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("home-only index missed the global skill: %s", raw)
+	}
+	t.Chdir(disabled)
+	env, _, code = agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	_, raw = decodeData[findResult](t, env)
+	if searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("search from the disabling project over a home-only index returned the package it turned off: %s", raw)
+	}
+	if !e.manifest(t).BuiltAt.Equal(m.BuiltAt) {
+		t.Fatal("search rebuilt the home-only index")
+	}
+}
+
 func TestProjectThatDisablesOnlyDocsStillSeesTools(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	d, pins := e.pins(t)

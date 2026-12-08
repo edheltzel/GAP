@@ -663,6 +663,29 @@ func projectDisables(scope, id string) bool {
 	return set && !enabled
 }
 
+func projectDisabledIDs(root string) map[string]bool {
+	if root == "" {
+		return nil
+	}
+	b, err := readRegular(projectConfigFile(root))
+	if err != nil {
+		return nil
+	}
+	doc, err := parseTOML(string(b))
+	if err != nil {
+		return nil
+	}
+	tables, _ := doc["components"].(map[string]any)
+	ids := make(map[string]bool)
+	for id, t := range tables {
+		table, _ := t.(map[string]any)
+		if enabled, set := table["enabled"].(bool); set && !enabled {
+			ids[id] = true
+		}
+	}
+	return ids
+}
+
 // dropFromIndex removes a package's segments from every scope after it is removed.
 func dropFromIndex(home, id string) error {
 	dir := indexDir(home)
@@ -858,7 +881,7 @@ func projectTurnsEveryPackageOff(projectRoot string, home distro) bool {
 	return true
 }
 
-func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
+func buildKeywordIndex(home, projectRoot string, disabled map[string]bool) (*find.Loaded, []string) {
 	repoRoot, err := sourceRoot()
 	if err != nil {
 		return nil, []string{err.Error()}
@@ -912,7 +935,7 @@ func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
 	if _, err := buildIndex(home, projectRoot, global, local, nil, known); err != nil {
 		return nil, []string{err.Error()}
 	}
-	return find.Load(indexDir(home), []string{find.HomeScope, find.ProjectScope(projectRoot)})
+	return find.LoadHiding(indexDir(home), []string{find.HomeScope, find.ProjectScope(projectRoot)}, disabled)
 }
 
 // indexAfterSync refreshes the search index for the packages this sync selected. It never
@@ -1118,15 +1141,12 @@ func runFind(query string, k int, command string) error {
 		return err
 	}
 	scopes := []string{find.HomeScope, find.ProjectScope(projectRoot)}
-	idx, notes := find.Load(indexDir(home), scopes)
-	if idx == nil || len(idx.Chunks) == 0 {
-		if len(notes) == 0 {
-			if built, buildNotes := buildKeywordIndex(home, projectRoot); built != nil && len(built.Chunks) > 0 {
-				idx, notes = built, buildNotes
-			}
-		}
+	disabled := projectDisabledIDs(projectRoot)
+	idx, notes := find.LoadHiding(indexDir(home), scopes, disabled)
+	if idx == nil && len(notes) == 0 {
+		idx, notes = buildKeywordIndex(home, projectRoot, disabled)
 	}
-	if idx == nil || len(idx.Chunks) == 0 {
+	if idx == nil || (len(idx.Chunks) == 0 && len(notes) > 0) {
 		msg := "No search index yet. Run gap reindex --keywords to build it. gap find searches installed skills only; gap search finds one to install."
 		if len(notes) > 0 {
 			msg = "The search index cannot be read (" + strings.Join(notes, "; ") + "). Run gap reindex --keywords to rebuild it."
@@ -1140,13 +1160,19 @@ func runFind(query string, k int, command string) error {
 			fmt.Fprintln(os.Stderr, "search index: "+note)
 		}
 	}
+	noMatch := func() error {
+		return &axiError{Code: codeNotFound, Message: fmt.Sprintf("No skill matches %q.", query), Hint: "try other words"}
+	}
+	if len(idx.Chunks) == 0 {
+		return noMatch()
+	}
 	emb, reason := queryEmbedder(modelsDir(home))
 	resp := find.Search(idx, emb, query, k)
 	if emb == nil && reason != "" {
 		resp.Reason = reason
 	}
 	if len(resp.Results) == 0 {
-		return &axiError{Code: codeNotFound, Message: fmt.Sprintf("No skill matches %q.", query), Hint: "try other words"}
+		return noMatch()
 	}
 	res := findResult{Query: query, Vector: resp.Vector, Reason: resp.Reason, Results: make([]findHit, 0, len(resp.Results))}
 	for i, r := range resp.Results {

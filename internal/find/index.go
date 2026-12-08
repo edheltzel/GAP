@@ -336,6 +336,10 @@ type Loaded struct {
 var loadProbe func(dir string)
 
 func Load(dir string, scopes []string) (*Loaded, []string) {
+	return LoadHiding(dir, scopes, nil)
+}
+
+func LoadHiding(dir string, scopes []string, disabled map[string]bool) (*Loaded, []string) {
 	if _, err := os.Lstat(dir); openMissing(err) {
 		return nil, nil
 	}
@@ -380,7 +384,7 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 		}
 		for _, key := range m.Scopes[scope] {
 			info := m.Segments[key]
-			if seen[key] || (scope == HomeScope && hidden[info.Pkg]) {
+			if seen[key] || disabled[info.Pkg] || (scope == HomeScope && hidden[info.Pkg]) {
 				continue
 			}
 			seen[key] = true
