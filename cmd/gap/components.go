@@ -671,18 +671,11 @@ func fullStoreState(dir, tree string) (string, error) {
 
 func recordStoreState(dir, tree string) (string, error) {
 	saved := savedPrint(storePrintPath(dir, tree))
-	var before string
-	printed := false
-	if saved != "" {
-		before, printed = storePrint(dir)
-		if printed && before == saved {
-			return storeOK, nil
-		}
-	}
 	storeCheckSlots <- struct{}{}
 	defer func() { <-storeCheckSlots }()
-	if saved == "" {
-		before, printed = storePrint(dir)
+	before, printed := storePrint(dir)
+	if saved != "" && printed && before == saved {
+		return storeOK, nil
 	}
 	state, err := verifyTree(dir, tree)
 	if err == nil && state == storeOK {
