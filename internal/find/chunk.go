@@ -108,6 +108,7 @@ type listItem struct {
 
 type lineState struct {
 	fence  fence
+	html   htmlBlock
 	items  []listItem
 	para   bool
 	quotes int
@@ -150,21 +151,71 @@ func (st *lineState) lazy(line string) bool {
 		return false
 	}
 	width, rest := measure(content)
-	return width > 3 || !(thematicBreak(rest) || strings.HasPrefix(rest, ">") || htmlBlockStart(rest))
+	return width > 3 || !(thematicBreak(rest) || strings.HasPrefix(rest, ">") || htmlBlockEnd(rest) != "")
 }
 
 var htmlBlockTags = strings.Fields("address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li link main menu menuitem nav noframes ol optgroup option p param search section summary table tbody td tfoot th thead title tr track ul")
 
-func htmlBlockStart(s string) bool {
-	if !strings.HasPrefix(s, "<") {
+const (
+	htmlBlank = "\n"
+	htmlRaw   = "</"
+)
+
+var htmlRawTags = [...]string{"script", "pre", "style", "textarea"}
+
+type htmlBlock struct {
+	end            string
+	column, quotes int
+}
+
+func (b htmlBlock) contains(line string) bool {
+	if blankLine(line) {
+		return b.end != htmlBlank && b.quotes == 0
+	}
+	if b.column > 0 && !continues(line, b.column) {
 		return false
 	}
-	rest := strings.ToLower(s[1:])
-	if strings.HasPrefix(rest, "!--") || strings.HasPrefix(rest, "?") || strings.HasPrefix(rest, "![cdata[") {
+	if b.quotes == 0 {
 		return true
 	}
+	content, _ := afterColumn(line, b.column)
+	width, rest := measure(content)
+	depth, _, inner := quoteStrip(rest, b.column+width, width)
+	return width <= 3 && depth >= b.quotes && !(b.end == htmlBlank && depth == b.quotes && inner == "")
+}
+
+func (b htmlBlock) closes(line string) bool {
+	switch b.end {
+	case htmlBlank:
+		return false
+	case htmlRaw:
+		line = strings.ToLower(line)
+		for _, tag := range htmlRawTags {
+			if strings.Contains(line, "</"+tag+">") {
+				return true
+			}
+		}
+		return false
+	default:
+		return strings.Contains(line, b.end)
+	}
+}
+
+func htmlBlockEnd(s string) string {
+	if !strings.HasPrefix(s, "<") {
+		return ""
+	}
+	switch {
+	case strings.HasPrefix(s, "<!--"):
+		return "-->"
+	case strings.HasPrefix(s, "<?"):
+		return "?>"
+	case strings.HasPrefix(s, "<![CDATA["):
+		return "]]>"
+	}
+	rest := strings.ToLower(s[1:])
 	if len(rest) > 1 && rest[0] == '!' && rest[1] >= 'a' && rest[1] <= 'z' {
-		return true
+		return ">"
 	}
 	ends := func(name, tail string, close bool) bool {
 		if !strings.HasPrefix(tail, name) {
@@ -173,21 +224,21 @@ func htmlBlockStart(s string) bool {
 		after := tail[len(name):]
 		return after == "" || after[0] == ' ' || after[0] == '\t' || after[0] == '>' || (close && strings.HasPrefix(after, "/>"))
 	}
-	for _, name := range []string{"script", "pre", "style", "textarea"} {
+	for _, name := range htmlRawTags {
 		if ends(name, rest, false) {
-			return true
+			return htmlRaw
 		}
 	}
 	tail := strings.TrimPrefix(rest, "/")
 	for _, name := range htmlBlockTags {
 		if ends(name, tail, true) {
-			return true
+			return htmlBlank
 		}
 	}
-	return false
+	return ""
 }
 
-func (st *lineState) next(line string) (inFence bool, heading string, isHeading bool) {
+func (st *lineState) next(line string) (inBlock bool, heading string, isHeading bool) {
 	st.opened = false
 	if st.fence.open() && st.fence.item && !blankLine(line) && !continues(line, st.fence.column) {
 		st.fence = fence{}
@@ -197,6 +248,15 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 			st.fence = fence{}
 		}
 		return true, "", false
+	}
+	if st.html.end != "" {
+		if st.html.contains(line) {
+			if st.html.closes(line) {
+				st.html = htmlBlock{}
+			}
+			return true, "", false
+		}
+		st.html = htmlBlock{}
 	}
 	blank := blankLine(line)
 	if !blank && st.lazy(line) {
@@ -232,7 +292,17 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 	if content, ok := afterColumn(line, st.column()); ok && !blank && !(opened && empty) {
 		width, rest := measure(content)
 		depth, indent, inner := quoteStrip(rest, st.column()+width, width)
-		interrupts := indent <= 3 && inner != "" && (thematicBreak(inner) || htmlBlockStart(inner))
+		if width <= 3 && indent <= 3 {
+			if end := htmlBlockEnd(inner); end != "" {
+				st.opened = true
+				block := htmlBlock{end: end, column: st.column(), quotes: depth}
+				if !block.closes(inner) {
+					st.html = block
+				}
+				return true, "", false
+			}
+		}
+		interrupts := indent <= 3 && inner != "" && thematicBreak(inner)
 		switch {
 		case width > 3:
 			st.para = para
@@ -240,7 +310,7 @@ func (st *lineState) next(line string) (inFence bool, heading string, isHeading 
 		case para && depth < st.quotes:
 			st.para = !interrupts
 		case para && depth == st.quotes:
-			st.para = indent > 3 || !(interrupts || setextEquals(inner))
+			st.para = indent > 3 || !(interrupts || setextUnderline(inner))
 		default:
 			st.para = indent <= 3 && inner != "" && !interrupts
 			st.quotes = depth
@@ -273,23 +343,23 @@ func sections(body string) []section {
 	}
 	var st lineState
 	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
-		wasFence := st.fence.open()
-		inFence, heading, isHeading := st.next(line)
-		if !inFence && isHeading {
+		wasBlock := st.fence.open() || st.html.end != ""
+		inBlock, heading, isHeading := st.next(line)
+		if isHeading {
 			flush()
 			cur, lines, started = section{heading: heading}, nil, true
 			continue
 		}
 		lines = append(lines, line)
-		if !inFence && blankLine(line) {
+		if !inBlock && blankLine(line) {
 			endPara()
 			continue
 		}
-		if (wasFence && !inFence) || st.opened {
+		if (wasBlock && !inBlock) || st.opened {
 			endPara()
 		}
 		para = append(para, line)
-		if inFence && !st.fence.open() {
+		if inBlock && !st.fence.open() && st.html.end == "" {
 			endPara()
 		}
 	}
@@ -559,8 +629,12 @@ func thematicBreak(s string) bool {
 	return n >= 3
 }
 
-func setextEquals(rest string) bool {
-	return strings.Trim(strings.TrimRight(rest, " \t"), "=") == ""
+func setextUnderline(rest string) bool {
+	rest = strings.TrimRight(rest, " \t")
+	if rest == "" || (rest[0] != '=' && rest[0] != '-') {
+		return false
+	}
+	return strings.TrimLeft(rest, rest[:1]) == ""
 }
 
 func quoteStrip(rest string, column, indent int) (depth, width int, inner string) {
