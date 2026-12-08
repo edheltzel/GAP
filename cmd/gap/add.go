@@ -1483,7 +1483,7 @@ func (r *addRun) priorEntries(stores *storeCache) func() []manifestEntry {
 		for _, c := range r.priorViews() {
 			applied, err := applyManifest(c, store)
 			if err != nil {
-				continue
+				applied = c
 			}
 			entry := componentEntry(applied, store)
 			entry.Skills = applied.Skills

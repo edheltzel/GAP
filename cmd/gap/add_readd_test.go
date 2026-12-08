@@ -1520,3 +1520,36 @@ func TestReaddProjectAliasWithoutDestRecord(t *testing.T) {
 	stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other", "--rename", "z-skill"))
 	expectAliasReplaced(t, stderr, filepath.Join(e.project, ".claude", "skills", "z-skill"), "other body")
 }
+
+func lockedCommit(t *testing.T, home string) string {
+	t.Helper()
+	lk, err := readLock(userConfigDir(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lk.Components["util"].Commit
+}
+
+func readdAfterDroppedSource(t *testing.T, title string) {
+	t.Helper()
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), "---\nname: "+title+"\ndescription: util\n---\nutil\n")
+	write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother body\n")
+	commitAll(t, e.remote)
+	base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy", "--rename", "alias"}
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
+	before := lockedCommit(t, e.home)
+	write(t, filepath.Join(e.remote, "gap-utility.toml"), "schema = \"1\"\nname = \"util\"\nskills = [\"other-skill\"]\n")
+	commitAll(t, e.remote)
+	captureStd(t, func() { run([]string{"update", "util"}) })
+	if lockedCommit(t, e.home) == before {
+		t.Fatal("update did not advance the lock past the dropped source")
+	}
+	dropDestRecord(t, e.home, "alias")
+	stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other-skill"))
+	expectAliasReplaced(t, stderr, filepath.Join(e.home, ".claude", "skills", "alias"), "other body")
+}
+
+func TestReaddDroppedSourceAliasWithoutDestRecord(t *testing.T) {
+	readdAfterDroppedSource(t, "util-skill")
+}
