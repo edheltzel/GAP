@@ -917,20 +917,12 @@ func (r *addRun) chooseSkills() error {
 		logChosenSkills(out, selected)
 	case len(opts.Skills) > 0:
 		for _, requested := range opts.Skills {
-			var exact, named []string
-			for _, s := range r.skills {
-				if strings.EqualFold(s.Name, requested) {
-					exact = append(exact, s.Name)
+			if matches := matchingSkills(r.skills, requested); len(matches) > 1 {
+				var names []string
+				for _, i := range matches {
+					names = append(names, r.skills[i].Name)
 				}
-				if normalizeSkillName(s.Name) == normalizeSkillName(requested) {
-					named = append(named, s.Name)
-				}
-			}
-			if len(exact) == 0 && len(named) > 1 {
-				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(named, ", "))
-			}
-			if len(exact) > 1 {
-				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(exact, ", "))
+				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(names, ", "))
 			}
 		}
 		selected = filterSkills(r.skills, opts.Skills)
@@ -1638,6 +1630,7 @@ func (r *addRun) confirm() error {
 	if r.copyMode {
 		method = "copy →"
 	}
+	edited := r.editedSkillsShCopies()
 	var summary []string
 	for _, c := range r.chosen {
 		canonical := filepath.Join(root, ".agents", "skills", c.install)
@@ -1648,7 +1641,7 @@ func (r *addRun) confirm() error {
 			summary = append(summary, "")
 		}
 		summary = append(summary, out.tone(shortenPath(canonical, r.cwd), colorAccent))
-		var universal, linked, subs, overwrites []string
+		var universal, linked, subs, overwrites, kept []string
 		for _, t := range targets {
 			switch {
 			case t.subagent != "":
@@ -1658,14 +1651,18 @@ func (r *addRun) confirm() error {
 			default:
 				linked = append(linked, t.display())
 			}
-			if fileExists(filepath.Join(agentBaseDir(t.agent, global, root, t.subagent, r.env), c.install)) {
+			switch {
+			case !fileExists(filepath.Join(agentBaseDir(t.agent, global, root, t.subagent, r.env), c.install)):
+			case edited[c.install]:
+				kept = append(kept, t.display())
+			default:
 				overwrites = append(overwrites, t.display())
 			}
 		}
 		for _, line := range []struct {
 			label, tone string
 			names       []string
-		}{{"universal:", colorOK, universal}, {method, colorDim, linked}, {"copy →", colorDim, subs}, {"overwrites:", colorWarn, overwrites}} {
+		}{{"universal:", colorOK, universal}, {method, colorDim, linked}, {"copy →", colorDim, subs}, {"overwrites:", colorWarn, overwrites}, {"left in place:", colorWarn, kept}} {
 			if len(line.names) > 0 {
 				summary = append(summary, "  "+out.tone(line.label, line.tone)+" "+formatList(line.names, 5))
 			}
@@ -1697,6 +1694,31 @@ func (r *addRun) confirm() error {
 		return errAddCancelled
 	}
 	return nil
+}
+
+func (r *addRun) editedSkillsShCopies() map[string]bool {
+	edited := map[string]bool{}
+	if r.scope != "global" {
+		return edited
+	}
+	var names []string
+	skillSet := map[string]skillSpec{}
+	for _, c := range r.chosen {
+		names = append(names, c.install)
+		if c.install != c.Name {
+			skillSet[c.install] = skillSpec{From: c.Name}
+		}
+	}
+	c, err := applyManifest(component{ID: r.id, Repo: r.repo, Ref: r.ref, User: true, Named: true, Skills: names, SkillSet: skillSet, SkillPath: cleanSubpath(r.src.Subpath), Agents: r.agents, Copy: r.copyMode, Subagents: r.subagents}, r.store)
+	if err != nil {
+		return edited
+	}
+	entry := componentEntry(c, r.store)
+	entry.Owner = r.id
+	for _, name := range names {
+		_, edited[name] = editedSkillsShCopy(r.home, entry, name)
+	}
+	return edited
 }
 
 func (r *addRun) persist() error {
@@ -1764,6 +1786,7 @@ func (r *addRun) install() error {
 	}
 	placed, failed := map[string][]destResult{}, map[string]error{}
 	leftover := false
+	kept := map[string]bool{}
 	entries := selectedEntries(c, r.store, r.projectRoot)
 	for _, entry := range entries {
 		target := entryHome(r.home, entry)
@@ -1771,6 +1794,16 @@ func (r *addRun) install() error {
 			chosen := slices.ContainsFunc(r.chosen, func(s addSkill) bool { return s.install == name })
 			if !chosen && !incompleteUnedited(entry, target, name) {
 				continue
+			}
+			if entry.Project == "" {
+				if locked, edited := editedSkillsShCopy(r.home, entry, name); edited {
+					fmt.Fprintf(os.Stderr, "Left %s in place: the skills.sh copy differs from the locked copy\n", name)
+					printSkillsShRestoreHint(entry, name, locked)
+					driftChoiceIssue(entry.ID, name)
+					kept[name] = true
+					leftover = true
+					continue
+				}
 			}
 			dests, err := replaceSkill(target, entry, name)
 			switch {
@@ -1788,13 +1821,16 @@ func (r *addRun) install() error {
 	if r.prev.Commit != "" && r.prev.Commit != r.commit {
 		prevStore = storePath(r.home, r.id, r.prev.Commit)
 	}
-	installErr := installUtility(r.home, r.repoRoot, r.projectRoot, r.id, prevStore, mcpInventory{})
+	installErr := installUtilityKeepingSkills(r.home, r.repoRoot, r.projectRoot, r.id, prevStore, mcpInventory{}, kept)
 	if installErr != nil && !errors.Is(installErr, errSkipped) {
 		return installErr
 	}
 	for _, entry := range entries {
 		target := entryHome(r.home, entry)
 		for _, name := range entry.Skills {
+			if entry.Project == "" && kept[name] {
+				continue
+			}
 			if err := retireStaleDests(target, entry, name); err != nil {
 				fmt.Fprintf(os.Stderr, "Retiring old copies of %s: %v\n", name, err)
 				leftover = true
@@ -1818,6 +1854,24 @@ func (r *addRun) install() error {
 	}
 	r.out.println("Update later with: gap update " + cliArg(r.id))
 	return nil
+}
+
+func editedSkillsShCopy(home string, e manifestEntry, name string) (lockEntry, bool) {
+	skills, err := readSkillLock(home)
+	if err != nil {
+		return lockEntry{}, false
+	}
+	locked, found := skills[name]
+	if !found {
+		return lockEntry{}, false
+	}
+	var present []string
+	for _, d := range entryDests(home, e, name) {
+		if _, err := os.Lstat(d.Dir); err == nil {
+			present = append(present, d.Dir)
+		}
+	}
+	return locked, len(present) > 0 && ownedDrift(e, home, name, present)
 }
 
 func (r *addRun) refreshIndex() {

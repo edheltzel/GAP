@@ -368,6 +368,10 @@ func setUserPin(home, id string, pin lockEntryM1) error {
 
 // installUtility syncs one component: its hook, its skills, its commands, and the ownership record.
 func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpInventory) error {
+	return installUtilityKeepingSkills(home, repoRoot, projectRoot, id, prevStore, inv, nil)
+}
+
+func installUtilityKeepingSkills(home, repoRoot, projectRoot, id, prevStore string, inv mcpInventory, kept map[string]bool) error {
 	d, lk, err := effectivePins(repoRoot, home, projectRoot, "")
 	if err != nil {
 		return err
@@ -403,6 +407,14 @@ func installUtility(home, repoRoot, projectRoot, id, prevStore string, inv mcpIn
 	entries, hooksOK, err := componentEntries(home, projectRoot, d, pins)
 	if err != nil {
 		return err
+	}
+	if len(kept) != 0 {
+		for i := range entries {
+			if entries[i].Project == "" {
+				entries[i].Skills = slices.DeleteFunc(entries[i].Skills, func(name string) bool { return kept[name] })
+			}
+		}
+		entries = slices.DeleteFunc(entries, func(entry manifestEntry) bool { return len(entry.Skills) == 0 })
 	}
 	ledgerPath := filepath.Join(home, ".gap", "published.json")
 	ledger, err := readLedger(ledgerPath)

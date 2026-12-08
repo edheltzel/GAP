@@ -338,6 +338,10 @@ func githubIdentity(s string) (repo, sub string, ok bool) {
 	return parts[0] + "/" + parts[1], strings.Join(rest, "/"), true
 }
 
+func printSkillsShRestoreHint(e manifestEntry, name string, locked lockEntry) {
+	fmt.Fprintf(os.Stderr, "Skill %s was installed by skills.sh from %s; gap restore replaces it with the locked copy from %s\n", name, lockLabel(locked), cmp.Or(e.Owner, e.Source))
+}
+
 func checkDrift(home string, entries []manifestEntry) (bool, error) {
 	defer func() {
 		for _, e := range entries {
@@ -409,7 +413,7 @@ func checkDrift(home string, entries []manifestEntry) (bool, error) {
 			if e.Project == "" {
 				if skills, err := readSkillLock(home); err == nil {
 					if locked, found := skills[name]; found {
-						fmt.Fprintf(os.Stderr, "Skill %s was installed by skills.sh from %s; gap restore replaces it with the locked copy from %s\n", name, lockLabel(locked), cmp.Or(e.Owner, e.Source))
+						printSkillsShRestoreHint(e, name, locked)
 					}
 				}
 			}

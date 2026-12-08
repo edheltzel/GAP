@@ -393,23 +393,28 @@ func (cache skillDiscovery) byName(base, subpath, want string) string {
 	return fallback
 }
 
+func matchingSkills(all []discoveredSkill, input string) []int {
+	var matches []int
+	for i, s := range all {
+		if strings.ToLower(s.Name) == strings.ToLower(input) {
+			matches = append(matches, i)
+		}
+	}
+	if len(matches) > 0 {
+		return matches
+	}
+	for i, s := range all {
+		if normalizeSkillName(s.Name) == normalizeSkillName(input) {
+			matches = append(matches, i)
+		}
+	}
+	return matches
+}
+
 func filterSkills(all []discoveredSkill, requested []string) []discoveredSkill {
 	selected := map[int]bool{}
 	for _, input := range requested {
-		var matches []int
-		for i, s := range all {
-			if strings.ToLower(s.Name) == strings.ToLower(input) {
-				matches = append(matches, i)
-			}
-		}
-		if len(matches) == 0 {
-			for i, s := range all {
-				if normalizeSkillName(s.Name) == normalizeSkillName(input) {
-					matches = append(matches, i)
-				}
-			}
-		}
-		for _, i := range matches {
+		for _, i := range matchingSkills(all, input) {
 			selected[i] = true
 		}
 	}
