@@ -1455,39 +1455,49 @@ func (r *addRun) projectDestVerifier(stores *storeCache) func(manifestEntry, str
 	}
 }
 
-func (r *addRun) priorEntry(stores *storeCache) func() manifestEntry {
-	return sync.OnceValue(func() manifestEntry {
+func (r *addRun) priorViews() []component {
+	var views []component
+	if c := r.d.Components[r.id]; c.ID != "" {
+		views = append(views, c)
+	}
+	base := r.d
+	base.Components = maps.Clone(r.d.Components)
+	if project, err := mergeProjectOverrides(base, r.repoRoot, r.projectRoot, "", nil); err == nil {
+		if c := project.Components[r.id]; c.ID != "" {
+			views = append(views, c)
+		}
+	}
+	return views
+}
+
+func (r *addRun) priorEntries(stores *storeCache) func() []manifestEntry {
+	return sync.OnceValue(func() []manifestEntry {
 		if r.prev.Commit == "" {
-			return manifestEntry{}
+			return nil
 		}
 		store := storePath(r.home, r.id, r.prev.Commit)
 		if s, err := stores.state(store, r.prev.Tree); err != nil || s != storeOK {
-			return manifestEntry{}
+			return nil
 		}
-		c, err := applyManifest(r.d.Components[r.id], store)
-		if err != nil {
-			return manifestEntry{}
+		var entries []manifestEntry
+		for _, c := range r.priorViews() {
+			applied, err := applyManifest(c, store)
+			if err != nil {
+				continue
+			}
+			entry := componentEntry(applied, store)
+			entry.Skills = applied.Skills
+			entries = append(entries, entry)
 		}
-		entry := componentEntry(c, store)
-		entry.Skills = c.Skills
-		return entry
+		return entries
 	})
 }
 
 func (r *addRun) priorMappings(stores *storeCache) func() []manifestEntry {
-	prior := r.priorEntry(stores)
+	prior := r.priorEntries(stores)
 	return sync.OnceValue(func() []manifestEntry {
-		views := []component{r.d.Components[r.id]}
-		base := r.d
-		base.Components = maps.Clone(r.d.Components)
-		if project, err := mergeProjectOverrides(base, r.repoRoot, r.projectRoot, "", nil); err == nil {
-			views = append(views, project.Components[r.id])
-		}
-		entries := []manifestEntry{prior()}
-		for _, c := range views {
-			if c.ID == "" {
-				continue
-			}
+		entries := slices.Clone(prior())
+		for _, c := range r.priorViews() {
 			declared := c
 			declared.Manifest = true
 			entries = append(entries, componentEntry(declared, ""), componentEntry(c, ""))
@@ -1497,7 +1507,7 @@ func (r *addRun) priorMappings(stores *storeCache) func() []manifestEntry {
 }
 
 func (r *addRun) homeDestVerifier(stores *storeCache) func(manifestEntry, string, string) bool {
-	prior := r.priorEntry(stores)
+	prior := r.priorEntries(stores)
 	return func(candidate manifestEntry, name, dir string) bool {
 		info, err := os.Lstat(dir)
 		if err != nil {
@@ -1514,7 +1524,7 @@ func (r *addRun) homeDestVerifier(stores *storeCache) func(manifestEntry, string
 		if err != nil {
 			return false
 		}
-		return matchesSkillRender(candidate, name, got) || matchesSkillRender(prior(), name, got)
+		return matchesSkillRender(candidate, name, got) || slices.ContainsFunc(prior(), func(entry manifestEntry) bool { return matchesSkillRender(entry, name, got) })
 	}
 }
 
