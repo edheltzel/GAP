@@ -419,8 +419,20 @@ func TestAddLeavesAnEditedSkillsShCopy(t *testing.T) {
 	if backups, _ := filepath.Glob(filepath.Join(e.home, ".gap", "backups", "*")); len(backups) != 0 {
 		t.Fatalf("a copy left in place must not be backed up: %v", backups)
 	}
-	if !strings.Contains(stderr, "Left alpha in place: the skills.sh copy differs from the locked copy. gap restore remote replaces it with the locked copy") {
-		t.Fatalf("add must say the edited copy was left in place and how to restore it:\n%s", out)
+	if !strings.Contains(stderr, "Left alpha in place: the skills.sh copy differs from the locked copy\n") {
+		t.Fatalf("add must say the edited copy was left in place:\n%s", out)
+	}
+	if !strings.Contains(stderr, "Skill alpha was installed by skills.sh from owner/tools; gap restore replaces it with the locked copy from remote") {
+		t.Fatalf("add must say how to restore the edited copy:\n%s", out)
+	}
+	if n := strings.Count(out, "gap restore"); n != 1 {
+		t.Fatalf("the restore hint must appear once, got %d:\n%s", n, out)
+	}
+	if !strings.Contains(stdout, "left in place: Claude Code, Codex") {
+		t.Fatalf("the summary must show the edited copy as left in place:\n%s", out)
+	}
+	if strings.Contains(stdout, "overwrites:") {
+		t.Fatalf("the summary must not promise to overwrite a copy left in place:\n%s", out)
 	}
 	if strings.Contains(stdout, "Migrated alpha") {
 		t.Fatalf("an edited copy must not be adopted:\n%s", out)
@@ -442,6 +454,50 @@ func TestAddLeavesAnEditedSkillsShCopy(t *testing.T) {
 	for _, dir := range dirs {
 		if got := readString(t, filepath.Join(dir, "SKILL.md")); got != body {
 			t.Fatalf("gap restore remote left %s = %q", dir, got)
+		}
+	}
+}
+
+func TestAddKeepsEditedSkillsShCopyDuringInteractiveDriftReview(t *testing.T) {
+	e := newUtilityEnv(t, "")
+
+	body := "---\nname: alpha\ndescription: alpha skill\n---\npinned\n"
+	beta := "---\nname: beta\ndescription: beta skill\n---\npinned\n"
+	write(t, filepath.Join(e.remote, "skills", "alpha", "SKILL.md"), body)
+	write(t, filepath.Join(e.remote, "skills", "beta", "SKILL.md"), beta)
+	commitAll(t, e.remote)
+	edited := body + "local edit\n"
+	skillsShInstall(t, e.home, "alpha", edited)
+	lock := `{"version":3,"skills":{"alpha":{"source":"owner/tools","sourceType":"github"}}}`
+	write(t, skillLockPath(e.home), lock)
+	in := filepath.Join(t.TempDir(), "answers")
+	write(t, in, "t\n")
+	input, err := os.Open(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldIn := os.Stdin
+	os.Stdin = input
+	t.Cleanup(func() { os.Stdin = oldIn; input.Close() })
+	e.tty = true
+	var code int
+	stdout, stderr := captureStd(t, func() {
+		code = run([]string{"add", e.remote, "-g", "-y", "-a", "claude-code", "-a", "codex", "-s", "alpha", "-s", "beta"})
+	})
+	out := stdout + stderr
+	for _, dir := range skillDirs(e.home, "alpha") {
+		if got := readString(t, filepath.Join(dir, "SKILL.md")); got != edited {
+			t.Fatalf("interactive add overwrote edited skills.sh copy at %s: %q\n%s", dir, got, out)
+		}
+	}
+	assertSkillLock(t, e.home, lock)
+	if code != 1 || strings.Contains(stdout, "Installed copy of alpha differs") {
+		t.Fatalf("add should leave alpha without a drift prompt and exit 1, got %d:\n%s", code, out)
+	}
+
+	for _, dir := range skillDirs(e.home, "beta") {
+		if got := readString(t, filepath.Join(dir, "SKILL.md")); got != beta {
+			t.Fatalf("add did not install beta at %s: %q", dir, got)
 		}
 	}
 }
