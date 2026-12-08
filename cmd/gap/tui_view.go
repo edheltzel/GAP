@@ -333,7 +333,11 @@ func (m *tuiModel) render() string {
 	} else if m.note == "" && m.chord == "" && m.mode == modeBrowse && m.tab != tabStatus && m.filter[m.tab] != "" {
 		note = " " + m.st.accent.Render("/"+m.filter[m.tab]) + m.st.faint.Render(fmt.Sprintf("  %d of %d shown  / edit  esc clear", m.count(m.tab), m.total(m.tab)))
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(" "+m.help.ShortHelpView(m.helpKeys())))
+	foot := " " + m.help.ShortHelpView(m.helpKeys())
+	if m.mode == modeConfirm && m.confirmFrame.shown > 0 && m.confirmFrame.shown < m.confirmFrame.total {
+		foot = "j/k Enter Esc"
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(foot))
 }
 
 func (m *tuiModel) chordNote() string {
@@ -815,7 +819,11 @@ func (m *tuiModel) confirmView(height int) string {
 	}
 	var rows []string
 	for _, id := range m.confirmIDs {
-		rows = append(rows, m.wrapLines([]string{"  " + id})...)
+		for _, row := range m.wrapLines([]string{"  " + id}) {
+			if strings.TrimSpace(row) != "" {
+				rows = append(rows, row)
+			}
+		}
 	}
 	w := max(m.width-4, 1)
 	title := m.st.selected.Render(m.confirmTitle)
@@ -827,7 +835,10 @@ func (m *tuiModel) confirmView(height int) string {
 		head = []string{ansi.Truncate(title, w, "…")}
 		foot = nil
 		if height >= 4 {
-			if w < 20 && ansi.StringWidth(hint) > w {
+			switch {
+			case w < len("enter / esc"):
+				hint = m.st.faint.Render("esc")
+			case w < 20:
 				hint = m.st.faint.Render("enter / esc")
 			}
 			foot = []string{ansi.Truncate(hint, w, "…")}
@@ -842,7 +853,6 @@ func (m *tuiModel) confirmView(height int) string {
 		shown = max(room-1, 0)
 		if room == 1 {
 			shown = 1
-			foot = []string{m.st.faint.Render(ansi.Truncate("j/k scroll • enter / esc", w, "…"))}
 		}
 	}
 	top := max(min(m.confirmTop, len(rows)-shown), 0)

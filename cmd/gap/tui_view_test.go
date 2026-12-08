@@ -257,6 +257,9 @@ func TestTUIConfirmShowsLongIDsInFull(t *testing.T) {
 	var chunks []string
 	for _, row := range m.wrapLines([]string{"  " + long}) {
 		chunk := strings.TrimSpace(ansi.Strip(row))
+		if chunk == "" {
+			continue
+		}
 		chunks = append(chunks, chunk)
 		if !seen[chunk] {
 			t.Fatalf("row %q of the long id was never shown; saw %v", chunk, seen)
@@ -485,12 +488,17 @@ func TestTUIConfirmRetainsMultipleFlushedFrames(t *testing.T) {
 }
 
 func TestTUIConfirmCanPageOneIDAtATime(t *testing.T) {
-	for _, size := range [][2]int{{40, 10}, {20, 11}} {
+	for _, size := range [][2]int{{40, 10}, {20, 11}, {15, 10}, {7, 10}} {
 		m, f := confirmFixture(t, size[0], size[1], "ua", "ub", "uc")
 		for _, id := range []string{"ua", "ub", "uc"} {
 			text := screen(m)
-			if !strings.Contains(text, "  "+id) || !strings.Contains(text, "j/k") {
+			lines := strings.Split(text, "\n")
+			visible := slices.ContainsFunc(lines, func(line string) bool { return strings.Trim(line, " │") == id })
+			if !visible || !strings.Contains(text, "j/k") {
 				t.Fatalf("%dx%d: missing %q or scroll cue:\n%s", size[0], size[1], id, text)
+			}
+			if size[0] >= len("j/k Enter Esc") && !strings.Contains(text, "j/k Enter Esc") {
+				t.Fatalf("%dx%d: paging controls truncated:\n%s", size[0], size[1], text)
 			}
 			if id != "uc" {
 				press(m, "enter")
