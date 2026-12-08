@@ -769,7 +769,9 @@ func TestTUIDashIDIsNotAFlag(t *testing.T) {
 	if !m.marked["-h"] {
 		t.Fatal("-h not marked")
 	}
-	press(m, "d", "enter")
+	press(m, "d")
+	m.render()
+	press(m, "enter")
 	if len(f.started) != 1 || strings.Join(f.started[0][0].args, " ") != "remove -- -h" || len(m.marked) != 0 {
 		t.Fatalf("jobs %+v marked %v", f.started, m.marked)
 	}

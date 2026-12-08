@@ -19,6 +19,9 @@ func (m *tuiModel) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.WindowTitle = "gap"
+	if m.mode == modeConfirm && len(m.confirmIDs) > 0 && m.pendingExec == nil && m.confirmOut != nil {
+		v.WindowTitle = m.confirmOut.title(m.confirmFrame)
+	}
 	return v
 }
 
@@ -31,9 +34,6 @@ func (m *tuiModel) chromeRows() int {
 
 func (m *tuiModel) bodyHeight() int {
 	room := m.height - m.headHeight() - m.chromeRows()
-	if m.mode == modeConfirm {
-		room -= 2
-	}
 	if m.lockText() != "" || m.mode == modeConfirm {
 		return max(room, 1)
 	}
@@ -262,6 +262,10 @@ func (m *tuiModel) render() string {
 	m.sizeHelp()
 	m.help.SetWidth(max(m.width-1, 1))
 	fit := func(s string) string { return ansi.Truncate(s, m.width, "\u2026") }
+	if m.width < 5 || m.height < 6 {
+		m.confirmFrame = confirmFrame{epoch: m.confirmEpoch}
+		return fit("Resize terminal")
+	}
 	if m.running() || m.mode == modeSummary {
 		body := m.summaryView()
 		switch m.mode {
@@ -287,6 +291,7 @@ func (m *tuiModel) render() string {
 			tabs = append(tabs, m.st.tabOff.Render(label))
 		}
 	}
+	header := m.header()
 	var body string
 	switch m.mode {
 	case modeForm:
@@ -294,7 +299,7 @@ func (m *tuiModel) render() string {
 	case modeSearch:
 		body = m.searchView()
 	case modeConfirm:
-		body = m.confirmView()
+		body = m.confirmView(max(m.height-lipgloss.Height(header)-m.chromeRows(), 1))
 	case modeRun:
 		body = m.runView()
 	case modeAsk:
@@ -328,7 +333,7 @@ func (m *tuiModel) render() string {
 	} else if m.note == "" && m.chord == "" && m.mode == modeBrowse && m.tab != tabStatus && m.filter[m.tab] != "" {
 		note = " " + m.st.accent.Render("/"+m.filter[m.tab]) + m.st.faint.Render(fmt.Sprintf("  %d of %d shown  / edit  esc clear", m.count(m.tab), m.total(m.tab)))
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, m.header(), fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(" "+m.help.ShortHelpView(m.helpKeys())))
+	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(" "+m.help.ShortHelpView(m.helpKeys())))
 }
 
 func (m *tuiModel) chordNote() string {
@@ -500,11 +505,15 @@ func (m *tuiModel) paneOf(w int, lines []string) string {
 }
 
 func (m *tuiModel) paneStyled(st lipgloss.Style, w int, lines []string) string {
-	h := m.bodyHeight() - 2
+	height := m.bodyHeight()
+	if height < 3 || w < 5 {
+		return ansi.Truncate("Resize terminal", w, "\u2026")
+	}
+	h := height - 2
 	for i, l := range lines {
 		lines[i] = ansi.Truncate(l, max(w-4, 1), "\u2026")
 	}
-	return st.Width(w).Height(m.bodyHeight()).Render(strings.Join(lines[:min(len(lines), h)], "\n"))
+	return st.Width(w).Height(height).Render(strings.Join(lines[:min(len(lines), h)], "\n"))
 }
 
 func (m *tuiModel) listPane(w int, lines []string) string {
@@ -783,78 +792,67 @@ func (m *tuiModel) wrapLines(lines []string) []string {
 	return out
 }
 
-func (m *tuiModel) boxed(out []string) string {
-	if h := m.bodyHeight() - 2; len(out) > h {
+func (m *tuiModel) boxed(out []string, height int) string {
+	if height < 3 {
+		return ansi.Truncate("Resize terminal", m.width, "…")
+	}
+	if h := height - 2; len(out) > h {
 		keep := max(h-2, 0)
-		out = append([]string{out[0], m.st.faint.Render("\u2026")}, out[len(out)-keep:]...)[:h]
+		out = append([]string{out[0], m.st.faint.Render("…")}, out[len(out)-keep:]...)[:h]
 	}
 	box := m.st.pane.Render(strings.Join(out, "\n"))
-	return lipgloss.Place(m.width, m.bodyHeight(), lipgloss.Center, lipgloss.Center, box)
+	return lipgloss.Place(m.width, height, lipgloss.Center, lipgloss.Center, box)
 }
 
 func (m *tuiModel) centered(lines []string) string {
-	return m.boxed(m.wrapLines(lines))
+	return m.boxed(m.wrapLines(lines), m.bodyHeight())
 }
 
-func (m *tuiModel) paintConfirm() {
-	_, _, _, m.confirmShown = m.confirmParts()
-}
-
-func (m *tuiModel) confirmParts() (head, rows, foot []string, shown int) {
+func (m *tuiModel) confirmView(height int) string {
+	m.confirmFrame = confirmFrame{epoch: m.confirmEpoch}
+	if height < 3 {
+		return m.boxed(nil, height)
+	}
+	var rows []string
 	for _, id := range m.confirmIDs {
 		rows = append(rows, m.wrapLines([]string{"  " + id})...)
 	}
-	title := m.st.selected.Render(m.confirmTitle)
-	hintText := "enter confirms, esc goes back"
-	if m.lockWarning() != "" {
-		hintText = ansi.Truncate(hintText, max(m.width-4, 1), "\u2026")
-	}
-	hint := m.st.faint.Render(hintText)
-	for _, compact := range []bool{false, true} {
-		if compact {
-			head = []string{ansi.Truncate(title, max(m.width-4, 1), "\u2026")}
-			foot = nil
-			if m.width >= 24 {
-				foot = m.wrapLines([]string{hint})
-			}
-		} else {
-			head = m.wrapLines([]string{title, ""})
-			var tail []string
-			if len(rows) > 0 {
-				tail = append(tail, "")
-			}
-			foot = m.wrapLines(append(append(tail, m.confirmNote...), "", hint))
-		}
-		room := m.bodyHeight() - len(head) - len(foot)
-		if m.mode != modeConfirm {
-			room -= 2
-		}
-		if m.width < 24 && m.lockText() != "" {
-			room = min(room, 2-len(head)-len(foot))
-		}
-		if len(rows) == 0 || len(rows) <= room {
-			return head, rows, foot, len(rows)
-		}
-		if room >= 2 || compact {
-			return head, rows, foot, max(room-1, 0)
-		}
-	}
-	return head, rows, foot, 0
-}
-
-func (m *tuiModel) confirmView() string {
-	m.paintConfirm()
-	head, rows, foot, shown := m.confirmParts()
-	top := max(min(m.confirmTop, len(rows)-shown), 0)
 	w := max(m.width-4, 1)
-	lines := append(slices.Clone(head), rows[top:top+shown]...)
-	switch {
-	case len(rows) > 0 && shown == 0:
-		lines = append(lines, m.st.bad.Render(ansi.Truncate("Too small to list them; enlarge the terminal.", w, "\u2026")))
-	case shown < len(rows):
-		lines = append(lines, m.st.faint.Render(ansi.Truncate(fmt.Sprintf("  \u2026 and %d more (j/k scrolls)", len(rows)-shown), w, "\u2026")))
+	title := m.st.selected.Render(m.confirmTitle)
+	hint := m.st.faint.Render("enter confirms, esc goes back")
+	head := m.wrapLines([]string{title, ""})
+	foot := m.wrapLines(slices.Concat([]string{""}, m.confirmNote, []string{"", hint}))
+	room := height - 2 - len(head) - len(foot)
+	if room < min(len(rows), 2) {
+		head = []string{ansi.Truncate(title, w, "…")}
+		foot = nil
+		if height >= 4 {
+			if w < 20 && ansi.StringWidth(hint) > w {
+				hint = m.st.faint.Render("enter / esc")
+			}
+			foot = []string{ansi.Truncate(hint, w, "…")}
+		}
+		room = height - 2 - len(head) - len(foot)
 	}
-	return m.boxed(append(lines, foot...))
+	if room == 0 && len(rows) > 0 && len(foot) > 0 {
+		foot = []string{m.st.faint.Render(ansi.Truncate("Too small to list IDs", w, "\u2026"))}
+	}
+	shown := len(rows)
+	if shown > room {
+		shown = max(room-1, 0)
+	}
+	top := max(min(m.confirmTop, len(rows)-shown), 0)
+	lines := append(head, rows[top:top+shown]...)
+	if room > shown && shown < len(rows) {
+		note := "Too small to list them; enlarge the terminal."
+		if shown > 0 {
+			note = fmt.Sprintf("  … and %d more (j/k scrolls)", len(rows)-shown)
+		}
+		lines = append(lines, m.st.faint.Render(ansi.Truncate(note, w, "…")))
+	}
+	m.confirmTop = top
+	m.confirmFrame = confirmFrame{m.confirmEpoch, top, shown, len(rows)}
+	return m.boxed(append(lines, foot...), height)
 }
 
 func (m *tuiModel) askView() string {

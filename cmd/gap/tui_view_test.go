@@ -167,6 +167,10 @@ func TestTUIConfirmListsEveryID(t *testing.T) {
 		}
 	}
 	check(0)
+	press(m, "enter")
+	if len(f.started) != 0 || m.mode != modeConfirm {
+		t.Fatal("enter removed packages that had not been displayed")
+	}
 	for step := 1; step <= 40; step++ {
 		press(m, "j")
 		check(step)
@@ -268,12 +272,17 @@ func TestTUIConfirmShowsLongIDsInFull(t *testing.T) {
 }
 
 func TestTUIConfirmBlockedWhenNoTargetFits(t *testing.T) {
-	m, f := confirmFixture(t, 12, 11, "ua", "ub")
+	m, f := confirmFixture(t, 40, 9, "ua", "ub")
+	m.render()
 	press(m, "enter")
 	if len(f.started) != 0 || m.mode != modeConfirm || !strings.Contains(m.note, "Enlarge the terminal") {
 		t.Fatalf("started %v mode %v note %q\n%s", f.started, m.mode, m.note, screen(m))
 	}
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 11})
+	press(m, "enter")
+	if len(f.started) != 0 {
+		t.Fatal("resize armed confirmation before drawing the targets")
+	}
 	m.render()
 	press(m, "enter")
 	if len(f.started) != 1 {
@@ -304,7 +313,9 @@ func TestTUILockWarningKeepsControlsOnScreen(t *testing.T) {
 	} {
 		m, _ := tuiFixture(t)
 		if tc.run {
-			press(m, "j", "space", "space", "d", "enter")
+			press(m, "j", "space", "space", "d")
+			m.render()
+			press(m, "enter")
 		}
 		holdTUILock(t, m)
 		m.Update(tea.WindowSizeMsg{Width: tc.w, Height: tc.h})
@@ -417,6 +428,117 @@ func TestTUILockWarningFitsShortTerminal(t *testing.T) {
 	}
 }
 
+func TestTUIConfirmDoesNotCountUnflushedIDs(t *testing.T) {
+	m, f := confirmFixture(t, 40, 11, "ua", "ub", "uc", "ud")
+	output, err := os.CreateTemp(t.TempDir(), "frames")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	m.confirmOut = newConfirmOutput(output)
+	paint := func() {
+		t.Helper()
+		view := m.View()
+		if _, err := m.confirmOut.Write([]byte(ansi.SetWindowTitle(view.WindowTitle) + view.Content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paint()
+	for range 3 {
+		press(m, "j")
+		m.View()
+	}
+	paint()
+	press(m, "enter")
+	if len(f.started) != 0 || m.mode != modeConfirm {
+		t.Fatal("unflushed views armed removal")
+	}
+	for range 3 {
+		press(m, "k")
+		paint()
+	}
+	press(m, "enter")
+	if len(f.started) != 1 {
+		t.Fatal("flushed views did not arm removal")
+	}
+}
+
+func TestTUIConfirmAcknowledgesBubbleTeaOutput(t *testing.T) {
+	m, f := confirmFixture(t, 40, 11, "ua", "ub")
+	output, err := os.CreateTemp(t.TempDir(), "frames")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	m.confirmOut = newConfirmOutput(output)
+	p := tea.NewProgram(m, tea.WithContext(t.Context()), tea.WithInput(nil), tea.WithOutput(m.confirmOut), tea.WithWindowSize(40, 11), tea.WithoutSignalHandler())
+	done := make(chan error, 1)
+	go func() {
+		_, err := p.Run()
+		done <- err
+	}()
+	defer p.Kill()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for m.confirmOut.last.Load() == nil {
+		select {
+		case <-ticker.C:
+		case err := <-done:
+			t.Fatalf("TUI stopped before flushing confirmation: %v", err)
+		case <-deadline.C:
+			t.Fatal("renderer never acknowledged confirmation")
+		}
+	}
+	p.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	p.Quit()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(f.started) != 1 {
+		t.Fatal("terminal write did not arm confirmation")
+	}
+	data, err := os.ReadFile(output.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := ansi.Strip(string(data)); !strings.Contains(text, "ua") || !strings.Contains(text, "ub") || strings.Contains(string(data), m.confirmOut.marker) {
+		t.Fatalf("unexpected terminal output: %q", text)
+	}
+}
+
+func TestTUIConfirmTinyTerminalCanBackOut(t *testing.T) {
+	m, f := confirmFixture(t, 40, 8, "ua", "ub")
+	if lines := strings.Split(screen(m), "\n"); len(lines) > 8 {
+		t.Fatalf("confirmation exceeded terminal: %q", lines)
+	}
+	press(m, "enter", "esc")
+	if m.mode != modeBrowse || len(f.started) != 0 {
+		t.Fatal("tiny confirmation accepted removal or trapped navigation")
+	}
+	holdLockWarning(m)
+	m.Update(tea.WindowSizeMsg{Width: 20, Height: 6})
+	if lines := strings.Split(screen(m), "\n"); len(lines) > 6 {
+		t.Fatalf("locked browse exceeded terminal: %q", lines)
+	}
+}
+
+func TestTUIConfirmNarrowLockWithVerticalSpace(t *testing.T) {
+	m, f := confirmFixture(t, 20, 24, "ua", "ub")
+	holdLockWarning(m)
+	text := screen(m)
+	for _, want := range []string{"Quit and reopen gap", "  ua", "  ub"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q:\n%s", want, text)
+		}
+	}
+	press(m, "enter")
+	if len(f.started) != 1 {
+		t.Fatal("visible IDs did not arm confirmation")
+	}
+}
+
 func TestTUIHelpResizesWhenLockWarningClears(t *testing.T) {
 	m, _ := tuiFixture(t)
 	holdLockWarning(m)
@@ -460,7 +582,9 @@ func TestTUIRunSignalledChildIsCancelled(t *testing.T) {
 		t.Fatalf("done = %+v", done)
 	}
 	m, _ := tuiFixture(t)
-	press(m, "j", "d", "enter")
+	press(m, "j", "d")
+	m.render()
+	press(m, "enter")
 	m.Update(jobStartedMsg{i: 0})
 	m.Update(done[0])
 	m.Update(jobsFinishedMsg{})
