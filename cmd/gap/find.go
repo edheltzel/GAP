@@ -532,7 +532,7 @@ func buildIndex(home, projectRoot string, global *indexView, local indexView, em
 			globalKeys[m.Segments[key].Pkg] = nil
 		}
 	}
-	if projectRoot != "" && len(local.d.Components) > 0 {
+	if projectRoot != "" && (len(local.d.Components) > 0 || local.ids != nil) {
 		ps := find.ProjectScope(projectRoot)
 		wasHidden := map[string]bool{}
 		for _, id := range m.Hidden[ps] {
@@ -784,6 +784,35 @@ func dropUnrecordedHomeSkills(v *indexView, state stateFile) {
 	}
 }
 
+func projectTurnsEveryPackageOff(projectRoot string, home distro) bool {
+	if projectRoot == "" || len(home.Components) == 0 {
+		return false
+	}
+	b, err := readRegular(projectConfigFile(projectRoot))
+	if err != nil {
+		return false
+	}
+	doc, err := parseTOML(string(b))
+	if err != nil {
+		return false
+	}
+	tables, ok := doc["components"].(map[string]any)
+	if !ok {
+		return false
+	}
+	for id := range home.Components {
+		table, ok := tables[id].(map[string]any)
+		if !ok {
+			return false
+		}
+		enabled, ok := table["enabled"].(bool)
+		if !ok || enabled {
+			return false
+		}
+	}
+	return true
+}
+
 func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
 	repoRoot, err := sourceRoot()
 	if err != nil {
@@ -823,7 +852,9 @@ func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: true}
 	if len(d.Components) == 0 && global != nil {
 		local.d = distro{}
-		local.ids = map[string]bool{}
+		if projectTurnsEveryPackageOff(projectRoot, global.d) {
+			local.ids = map[string]bool{}
+		}
 	}
 	projectRecorded, err := installedSkillSet(home, projectRoot, ids)
 	if err != nil {
@@ -942,6 +973,9 @@ func runReindex(ctx context.Context, noModel, keywords bool) error {
 		}
 	}
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: keywords}
+	if err == nil && len(d.Components) == 0 && global != nil && projectTurnsEveryPackageOff(projectRoot, global.d) {
+		local.ids = map[string]bool{}
+	}
 	if err == nil {
 		var state stateFile
 		state, err = readState(home)

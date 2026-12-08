@@ -1372,21 +1372,117 @@ func TestKeywordReindexKeepsGloballyInstalledSkill(t *testing.T) {
 	}
 	t.Chdir(disabled)
 	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
-	res, raw := decodeData[findResult](t, env)
-	if code != 0 || !env.OK {
-		t.Fatalf("cold search: code %d error %+v data %s", code, env.Error, raw)
-	}
-	seen := false
-	for _, hit := range res.Results {
-		if hit.Package == "tools" && hit.Skill == "do-todo" {
-			seen = true
-		}
-	}
-	if !seen {
-		t.Fatalf("cold search from the disabling project missed the global skill: %s", raw)
+	_, raw := decodeData[findResult](t, env)
+	if searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("cold search from the disabling project returned the package it turned off: %s", raw)
 	}
 	if got := homeSkills(); !slices.Contains(got, "do-todo") {
 		t.Fatalf("cold search from the disabling project left the home scope without the global skill: %v", got)
+	}
+}
+
+func searchSeesDoTodo(t *testing.T, env axiEnvelope, raw string, code int) bool {
+	t.Helper()
+	if code != 0 {
+		if env.Error == nil || env.Error.Code != codeNotFound {
+			t.Fatalf("search: code %d error %+v data %s", code, env.Error, raw)
+		}
+		return false
+	}
+	if !env.OK {
+		t.Fatalf("search: code %d error %+v data %s", code, env.Error, raw)
+	}
+	res, _ := decodeData[findResult](t, env)
+	for _, hit := range res.Results {
+		if hit.Package == "tools" && hit.Skill == "do-todo" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestWarmSearchHidesEveryPackageAProjectTurnsOff(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
+	disabled := e.project
+	write(t, projectConfigFile(disabled), "[components.tools]\nenabled = false\n[components.docs]\nenabled = false\n")
+	noNetwork(t)
+	old := newEmbedder
+	newEmbedder = func(string) (find.Embedder, string) { return nil, find.ReasonNoModel }
+	t.Cleanup(func() { newEmbedder = old })
+	t.Chdir(disabled)
+	if _, _, code := agentRun(t, rootCmd(), "reindex", "--keywords", "--format", "json"); code != 0 {
+		t.Fatalf("reindex --keywords from the project that turned every package off: exit %d", code)
+	}
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	_, raw := decodeData[findResult](t, env)
+	if searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("warm search from the disabling project returned the package it turned off: %s", raw)
+	}
+	plain := t.TempDir()
+	t.Chdir(plain)
+	env, _, code = agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	_, raw = decodeData[findResult](t, env)
+	if !searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("search outside the disabling project missed the global skill: %s", raw)
+	}
+}
+
+func TestProjectThatDisablesOnlyDocsStillSeesTools(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
+	write(t, projectConfigFile(e.project), "[components.docs]\nenabled = false\n")
+	noNetwork(t)
+	old := newEmbedder
+	newEmbedder = func(string) (find.Embedder, string) { return nil, find.ReasonNoModel }
+	t.Cleanup(func() { newEmbedder = old })
+	if err := os.RemoveAll(indexDir(e.home)); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(e.project)
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	_, raw := decodeData[findResult](t, env)
+	if !searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("a project that disables only docs hid tools/do-todo: %s", raw)
+	}
+}
+
+func TestPlainProjectInheritsHomeScope(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
+	noNetwork(t)
+	old := newEmbedder
+	newEmbedder = func(string) (find.Embedder, string) { return nil, find.ReasonNoModel }
+	t.Cleanup(func() { newEmbedder = old })
+	if err := os.RemoveAll(indexDir(e.home)); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(e.project)
+	env, _, code := agentRun(t, rootCmd(), "search", "--local", "manage my todo list", "--format", "json")
+	_, raw := decodeData[findResult](t, env)
+	if !searchSeesDoTodo(t, env, raw, code) {
+		t.Fatalf("a project with no .gap/gap.toml hid the home skill: %s", raw)
 	}
 }
 
