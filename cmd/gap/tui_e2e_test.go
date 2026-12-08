@@ -215,3 +215,59 @@ func TestTUIEndToEndUpdateOne(t *testing.T) {
 		t.Fatal("update did not install the new skill")
 	}
 }
+
+func TestTUIInteractiveChildrenKeepTerminal(t *testing.T) {
+	if probe := os.Getenv("GAP_TEST_TTY_PROBE"); probe != "" {
+		sourceRootFor = os.Getenv("GAP_TEST_SOURCE")
+		tuiExecutable = func() (string, error) { return probe, nil }
+		if err := runTUI(); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	e := tuiE2EEnv(t)
+	probe := filepath.Join(t.TempDir(), "probe")
+	if err := os.WriteFile(probe, []byte(`#!/bin/sh
+printf '\n'
+for fd in 0 1 2; do
+    if [ -t "$fd" ]; then
+        printf 'tty '
+    else
+        printf 'not-tty '
+    fi
+done
+printf 'GAP_TTY_PROBE_DONE\n'
+`), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	env := gapEnv(e.repo, "HOME="+e.home, "GAP_TEST_AS_GAP=0", "GAP_TEST_TTY_PROBE="+probe, "VISUAL="+probe)
+	for _, tc := range []struct {
+		name, key string
+	}{
+		{"editor", "E"},
+		{"sync-handoff", "s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := startPTY(t, e.home, env, "-test.run=^TestTUIInteractiveChildrenKeepTerminal$")
+			g.waitFor("ua-skill")
+			g.keys(tc.key)
+			if tc.name == "editor" {
+				g.waitFor("Open in editor")
+				g.keys("\r")
+			}
+			g.waitFor("GAP_TTY_PROBE_DONE")
+			if !strings.Contains(g.text(), "\ntty tty tty GAP_TTY_PROBE_DONE") {
+				t.Errorf("%s did not inherit all three terminal streams:\n%s", tc.name, g.text())
+			}
+			if tc.name == "sync-handoff" {
+				g.waitFor("Press enter to return to gap tui.")
+				g.keys("\r")
+			}
+			g.keys("q")
+			if code := g.exit(); code != 0 {
+				t.Fatalf("exit %d:\n%s", code, g.text())
+			}
+		})
+	}
+}

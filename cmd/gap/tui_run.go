@@ -87,8 +87,14 @@ type handoff struct {
 }
 
 func (h *handoff) SetStdin(r io.Reader)  { h.in = r }
-func (h *handoff) SetStdout(w io.Writer) { h.out = w }
 func (h *handoff) SetStderr(w io.Writer) { h.err = w }
+
+func (h *handoff) SetStdout(w io.Writer) {
+	if out, ok := w.(*confirmOutput); ok {
+		w = out.File
+	}
+	h.out = w
+}
 
 // Run gives the terminal to the command. ctrl+c reaches the command but not gap tui, so after
 // always runs, before the enter prompt, even when the command is interrupted.
