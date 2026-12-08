@@ -515,6 +515,17 @@ func TestTUIConfirmCanPageOneIDAtATime(t *testing.T) {
 	}
 }
 
+func TestTUIConfirmNarrowSinglePageKeepsEnterAndEsc(t *testing.T) {
+	m, f := confirmFixture(t, 12, 10, "ua")
+	if text := screen(m); !strings.Contains(text, "Enter Esc") || !strings.Contains(text, "ua") {
+		t.Fatalf("one-page confirmation lacks its ID or controls:\n%s", text)
+	}
+	press(m, "enter")
+	if len(f.started) != 1 {
+		t.Fatal("displayed ID did not arm confirmation")
+	}
+}
+
 func TestTUIConfirmAcknowledgesBubbleTeaOutput(t *testing.T) {
 	m, f := confirmFixture(t, 40, 11, "ua", "ub")
 	output, err := os.CreateTemp(t.TempDir(), "frames")

@@ -334,8 +334,19 @@ func (m *tuiModel) render() string {
 		note = " " + m.st.accent.Render("/"+m.filter[m.tab]) + m.st.faint.Render(fmt.Sprintf("  %d of %d shown  / edit  esc clear", m.count(m.tab), m.total(m.tab)))
 	}
 	foot := " " + m.help.ShortHelpView(m.helpKeys())
-	if m.mode == modeConfirm && m.confirmFrame.shown > 0 && m.confirmFrame.shown < m.confirmFrame.total {
-		foot = "j/k Enter Esc"
+	if m.mode == modeConfirm {
+		switch {
+		case m.confirmFrame.shown > 0 && m.confirmFrame.shown < m.confirmFrame.total:
+			foot = "j/k Enter Esc"
+			if m.width < len(foot) {
+				foot = "j/k ↵ Esc"
+			}
+		case m.width < 24:
+			foot = "Enter Esc"
+			if m.width < len(foot) {
+				foot = "↵ Esc"
+			}
+		}
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(foot))
 }
