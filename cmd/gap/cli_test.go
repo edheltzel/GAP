@@ -216,6 +216,8 @@ func TestMissingArgumentErrors(t *testing.T) {
 		{[]string{"pin", "foo"}, `Invalid argument "foo": want <id>@<ref>`},
 		{[]string{"pin", "foo@"}, `Invalid argument "foo@"`},
 		{[]string{"pin", "@master"}, `Invalid argument "@master"`},
+		{[]string{"sync", "--only="}, "Missing required argument: group"},
+		{[]string{"sync", "--skip="}, "Missing required argument: group"},
 	} {
 		args := tc.args
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

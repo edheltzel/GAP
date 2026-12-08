@@ -126,6 +126,37 @@ func validPinSpec(spec string) bool {
 	return ok && id != "" && ref != ""
 }
 
+type syncGroupsValue struct {
+	ids   *[]string
+	empty bool
+}
+
+func newSyncGroups(ids *[]string) *syncGroupsValue { return &syncGroupsValue{ids: ids} }
+
+func (v *syncGroupsValue) String() string { return strings.Join(*v.ids, ",") }
+
+func (v *syncGroupsValue) Set(value string) error {
+	if value == "" {
+		v.empty = true
+		return nil
+	}
+	*v.ids = append(*v.ids, strings.Split(value, ",")...)
+	return nil
+}
+
+func (v *syncGroupsValue) Type() string { return "stringSlice" }
+
+func (v *syncGroupsValue) GetSlice() []string { return *v.ids }
+
+func syncGroupArgs(cmd *cobra.Command) error {
+	for _, name := range []string{"only", "skip"} {
+		if cmd.Flags().Lookup(name).Value.(*syncGroupsValue).empty {
+			return argError{cmd: "gap sync", arg: "group", usage: "--" + name + " <group>[,<group>...]", example: "--" + name + " policy"}
+		}
+	}
+	return nil
+}
+
 func printArgError(out *report, e argError) {
 	out.println()
 	out.println(out.tone(" ERROR ", colorBad) + " " + out.tone(e.Error(), colorBad))
@@ -316,13 +347,16 @@ a flag leaves it out. Agent mode (--format toon|json) writes nothing until one o
 flags picks the groups; with the crew profile it needs --yes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if err := syncGroupArgs(cmd); err != nil {
+				return err
+			}
 			return finish(syncAll(opts))
 		},
 	}
 	cmd.Flags().BoolVar(&opts.RemoveLegacy, "remove-codex-legacy", false, "strip the old GAP text from Codex AGENTS.md once both hooks are trusted")
 	cmd.Flags().StringVar(&opts.Profile, "profile", "", "apply profiles/NAME.toml over the default packages for this run (e.g. crew)")
-	cmd.Flags().StringSliceVar(&opts.Only, "only", nil, "sync only these groups: policy or package ids, comma-separated (e.g. policy,echo)")
-	cmd.Flags().StringSliceVar(&opts.Skip, "skip", nil, "leave these groups out of this run, comma-separated (e.g. recall,echo)")
+	cmd.Flags().Var(newSyncGroups(&opts.Only), "only", "sync only these groups: policy or package ids, comma-separated (e.g. policy,echo)")
+	cmd.Flags().Var(newSyncGroups(&opts.Skip), "skip", "leave these groups out of this run, comma-separated (e.g. recall,echo)")
 	_ = cmd.RegisterFlagCompletionFunc("only", completeSyncGroups)
 	_ = cmd.RegisterFlagCompletionFunc("skip", completeSyncGroups)
 	_ = cmd.RegisterFlagCompletionFunc("profile", completeProfiles)
