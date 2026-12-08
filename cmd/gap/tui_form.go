@@ -623,5 +623,8 @@ func (m *tuiModel) openEditor(path, project string) tea.Cmd {
 	}
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	cmd := exec.Command(editor[0], append(editor[1:], path)...)
+	if m.confirmOut != nil {
+		cmd.Stdout = m.confirmOut.File
+	}
 	return tea.ExecProcess(cmd, func(err error) tea.Msg { release(); return handedBackMsg{err: err, edited: path} })
 }

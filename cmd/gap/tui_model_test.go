@@ -161,7 +161,11 @@ func TestTUIProjectsFlagMissingAndForget(t *testing.T) {
 
 func TestTUIEscapeAsksBeforeCancelling(t *testing.T) {
 	m, f := tuiFixture(t)
-	press(m, "j", "space", "space", "d", "enter")
+	press(m, "j", "space", "space", "d")
+	if m.mode != modeConfirm || !strings.Contains(screen(m), "Remove 2 packages?") || !strings.Contains(screen(m), "enter confirms, esc goes back") {
+		t.Fatalf("confirm did not render:\n%s", screen(m))
+	}
+	press(m, "enter")
 	m.Update(jobStartedMsg{i: 0})
 	press(m, "esc")
 	if s := screen(m); m.mode != modeAsk || !strings.Contains(s, "remove ua is still running") {
@@ -179,7 +183,11 @@ func TestTUIEscapeAsksBeforeCancelling(t *testing.T) {
 
 func TestTUISummaryReportsEachJob(t *testing.T) {
 	m, _ := tuiFixture(t)
-	press(m, "j", "space", "space", "d", "enter")
+	press(m, "j", "space", "space", "d")
+	if s := screen(m); m.mode != modeConfirm || !strings.Contains(s, "Remove 2 packages?") {
+		t.Fatalf("preview before enter:\n%s", s)
+	}
+	press(m, "enter")
 	for _, msg := range []tea.Msg{
 		jobStartedMsg{i: 0}, jobOutputMsg{i: 0, line: "ua removed"}, jobDoneMsg{i: 0},
 		jobStartedMsg{i: 1}, jobOutputMsg{i: 1, line: "utility ub: boom"}, jobDoneMsg{i: 1, code: 1},
@@ -761,7 +769,9 @@ func TestTUIDashIDIsNotAFlag(t *testing.T) {
 	if !m.marked["-h"] {
 		t.Fatal("-h not marked")
 	}
-	press(m, "d", "enter")
+	press(m, "d")
+	m.render()
+	press(m, "enter")
 	if len(f.started) != 1 || strings.Join(f.started[0][0].args, " ") != "remove -- -h" || len(m.marked) != 0 {
 		t.Fatalf("jobs %+v marked %v", f.started, m.marked)
 	}
