@@ -1337,25 +1337,29 @@ func noteTrees(entry *stateEntry, dirs []string) {
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		tree, err := treeHash(dir)
-		if err != nil {
-			continue
-		}
-		if entry.DestTrees == nil {
-			entry.DestTrees = map[string]string{}
-		}
-		key := realOr(dir)
-		entry.DestTrees[key] = tree
-		nested, err := nestedTrees(dir)
-		if err != nil {
-			delete(entry.DestNested, key)
-			continue
-		}
-		if entry.DestNested == nil {
-			entry.DestNested = map[string]map[string]string{}
-		}
-		entry.DestNested[key] = nested
+		noteTree(entry, realOr(dir), dir)
 	}
+}
+
+func noteTree(entry *stateEntry, key, dir string) error {
+	tree, err := treeHash(dir)
+	if err != nil {
+		return err
+	}
+	if entry.DestTrees == nil {
+		entry.DestTrees = map[string]string{}
+	}
+	entry.DestTrees[key] = tree
+	nested, err := nestedTrees(dir)
+	if err != nil {
+		delete(entry.DestNested, key)
+		return err
+	}
+	if entry.DestNested == nil {
+		entry.DestNested = map[string]map[string]string{}
+	}
+	entry.DestNested[key] = nested
+	return nil
 }
 
 func nestedTrees(dir string) (map[string]string, error) {
