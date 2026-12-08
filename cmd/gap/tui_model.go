@@ -378,6 +378,9 @@ func (m *tuiModel) Init() tea.Cmd {
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		if m.mode == modeConfirm {
+			m.observeConfirmFrame()
+		}
 		if m.width != msg.Width {
 			m.confirmTop, m.confirmSeen = 0, nil
 		}

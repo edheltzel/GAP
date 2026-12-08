@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
-	"sync/atomic"
+	"sync"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
@@ -19,7 +19,9 @@ type confirmFrame struct {
 type confirmOutput struct {
 	term.File
 	marker string
-	last   atomic.Pointer[confirmFrame]
+	mu     sync.Mutex
+	last   confirmFrame
+	seen   []bool
 }
 
 func newConfirmOutput(file term.File) *confirmOutput {
@@ -51,26 +53,48 @@ func (o *confirmOutput) Write(p []byte) (int, error) {
 	} else if n != len(output) {
 		return 0, io.ErrShortWrite
 	}
-	o.last.Store(&f)
+	o.mu.Lock()
+	if f.epoch != o.last.epoch {
+		o.seen = nil
+	}
+	o.last = f
+	if f.shown > 0 {
+		if len(o.seen) != f.total {
+			o.seen = make([]bool, f.total)
+		}
+		for i := f.top; i < f.top+f.shown; i++ {
+			o.seen[i] = true
+		}
+	}
+	o.mu.Unlock()
 	return len(p), nil
 }
 
 func (m *tuiModel) observeConfirmFrame() {
-	f := &m.confirmFrame
-	if m.confirmOut != nil {
-		f = m.confirmOut.last.Load()
+	f := m.confirmFrame
+	var seen []bool
+	if o := m.confirmOut; o != nil {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		f, seen = o.last, o.seen
 	}
-	if f == nil || f.epoch != m.confirmEpoch {
+	if f.epoch != m.confirmEpoch {
 		return
 	}
 	m.confirmShown = f.shown
-	if f.shown == 0 {
-		return
-	}
-	if len(m.confirmSeen) != f.total {
-		m.confirmSeen = make([]bool, f.total)
-	}
-	for i := f.top; i < f.top+f.shown; i++ {
-		m.confirmSeen[i] = true
+	if seen != nil {
+		if len(m.confirmSeen) != len(seen) {
+			m.confirmSeen = make([]bool, len(seen))
+		}
+		for i, row := range seen {
+			m.confirmSeen[i] = m.confirmSeen[i] || row
+		}
+	} else if f.shown > 0 {
+		if len(m.confirmSeen) != f.total {
+			m.confirmSeen = make([]bool, f.total)
+		}
+		for i := f.top; i < f.top+f.shown; i++ {
+			m.confirmSeen[i] = true
+		}
 	}
 }

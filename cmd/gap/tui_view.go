@@ -840,13 +840,21 @@ func (m *tuiModel) confirmView(height int) string {
 	shown := len(rows)
 	if shown > room {
 		shown = max(room-1, 0)
+		if room == 1 {
+			shown = 1
+			foot = []string{m.st.faint.Render(ansi.Truncate("j/k scroll • enter / esc", w, "…"))}
+		}
 	}
 	top := max(min(m.confirmTop, len(rows)-shown), 0)
 	lines := append(head, rows[top:top+shown]...)
 	if room > shown && shown < len(rows) {
 		note := "Too small to list them; enlarge the terminal."
 		if shown > 0 {
-			note = fmt.Sprintf("  … and %d more (j/k scrolls)", len(rows)-shown)
+			left := len(rows) - shown
+			note = fmt.Sprintf("  … and %d more (j/k scrolls)", left)
+			if ansi.StringWidth(note) > w {
+				note = fmt.Sprintf("j/k: %d more", left)
+			}
 		}
 		lines = append(lines, m.st.faint.Render(ansi.Truncate(note, w, "…")))
 	}

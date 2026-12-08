@@ -463,6 +463,50 @@ func TestTUIConfirmDoesNotCountUnflushedIDs(t *testing.T) {
 	}
 }
 
+func TestTUIConfirmRetainsMultipleFlushedFrames(t *testing.T) {
+	m, f := confirmFixture(t, 40, 11, "ua", "ub", "uc")
+	output, err := os.CreateTemp(t.TempDir(), "frames")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	m.confirmOut = newConfirmOutput(output)
+	for top := range 3 {
+		m.confirmTop = top
+		view := m.View()
+		if _, err := m.confirmOut.Write([]byte(ansi.SetWindowTitle(view.WindowTitle) + view.Content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	press(m, "enter")
+	if len(f.started) != 1 {
+		t.Fatal("confirmation lost earlier frames flushed before the next key")
+	}
+}
+
+func TestTUIConfirmCanPageOneIDAtATime(t *testing.T) {
+	for _, size := range [][2]int{{40, 10}, {20, 11}} {
+		m, f := confirmFixture(t, size[0], size[1], "ua", "ub", "uc")
+		for _, id := range []string{"ua", "ub", "uc"} {
+			text := screen(m)
+			if !strings.Contains(text, "  "+id) || !strings.Contains(text, "j/k") {
+				t.Fatalf("%dx%d: missing %q or scroll cue:\n%s", size[0], size[1], id, text)
+			}
+			if id != "uc" {
+				press(m, "enter")
+				if len(f.started) != 0 {
+					t.Fatal("enter started before all IDs were displayed")
+				}
+				press(m, "j")
+			}
+		}
+		press(m, "enter")
+		if len(f.started) != 1 {
+			t.Fatal("confirmation did not see all three IDs")
+		}
+	}
+}
+
 func TestTUIConfirmAcknowledgesBubbleTeaOutput(t *testing.T) {
 	m, f := confirmFixture(t, 40, 11, "ua", "ub")
 	output, err := os.CreateTemp(t.TempDir(), "frames")
@@ -482,7 +526,13 @@ func TestTUIConfirmAcknowledgesBubbleTeaOutput(t *testing.T) {
 	defer deadline.Stop()
 	ticker := time.NewTicker(10 * time.Millisecond)
 	defer ticker.Stop()
-	for m.confirmOut.last.Load() == nil {
+	for {
+		m.confirmOut.mu.Lock()
+		flushed := m.confirmOut.last.epoch != 0
+		m.confirmOut.mu.Unlock()
+		if flushed {
+			break
+		}
 		select {
 		case <-ticker.C:
 		case err := <-done:
