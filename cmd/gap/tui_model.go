@@ -149,6 +149,12 @@ type tuiModel struct {
 	confirmIDs   []string
 	confirmNote  []string
 	confirmTop   int
+	confirmShown int
+	confirmSeen  []bool
+	confirmEpoch uint64
+	confirmFrame confirmFrame
+	confirmOut   *confirmOutput
+	lockWarn     func() string
 	pending      []tuiJob
 	jobs         []jobView
 	jobSel       int
@@ -257,7 +263,11 @@ func loadTUIProjects(home, repoRoot, projectRoot string, stores *storeCache) loa
 	for _, p := range list {
 		v := projectInventory(home, repoRoot, p, stores)
 		var fix *lockRepairError
-		if root := canonicalRoot(p.Root); root != here && errors.As(v.Err, &fix) {
+		root := canonicalRoot(p.Root)
+		if errors.As(v.Err, &fix) && (fix.from == projectConfigFile(root) || fix.from == projectConfigFile(p.Root)) {
+			fix.from = ""
+		}
+		if root != here && errors.As(v.Err, &fix) {
 			fix.dir = p.Root
 			if top, err := gitRoot(p.Root); err == nil && canonicalRoot(top) != root {
 				if fix.c.User {
@@ -372,6 +382,16 @@ func (m *tuiModel) Init() tea.Cmd {
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		if m.mode == modeConfirm {
+			m.observeConfirmFrame()
+		}
+		if m.width != msg.Width {
+			m.confirmTop, m.confirmSeen = 0, nil
+		}
+		if m.width != msg.Width || m.height != msg.Height {
+			m.confirmEpoch++
+			m.confirmShown = 0
+		}
 		m.width, m.height = msg.Width, msg.Height
 		var resized tea.Cmd
 		cols := max(m.width-4, 1)
@@ -578,16 +598,24 @@ func (m *tuiModel) key(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	switch m.mode {
 	case modeConfirm:
-		_, rows, _, shown := m.confirmParts()
+		m.observeConfirmFrame()
 		switch {
 		case key.Matches(msg, m.keys.Confirm):
 			if args := m.pendingExec; args != nil {
 				m.pendingExec, m.mode = nil, modeBrowse
 				return m.handOver(args...)
 			}
-			if len(rows) > 0 && shown == 0 {
-				m.note = "Enlarge the terminal to see what this removes."
-				return nil
+			if len(m.confirmIDs) > 0 {
+				if m.confirmShown == 0 {
+					m.note = "Enlarge the terminal to see what this removes."
+					return nil
+				}
+				for _, seen := range m.confirmSeen {
+					if !seen {
+						m.note = "Scroll through all package IDs before confirming."
+						return nil
+					}
+				}
 			}
 			jobs := m.pending
 			m.pending = nil
@@ -595,9 +623,9 @@ func (m *tuiModel) key(msg tea.KeyPressMsg) tea.Cmd {
 		case key.Matches(msg, m.keys.Back), key.Matches(msg, m.keys.Quit), msg.String() == "n":
 			m.mode, m.pending, m.pendingExec, m.note = modeBrowse, nil, nil, "Nothing changed."
 		case key.Matches(msg, m.keys.Down):
-			m.confirmTop = max(min(m.confirmTop+1, len(rows)-shown), 0)
+			m.confirmTop = max(min(m.confirmTop+1, m.confirmFrame.total-m.confirmFrame.shown), 0)
 		case key.Matches(msg, m.keys.Up):
-			m.confirmTop = max(min(m.confirmTop, len(rows)-shown)-1, 0)
+			m.confirmTop = max(m.confirmTop-1, 0)
 		}
 		return nil
 	case modeDetail:
@@ -793,7 +821,8 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 		if len(ids) > 1 {
 			m.confirmTitle = fmt.Sprintf("Remove %d packages?", len(ids))
 		}
-		m.confirmIDs, m.confirmTop = ids, 0
+		m.confirmEpoch++
+		m.confirmIDs, m.confirmTop, m.confirmShown, m.confirmSeen = ids, 0, 0, nil
 		m.confirmNote = []string{"Each one runs its uninstall hook and its files move to ~/.gap/backups/."}
 		m.pending, m.mode = jobs, modeConfirm
 	case key.Matches(msg, m.keys.Edit):
@@ -809,7 +838,7 @@ func (m *tuiModel) itemKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		home, repoRoot, id := m.home, m.repoRoot, r.ID
 		m.confirmTitle = verb + " " + id + "?"
-		m.confirmIDs, m.confirmTop = nil, 0
+		m.confirmIDs, m.confirmTop, m.confirmShown, m.confirmSeen = nil, 0, 0, nil
 		m.confirmNote = []string{"Writes enabled = " + fmt.Sprint(enable) + " under [components." + id + "] in " + userConfigFile(home) + ".", "gap sync applies it."}
 		m.pending = []tuiJob{{label: strings.ToLower(verb) + " " + id, fn: func() error { return setComponentEnabled(home, repoRoot, id, enable) }}}
 		m.mode = modeConfirm
@@ -824,7 +853,7 @@ func (m *tuiModel) confirmUpdateAll() {
 		return
 	}
 	m.confirmTitle = fmt.Sprintf("Update %s?", plural(len(ids), "item"))
-	m.confirmIDs, m.confirmTop = ids, 0
+	m.confirmIDs, m.confirmTop, m.confirmShown, m.confirmSeen = ids, 0, 0, nil
 	m.confirmNote = []string{"Runs gap update in this terminal. Items held with pin = true, here or in gap.toml, are skipped; disabled items still move. Trust prompts show as usual."}
 	m.pendingExec, m.mode = []string{"update"}, modeConfirm
 }
@@ -992,7 +1021,8 @@ func runTUI() error {
 		pal = lightPalette
 	}
 	m := newTUIModel(home, repoRoot, projectRoot, pal)
-	p := tea.NewProgram(m)
+	m.confirmOut = newConfirmOutput(os.Stdout)
+	p := tea.NewProgram(m, tea.WithOutput(m.confirmOut))
 	m.send = p.Send
 	defer func() {
 		m.runner.cancel()

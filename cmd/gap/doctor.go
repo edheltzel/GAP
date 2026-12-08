@@ -31,6 +31,7 @@ type stateEntry struct {
 	MCP           map[string]mcpRegistration     `json:"mcp,omitempty"`
 	Dests         map[string]map[string][]string `json:"dests,omitempty"`
 	DestTrees     map[string]string              `json:"destTrees,omitempty"`
+	DestNested    map[string]map[string]string   `json:"destNested,omitempty"`
 }
 
 func statePath(home string) string {

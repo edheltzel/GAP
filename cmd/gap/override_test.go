@@ -136,10 +136,155 @@ func TestUserComponent(t *testing.T) {
 	}
 }
 
+func TestEmptySkillTableIsNoOverride(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, repo, project := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\n")
+	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	user := "[components.util.skills.util-skill]\n"
+	write(t, userConfigFile(home), user)
+	entries, err := loadTestComponents(repo, home, project)
+	if err != nil || len(entries) != 1 || entries[0].Skills[0] != "util-skill" {
+		t.Fatalf("empty user skill table: %+v %v", entries, err)
+	}
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
+		t.Fatalf("empty user skill table listed as an override: %v", got)
+	}
+	write(t, projectConfigFile(project), user+"\n[components.util.skills.util-skill.when]\n")
+	if _, err := loadTestComponents(repo, home, project); err != nil {
+		t.Fatalf("empty project skill table: %v", err)
+	}
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
+		t.Fatalf("empty project skill table listed as an override: %v", got)
+	}
+	write(t, projectConfigFile(project), "[components.util.skills.missing]\n")
+	if _, err := loadTestComponents(repo, home, project); err != nil {
+		t.Fatalf("empty unknown skill table: %v", err)
+	}
+	write(t, projectConfigFile(project), "[components.util.skills.missing]\nload = \"off\"\n")
+	_, err = loadTestComponents(repo, home, project)
+	if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) || !strings.Contains(err.Error(), "missing") {
+		t.Fatalf("unknown skill error = %v, want the project file and the skill name", err)
+	}
+}
+
+func TestRestatedOverrideIsNotListed(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, repo, project := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n\n[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\nnames = [\"util-skill\"]\n[components.util.skills.util-skill]\nload = \"always\"\n")
+	write(t, filepath.Join(repo, "gap.lock"), "schema = \"2\"\n\n[components.util]\nref = \"master\"\ncommit = \""+commit+"\"\ntree = \""+tree+"\"\n")
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"off\"\n")
+	if _, err := loadTestComponents(repo, home, project); err != nil {
+		t.Fatal(err)
+	}
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 1 || got[0] != userConfigFile(home) {
+		t.Fatalf("a restated ref hid the load = \"off\" change: %v", got)
+	}
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"always\"\n")
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 0 {
+		t.Fatalf("restated ref and load listed as overrides: %v", got)
+	}
+	write(t, userConfigFile(home), "[components.util]\nref = \"master\"\n[components.util.skills.util-skill]\nload = \"off\"\n[components.util.skills.other]\n")
+	if got := effectiveOverrides(t, repo, home, project)["util"]; len(got) != 1 || got[0] != userConfigFile(home) {
+		t.Fatalf("a matching ref dropped the file that changed a skill: %v", got)
+	}
+	write(t, userConfigFile(home), "[components.util]\nref = \"other\"\n")
+	if _, err := loadTestComponents(repo, home, project); err == nil || !strings.Contains(err.Error(), "requests ref other") {
+		t.Fatalf("a different ref must still stop the command: %v", err)
+	}
+}
+
+func effectiveOverrides(t *testing.T, repo, home, project string) map[string][]string {
+	t.Helper()
+	d, _, err := effectivePins(repo, home, project, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for id, c := range d.Components {
+		got[id] = c.Overrides
+	}
+	return got
+}
+
 func TestNoOverrideChangesNothing(t *testing.T) {
 	d := distro{Components: map[string]component{"echo": {ID: "echo", Ref: "v0.13.0"}}}
 	got, err := applyOverrides(d, t.TempDir(), t.TempDir(), t.TempDir(), "")
 	if err != nil || len(got.Components) != 1 {
 		t.Fatalf("missing overrides must leave the distro: %+v %v", got, err)
+	}
+}
+
+func TestSkillTableKeepsExplicitEmptyWhenFiles(t *testing.T) {
+	set, err := skillSettings(map[string]any{"skills": map[string]any{"util-skill": map[string]any{"when": map[string]any{"files": []string{}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec, ok := set["util-skill"]; !ok || spec.WhenFiles == nil {
+		t.Fatalf("explicit empty when.files dropped: %+v", set)
+	}
+}
+
+func TestProjectNamesErrorNamesFile(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home, repo, project := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	remote := filepath.Join(t.TempDir(), "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	commit, tree := commitAll(t, remote)
+	pin := lockEntryM1{Ref: "master", Commit: commit, Tree: tree}
+	if _, err := ensureStore(home, component{ID: "util", Repo: remote, Ref: "master"}, pin); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repo, "gap.toml"), "schema = \"2\"\n")
+	write(t, userConfigFile(home), "[components.util]\nrepo = \""+remote+"\"\nref = \"master\"\nload = \"project\"\n")
+	if err := writeLock(userConfigDir(home), lockFile{Components: map[string]lockEntryM1{"util": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	alias := "[components.util]\nload = \"project\"\nnames = [\"alias\"]\n[components.util.skills.alias]\nfrom = \"missing\"\n"
+	for _, tc := range []struct{ text, profile string }{
+		{"[components.util]\nload = \"project\"\nnames = [\"missing\"]\n", "[components.util.skills.missing]\nload = \"off\"\n"},
+		{alias, "[components.util.skills.alias]\nload = \"off\"\n"},
+		{alias, "[components.util]\nnames = [\"alias\"]\n"},
+		{"[components.util]\nload = \"project\"\n[components.util.skills.util-skill]\nfrom = \"missing\"\n", ""},
+	} {
+		text := tc.text
+		write(t, projectConfigFile(project), text)
+		write(t, filepath.Join(repo, "profiles", "late.toml"), tc.profile)
+		_, _, err := effectivePins(repo, home, project, "")
+		if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) {
+			t.Fatalf("%q: error = %v, want %s", text, err, projectConfigFile(project))
+		}
+		_, _, err = effectivePins(repo, home, project, "late")
+		if err == nil || !strings.Contains(err.Error(), projectConfigFile(project)) {
+			t.Fatalf("%q: error = %v, want %s", text, err, projectConfigFile(project))
+		}
+	}
+}
+
+func TestUserLockRefErrorNamesFile(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
+	addedUtility(t, e, addGlobalArgs(e.remote, "--id", "util"))
+	write(t, projectConfigFile(e.project), "[components.util]\nref = \"beta\"\n")
+	_, _, err := effectivePins(e.repo, e.home, e.project, "")
+	if err == nil || !strings.Contains(err.Error(), projectConfigFile(e.project)) {
+		t.Fatalf("error = %v, want %s", err, projectConfigFile(e.project))
 	}
 }

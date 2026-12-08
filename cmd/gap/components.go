@@ -32,6 +32,8 @@ type component struct {
 	Disabled    bool
 	Pin         bool
 	RefOverride bool
+	RefFrom     string
+	RefOnly     bool
 	Named       bool
 	User        bool
 	ProjectOnly bool
@@ -42,6 +44,9 @@ type component struct {
 	MCP         []mcpServer
 	Store       string
 	SkillPath   string
+	SkillFrom   map[string]string
+	NameFrom    map[string]string
+	AliasFrom   map[string]string
 	Color       string
 	Agents      []string
 	Copy        bool
@@ -75,7 +80,16 @@ func readDistro(repoRoot string) (distro, error) {
 	if err != nil {
 		return distro{}, err
 	}
-	return declaredIn(parseDistroBytes(b))(path)
+	return distroAt(path, b)
+}
+
+func distroAt(path string, b []byte) (distro, error) {
+	d, err := declaredIn(parseDistroBytes(b))(path)
+	var bad *skillSettingError
+	if errors.As(err, &bad) {
+		return d, &axiError{Code: codeValidation, Message: path + strings.TrimPrefix(err.Error(), "gap.toml")}
+	}
+	return d, err
 }
 
 func declaredIn(d distro, err error) func(string) (distro, error) {
@@ -210,6 +224,15 @@ func applyTargets(c *component, table map[string]any) error {
 	return nil
 }
 
+type manifestError struct {
+	id, file string
+	err      error
+}
+
+func (e *manifestError) Error() string { return "package " + e.id + ": " + e.err.Error() }
+
+func (e *manifestError) Unwrap() error { return e.err }
+
 // applyManifest fills a component's skills, commands, and hooks from gap-utility.toml in its pinned store.
 // names in the spec narrows the manifest's skills.
 func applyManifest(c component, store string) (component, error) {
@@ -231,20 +254,25 @@ func applyManifest(c component, store string) (component, error) {
 	}
 	m, err := readUtilityManifest(store)
 	if err != nil {
-		return component{}, fmt.Errorf("package %s: %w", c.ID, err)
+		return component{}, &manifestError{id: c.ID, file: filepath.Join(store, utilityManifestName), err: err}
 	}
 	if c.Named {
 		for _, name := range c.Skills {
-			if !slices.Contains(m.Skills, cmp.Or(c.SkillSet[name].From, name)) {
-				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare", c.ID, name, utilityManifestName)
+			if from := c.SkillSet[name].From; from != "" && !slices.Contains(m.Skills, from) {
+				return component{}, fmt.Errorf("package %s: skill %s comes from %s, which its %s does not declare (%s)", c.ID, name, from, utilityManifestName, cmp.Or(c.AliasFrom[name], c.Config, c.Store))
+			} else if from == "" && !slices.Contains(m.Skills, name) {
+				return component{}, fmt.Errorf("package %s: names lists %s, which its %s does not declare (%s)", c.ID, name, utilityManifestName, cmp.Or(c.NameFrom[name], c.Config, c.Store))
 			}
 		}
 	} else {
 		c.Skills = m.Skills
 	}
-	for name := range c.SkillSet {
+	for name, s := range c.SkillSet {
 		if !slices.Contains(c.Skills, name) {
-			return component{}, fmt.Errorf("package %s: skill %s is not one of its skills", c.ID, name)
+			return component{}, fmt.Errorf("package %s: skill %s is not one of its skills (%s)", c.ID, name, cmp.Or(c.SkillFrom[name], c.Config, c.Store))
+		}
+		if s.From != "" && !slices.Contains(m.Skills, s.From) {
+			return component{}, fmt.Errorf("package %s: skill %s comes from %s, which its %s does not declare (%s)", c.ID, name, s.From, utilityManifestName, cmp.Or(c.AliasFrom[name], c.Config, c.Store))
 		}
 	}
 	c.Manifest = true
@@ -316,7 +344,7 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 			case "always", "listed", "project", "command", "off":
 				s.Load = load
 			default:
-				return nil, fmt.Errorf("skill %s load must be always, listed, project, command, or off", name)
+				return nil, &skillSettingError{fmt.Sprintf("skill %s load must be always, listed, project, command, or off", name)}
 			}
 		}
 		if raw, present := spec["when"]; present {
@@ -336,6 +364,9 @@ func skillSettings(table map[string]any) (map[string]skillSpec, error) {
 				return nil, fmt.Errorf("skill %s from must be a nonempty string", name)
 			}
 			s.From = from
+		}
+		if s.Load == "" && s.WhenFiles == nil && s.From == "" {
+			continue
 		}
 		set[name] = s
 	}
@@ -417,6 +448,7 @@ func lockRepair(id string, c component) string {
 
 type lockRepairError struct {
 	reason string
+	from   string
 	id     string
 	c      component
 	dir    string
@@ -441,10 +473,14 @@ func (e *lockRepairError) command() string {
 }
 
 func (e *lockRepairError) Error() string {
-	if e.top != "" {
-		return fmt.Sprintf("%s; this folder is inside the Git repo %s, and gap uses that root's settings, so check the ref with gap status there", e.reason, e.top)
+	reason := e.reason
+	if e.from != "" {
+		reason += " (" + e.from + ")"
 	}
-	return fmt.Sprintf("%s; run `%s`", e.reason, e.command())
+	if e.top != "" {
+		return fmt.Sprintf("%s; this folder is inside the Git repo %s, and gap uses that root's settings, so check the ref with gap status there", reason, e.top)
+	}
+	return fmt.Sprintf("%s; run `%s`", reason, e.command())
 }
 
 func shellSpecial(r rune) bool {
@@ -630,6 +666,32 @@ func storeState(dir, tree string) (string, error) {
 }
 
 func fullStoreState(dir, tree string) (string, error) {
+	return verifyTree(dir, tree)
+}
+
+func recordStoreState(dir, tree string) (string, error) {
+	saved := savedPrint(storePrintPath(dir, tree))
+	var before string
+	printed := false
+	if saved != "" {
+		before, printed = storePrint(dir)
+		if printed && before == saved {
+			return storeOK, nil
+		}
+	}
+	storeCheckSlots <- struct{}{}
+	defer func() { <-storeCheckSlots }()
+	if saved == "" {
+		before, printed = storePrint(dir)
+	}
+	state, err := verifyTree(dir, tree)
+	if err == nil && state == storeOK {
+		saveStorePrint(dir, tree, before, printed)
+	}
+	return state, err
+}
+
+func verifyTree(dir, tree string) (string, error) {
 	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 		return storeMissing, nil
 	} else if err != nil {
@@ -742,7 +804,7 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		delete(lk.Components, id)
 		if pin, ok := userLk.Components[id]; ok {
 			if pin.Ref != c.Ref {
-				return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but the user lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
+				return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but the user lock has %s", id, c.Ref, pin.Ref), from: cmp.Or(c.RefFrom, c.Config), id: id, c: c}
 			}
 			c.RefOverride = false
 			d.Components[id] = c
@@ -750,9 +812,11 @@ func resolveEffectivePins(repoRoot, home, projectRoot, profile string, stores *s
 		}
 	}
 	for id, c := range d.Components {
-		if pin, exists := lk.Components[id]; exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
-			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), id: id, c: c}
+		pin, exists := lk.Components[id]
+		if exists && c.RefOverride && c.Ref != pin.Ref && !c.User {
+			return distro{}, lockFile{}, &lockRepairError{reason: fmt.Sprintf("package %s requests ref %s but gap.lock has %s", id, c.Ref, pin.Ref), from: cmp.Or(c.RefFrom, c.Config), id: id, c: c}
 		}
+		d.Components[id] = settleRef(c, pin, exists)
 	}
 	if err := loadLocalManifests(home, d, lk, stores); err != nil {
 		return distro{}, lockFile{}, err

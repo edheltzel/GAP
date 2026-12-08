@@ -25,7 +25,9 @@ const (
 	layoutDir   = "v1"
 )
 
-var keyFormat = IndexFormat
+const chunkVersion = 2
+
+var keyFormat = IndexFormat + chunkVersion
 
 var keyPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -103,6 +105,7 @@ type Manifest struct {
 	Scopes   map[string][]string    `json:"scopes"`
 	Segments map[string]SegmentInfo `json:"segments"`
 	Hidden   map[string][]string    `json:"hidden,omitempty"`
+	StaleIn  map[string][]string    `json:"stale_in,omitempty"`
 }
 
 func NewManifest() *Manifest {
@@ -135,6 +138,33 @@ func (m *Manifest) SetHidden(scope string, pkgs []string) {
 	m.Hidden[scope] = pkgs
 }
 
+func (m *Manifest) SetStaleIn(scope string, pkgs []string) {
+	pkgs = slices.Clone(pkgs)
+	slices.Sort(pkgs)
+	pkgs = slices.Compact(pkgs)
+	if len(pkgs) == 0 {
+		delete(m.StaleIn, scope)
+		return
+	}
+	if m.StaleIn == nil {
+		m.StaleIn = map[string][]string{}
+	}
+	m.StaleIn[scope] = pkgs
+}
+
+func (m *Manifest) PrunePackages(known func(pkg string) bool, disabled func(scope, pkg string) bool) {
+	for scope, keys := range m.Scopes {
+		m.SetScope(scope, slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return !known(m.Segments[k].Pkg) }))
+	}
+	for scope, pkgs := range m.Hidden {
+		m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !known(p) && !disabled(scope, p) }))
+	}
+	for scope, pkgs := range m.StaleIn {
+		m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return !known(p) }))
+	}
+	m.prune()
+}
+
 // DropPackage removes every segment of pkg from every scope.
 func (m *Manifest) DropPackage(pkg string) bool {
 	dropped := false
@@ -149,6 +179,12 @@ func (m *Manifest) DropPackage(pkg string) bool {
 		if slices.Contains(pkgs, pkg) {
 			dropped = true
 			m.SetHidden(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return p == pkg }))
+		}
+	}
+	for scope, pkgs := range m.StaleIn {
+		if slices.Contains(pkgs, pkg) {
+			dropped = true
+			m.SetStaleIn(scope, slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool { return p == pkg }))
 		}
 	}
 	m.prune()
@@ -196,7 +232,8 @@ func segmentPath(dir, key string) string {
 }
 
 func ReadManifest(dir string) (*Manifest, error) {
-	data, err := os.ReadFile(manifestPath(dir))
+	path := manifestPath(dir)
+	data, err := openRegular(path)
 	if err != nil {
 		return nil, err
 	}
@@ -240,12 +277,12 @@ func HasSegment(dir, key string) bool {
 	if !keyPattern.MatchString(key) {
 		return false
 	}
-	info, err := os.Stat(segmentPath(dir, key))
-	return err == nil && info.Mode().IsRegular()
+	_, err := readSegment(dir, key)
+	return err == nil
 }
 
 func ValidSegment(dir, key string) bool {
-	seg, err := ReadSegment(dir, key)
+	seg, err := readSegment(dir, key)
 	if err != nil {
 		return false
 	}
@@ -270,13 +307,17 @@ func WriteSegment(dir, key string, seg Segment) error {
 }
 
 func ReadSegment(dir, key string) (Segment, error) {
+	return readSegment(dir, key)
+}
+
+func readSegment(dir, key string) (Segment, error) {
 	var seg Segment
-	f, err := os.Open(segmentPath(dir, key))
+	path := segmentPath(dir, key)
+	data, err := openRegular(path)
 	if err != nil {
 		return seg, err
 	}
-	defer f.Close()
-	if err := gob.NewDecoder(f).Decode(&seg); err != nil {
+	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&seg); err != nil {
 		return seg, err
 	}
 	if seg.Vectors != nil && len(seg.Vectors) != len(seg.Chunks) {
@@ -292,9 +333,24 @@ type Loaded struct {
 	pkgs      []string
 }
 
+var loadProbe func(dir string)
+
 func Load(dir string, scopes []string) (*Loaded, []string) {
+	if _, err := os.Lstat(dir); openMissing(err) {
+		return nil, nil
+	}
+	unlock, err := RLock(dir)
+	if openMissing(err) {
+		if _, statErr := os.Lstat(manifestPath(dir)); openMissing(statErr) {
+			return nil, nil
+		}
+	}
+	if err != nil {
+		return nil, []string{err.Error()}
+	}
+	defer unlock()
 	m, err := ReadManifest(dir)
-	if errors.Is(err, fs.ErrNotExist) {
+	if openMissing(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -304,6 +360,7 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 	idx := &Loaded{}
 	seen := map[string]bool{}
 	hidden := map[string]bool{}
+	staleIn := map[string]bool{}
 	for _, scope := range scopes {
 		if scope == KeptVectors {
 			continue
@@ -311,6 +368,9 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 		if scope != HomeScope {
 			for _, pkg := range m.Hidden[scope] {
 				hidden[pkg] = true
+			}
+			for _, pkg := range m.StaleIn[scope] {
+				staleIn[pkg] = true
 			}
 		}
 	}
@@ -324,7 +384,10 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 				continue
 			}
 			seen[key] = true
-			seg, err := ReadSegment(dir, key)
+			if loadProbe != nil {
+				loadProbe(dir)
+			}
+			seg, err := readSegment(dir, key)
 			if err != nil {
 				notes = append(notes, fmt.Sprintf("skipped segment %s (%s): %v", key, info.Pkg, err))
 				continue
@@ -334,7 +397,7 @@ func Load(dir string, scopes []string) (*Loaded, []string) {
 				rev = NoVectors
 			}
 			for i, c := range seg.Chunks {
-				c.Stale = info.Stale
+				c.Stale = info.Stale || staleIn[info.Pkg]
 				idx.Chunks = append(idx.Chunks, c)
 				var v []float32
 				if seg.Vectors != nil {

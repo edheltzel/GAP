@@ -413,7 +413,11 @@ func (s refSnapshot) matchStageMode(tmp string) error {
 	if stage.Mode().Perm() == mode {
 		return nil
 	}
-	f, err := os.OpenFile(tmp, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	flag := os.O_RDONLY
+	if stage.Mode().Perm()&0o400 == 0 {
+		flag = os.O_WRONLY
+	}
+	f, err := os.OpenFile(tmp, flag|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
@@ -619,5 +623,8 @@ func (m *tuiModel) openEditor(path, project string) tea.Cmd {
 	}
 	editor := strings.Fields(cmp.Or(os.Getenv("VISUAL"), os.Getenv("EDITOR"), "vi"))
 	cmd := exec.Command(editor[0], append(editor[1:], path)...)
+	if m.confirmOut != nil {
+		cmd.Stdout = m.confirmOut.File
+	}
 	return tea.ExecProcess(cmd, func(err error) tea.Msg { release(); return handedBackMsg{err: err, edited: path} })
 }

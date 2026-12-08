@@ -6,7 +6,12 @@ export const siteDescription = 'One set of rules for every coding agent. gap syn
 /** Search description for each docs page, keyed by page id (see repoPages). */
 export const pageDescriptions = {
   docs: 'Install gap, write the global agent policy once, sync it to Claude, Codex, Cursor, Pi, Empryo and more, and manage skills from locked packages.',
-  'docs/concepts': 'The words GAP uses, defined once: policy, command, skill, package, lock, harness, publish, store, drift, load level, override, profile.',
+  'docs/concepts': 'The words GAP uses, defined once: policy, command, skill, package, lock, harness, publish, store, drift, load level, override, profile, search index.',
+};
+
+/** Browser tab and search title for a docs page whose H1 repeats the site name, keyed by page id. */
+export const pageTitles = {
+  docs: 'Docs',
 };
 
 /** Install line from the GAP README. The hero shows this and the copy button reads it. */

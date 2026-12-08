@@ -253,7 +253,10 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 						prior.Path = previous[key]
 						if prior.Path == "" {
 							captured, st, e := gapCaptureStore(ctx, p.Home, key, scratch, priorPin.Commit, priorPin.Tree)
-							if e != nil || st != storeOK {
+							if e != nil {
+								return e
+							}
+							if st != storeOK {
 								return &axiError{Code: codeChanged, Message: "Previous store is unavailable for drift verification."}
 							}
 							prior.Path = captured

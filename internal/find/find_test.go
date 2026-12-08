@@ -152,6 +152,282 @@ func TestChunksSplitLarge(t *testing.T) {
 	}
 }
 
+func TestChunksKeepHeadingAfterSplitMerge(t *testing.T) {
+	body := "## Overview\n\nshort\n\n## Installation\n\n" + repeatWord("install", 800)
+	chunks := Chunks("p", "s", "SKILL.md", "", body)
+	if len(chunks) < 2 {
+		t.Fatalf("got %d chunks, want the installation section split", len(chunks))
+	}
+	if chunks[0].Heading != "Overview" || strings.Contains(chunks[0].Text, "install") {
+		t.Fatalf("first chunk = heading %q text %q", chunks[0].Heading, chunks[0].Text)
+	}
+	saw := false
+	for _, c := range chunks[1:] {
+		if c.Heading != "Installation" || !strings.Contains(c.Text, "install") {
+			t.Fatalf("split piece lost Installation: heading %q text starts %q", c.Heading, c.Text[:min(40, len(c.Text))])
+		}
+		if tokens(joinChunk(c.Heading, c.Text)) > maxTokens {
+			t.Fatalf("chunk has %d tokens, over %d", tokens(c.Heading)+tokens(c.Text), maxTokens)
+		}
+		saw = true
+	}
+	if !saw {
+		t.Fatal("no installation chunk")
+	}
+}
+
+func TestChunksFenceEndsWithListItem(t *testing.T) {
+	body := strings.Join([]string{
+		"# Parent",
+		"",
+		repeatWord("alpha", 50),
+		"",
+		"- item",
+		"  ```",
+		"  # stays code",
+		"",
+		"# Next",
+		"",
+		repeatWord("beta", 50),
+	}, "\n")
+	chunks := Chunks("p", "s", "SKILL.md", "", body)
+	var headings []string
+	for _, c := range chunks {
+		headings = append(headings, c.Heading)
+	}
+	if strings.Join(headings, "|") != "Parent|Next" {
+		t.Fatalf("headings = %q, want Parent|Next", headings)
+	}
+	if !strings.Contains(chunks[0].Text, "# stays code") {
+		t.Fatalf("list fence dropped its code: %q", chunks[0].Text)
+	}
+	if strings.Contains(chunks[1].Text, "beta") == false || strings.Contains(chunks[0].Text, "beta") {
+		t.Fatalf("top-level heading stayed inside the fence: %+v", chunks)
+	}
+	loose := strings.Join([]string{
+		"- item",
+		"",
+		"```",
+		"# setup",
+		"```",
+		"",
+		"# Next",
+		"",
+		repeatWord("gamma", 50),
+	}, "\n")
+	looseChunks := Chunks("p", "s", "SKILL.md", "", loose)
+	if len(looseChunks) != 1 || looseChunks[0].Heading != "Next" || !strings.Contains(looseChunks[0].Text, "# setup") {
+		t.Fatalf("flush fence after a list stayed attached: %+v", looseChunks)
+	}
+	inline := strings.Join([]string{
+		"- ```sh",
+		"  # setup",
+		"  ```",
+		"",
+		"# Next",
+		"",
+		repeatWord("delta", 50),
+	}, "\n")
+	inlineChunks := Chunks("p", "s", "SKILL.md", "", inline)
+	if len(inlineChunks) != 1 || inlineChunks[0].Heading != "Next" || !strings.Contains(inlineChunks[0].Text, "# setup") {
+		t.Fatalf("fence on the marker line split the item: %+v", inlineChunks)
+	}
+	spaced := strings.Join([]string{
+		"-  item",
+		"   ```",
+		"   # stays code",
+		"",
+		"   still code",
+		"   ```",
+		"",
+		"# Next",
+		"",
+		repeatWord("epsilon", 50),
+	}, "\n")
+	spacedChunks := Chunks("p", "s", "SKILL.md", "", spaced)
+	if len(spacedChunks) != 1 || spacedChunks[0].Heading != "Next" || !strings.Contains(spacedChunks[0].Text, "# stays code") || !strings.Contains(spacedChunks[0].Text, "still code") {
+		t.Fatalf("padded list fence broke across the blank line: %+v", spacedChunks)
+	}
+}
+
+func TestChunksListFenceEdges(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body []string
+	}{
+		{"thematic break", []string{"- - -", "  ```sh", "# code", "  ```", "# Next"}},
+		{"loose item fence", []string{"- item", "", "  ```sh", "  # code", "# Next"}},
+		{"tab across the item column", []string{"- item", "\t```sh", "  # code", "\t```", "", "# Next"}},
+		{"empty item then blank", []string{"- ", "", "  ```sh", "# code", "  ```", "# Next"}},
+		{"heading inside the item", []string{"- Item", "  ## Subheading", "  " + repeatWord("eta", 60), "  ~~~sh", "  # code", "# Next"}},
+		{"after a nested item", []string{"- Item", "  - Nested", "  ```sh", "  # code", "# Next"}},
+		{"deep nested item", []string{"1. a", "   - b", "     - c", "       ```sh", "       # code", "# Next"}},
+		{"tab after the item column", []string{"- Item", "  \t```sh", "  # code", "  \t```", "", "# Next"}},
+		{"ordered line inside a paragraph", []string{"Some text", "2. and continues", "   ```sh", "# code", "   ```", "# Next"}},
+		{"ordered item after a thematic break", []string{"***", "2. Item", "   ```sh", "   # code", "# Next"}},
+		{"empty nested item then blanks", []string{"- Outer", "", "  - ", "", "", "  ```sh", "  # code", "# Next"}},
+		{"nonbreaking space after the marker", []string{"Some text", "- \u00a0", "  ```sh", "  # code", "# Next"}},
+		{"compact nested opener", []string{"- - Nested", "    ```sh", "    # code", "  # Next"}},
+		{"wide padding after the marker", []string{"- Outer", "  -     code", "    ```sh", "    # code", "  # Next"}},
+		{"lazy line in a nested item", []string{"- Outer", "  - Inner", "  continued text", "    ```sh", "    # code", "  # Next"}},
+		{"indented thematic break in a paragraph", []string{"Some text", "    ***", "2. continued", "   ```sh", "# code", "   ```", "# Next"}},
+		{"html block after an item", []string{"- Item", "<div></div>", "", "  ```sh", "# code", "  ```", "# Next"}},
+		{"nonbreaking space continues an empty item", []string{"- ", "  \u00a0", "", "  ```sh", "  # code", "# Next"}},
+		{"indented code then an ordered item", []string{"    ***", "2. Item", "   ```sh", "   # code", "# Next"}},
+		{"html comment before an ordered item", []string{"- Item", "<!-- comment -->", "2. Item", "   ```sh", "   # code", "# Next"}},
+		{"marker line ending in a NUL byte", []string{"- - -\x00", "  ```sh", "  # code", "# Next"}},
+		{"ordered item after a setext underline", []string{"Setup", "=====", "2. Item", "   ~~~sh", "   # code", "     ~~~", "# Next"}},
+		{"ordered item after an empty quote line", []string{"> Quote", ">", "2. Item", "   ~~~sh", "   # code", "     ~~~", "# Next"}},
+		{"ordered item after a nested empty quote line", []string{"> > Quote", "> >", "2. Item", "   ~~~sh", "   # code", "     ~~~", "# Next"}},
+		{"ordered item after a quoted setext underline", []string{"> Setup", "> =====", "2. Item", "   ~~~sh", "   # code", "# Next"}},
+		{"bare underline continues a quote lazily", []string{"> Setup", "=====", "2. continued", "   ~~~sh", "# code", "   ~~~", "# Next"}},
+		{"over-indented quote marker is paragraph text", []string{"> Text", ">     >", "2. continued", "   ~~~sh", "# code", "   ~~~", "# Next"}},
+		{"underline opening a nested quote", []string{"> Setup", "> > =====", "2. continued", "   ~~~sh", "# code", "   ~~~", "# Next"}},
+		{"over-indented quote marker after a blank", []string{"Text", "", ">     >", "2. Item", "   ~~~sh", "   # code", "# Next"}},
+		{"tab before a nested quote marker", []string{"> > Quote", "> \t >", "2. Item", "   ~~~sh", "   # code", "# Next"}},
+		{"thematic break in an outer quote", []string{"> > Setup", "> ---", "2. Item", "   ~~~sh", "   # code", "# Next"}},
+		{"underline after leaving a quoted item", []string{"- > Setup", "> =====", "2. continued", "   ~~~sh", "# code", "   ~~~", "# Next"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := strings.Join(append(tc.body, "", repeatWord("zeta", 50)), "\n")
+			chunks := Chunks("p", "s", "SKILL.md", "", body)
+			var headings []string
+			text := ""
+			for _, c := range chunks {
+				headings = append(headings, c.Heading)
+				text += c.Text + "\n"
+			}
+			if !slices.Contains(headings, "Next") || slices.Contains(headings, "code") {
+				t.Fatalf("headings = %q, want Next and no code", headings)
+			}
+			if !strings.Contains(text, "# code") {
+				t.Fatalf("fenced line left the body: %+v", chunks)
+			}
+		})
+	}
+}
+
+func TestChunksKeepItemFenceTogetherAfterHeading(t *testing.T) {
+	for _, gap := range [][]string{{""}, nil} {
+		lines := append([]string{"- Item", "  ## Sub", "  " + repeatWord("prose", 200)}, gap...)
+		body := strings.Join(append(lines,
+			"    ```",
+			"    "+repeatWord("one", 100),
+			"",
+			"    "+repeatWord("two", 100),
+			"    ```",
+		), "\n")
+		for _, c := range Chunks("p", "s", "SKILL.md", "", body) {
+			if strings.Contains(c.Text, "one") != strings.Contains(c.Text, "two") {
+				t.Fatalf("list fence split across chunks (blank before fence: %v): %q", gap != nil, c.Text)
+			}
+		}
+	}
+}
+
+func TestChunksSplitAtFenceThatEndsAnItemFence(t *testing.T) {
+	body := strings.Join([]string{
+		"- Item",
+		"  ```",
+		"  " + repeatWord("one", 200),
+		"```",
+		repeatWord("two", 200),
+		"```",
+	}, "\n")
+	for _, c := range Chunks("p", "s", "SKILL.md", "", body) {
+		if strings.Contains(c.Text, "one") && strings.Contains(c.Text, "two") {
+			t.Fatalf("two fences merged into one paragraph: %q", c.Text[:min(80, len(c.Text))])
+		}
+	}
+}
+
+func TestChunksCountHeadingInBudget(t *testing.T) {
+	heading := repeatWord("title", 400)
+	chunks := Chunks("p", "s", "SKILL.md", "", "# "+heading)
+	if len(chunks) < 2 {
+		t.Fatalf("got %d chunks, want the heading split", len(chunks))
+	}
+	total := 0
+	for _, c := range chunks {
+		if c.Text != "" {
+			t.Fatalf("heading-only section gained text %q", c.Text)
+		}
+		if tokens(c.Heading) > maxTokens {
+			t.Fatalf("heading chunk has %d tokens, over %d", tokens(c.Heading), maxTokens)
+		}
+		total += len(strings.Fields(c.Heading))
+	}
+	if total != 400 {
+		t.Fatalf("split heading kept %d words, want 400", total)
+	}
+	long := Chunks("p", "s", "SKILL.md", "", "## Section\n\n"+repeatWord("body", 380))
+	if len(long) != 2 {
+		t.Fatalf("heading plus body gave %d chunks, want 2", len(long))
+	}
+	if long[0].Heading != "Section" || tokens(joinChunk(long[0].Heading, long[0].Text)) > maxTokens {
+		t.Fatalf("first piece = heading %q, %d tokens", long[0].Heading, tokens(long[0].Heading)+tokens(long[0].Text))
+	}
+	if long[1].Heading != "Section" || !strings.Contains(long[1].Text, "body") {
+		t.Fatalf("second piece = %+v", long[1])
+	}
+	repeated := Chunks("p", "s", "SKILL.md", "", "## Install now\n\nInstall now\n\n## Usage\n\n"+repeatWord("use", 371))
+	if len(repeated) != 2 || repeated[0].Heading != "Install now" || repeated[1].Heading != "Usage" {
+		t.Fatalf("repeated heading merged over the budget: %+v", repeated)
+	}
+	split := Chunks("p", "s", "SKILL.md", "", "## Overview\n\nshort\n\n## Installation\n\n"+repeatWord("alpha", 100)+"\n\n"+repeatWord("beta", 300))
+	if len(split) != 3 || split[0].Heading != "Overview" || split[1].Heading != "Installation" || split[2].Heading != "Installation" {
+		t.Fatalf("split section lost its heading in the merge: %+v", split)
+	}
+	huge := repeatWord("title", 370) + " alpha beta gamma delta epsilon"
+	both := Chunks("p", "s", "SKILL.md", "", "# "+huge+"\n\nbody")
+	seen := 0
+	for i, c := range both {
+		got := strings.Fields(c.Heading)
+		if i == len(both)-1 {
+			got = append(got, strings.Fields(c.Text)...)
+		}
+		want := strings.Fields(huge + " body")[seen : seen+len(got)]
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatalf("chunk %d is out of source order: got %q, want %q", i, got, want)
+		}
+		seen += len(got)
+	}
+	words := 0
+	for _, c := range both {
+		n := tokens(joinChunk(c.Heading, c.Text))
+		if n > maxTokens {
+			t.Fatalf("heading plus body chunk has %d tokens, over %d: heading %q text %q", n, maxTokens, c.Heading, c.Text)
+		}
+		words += len(strings.Fields(c.Heading)) + len(strings.Fields(c.Text))
+	}
+	if words != 376 || !strings.Contains(both[len(both)-1].Text, "body") || !strings.Contains(both[0].Heading, "alpha") {
+		t.Fatalf("split heading plus body kept %d words: %+v", words, both)
+	}
+	short := Chunks("p", "s", "SKILL.md", "", "## Two words\n\n"+repeatWord("body", 400))
+	if len(short) < 2 {
+		t.Fatalf("got %d chunks, want the body split", len(short))
+	}
+	for _, c := range short {
+		if c.Heading != "Two words" || !strings.Contains(c.Text, "body") {
+			t.Fatalf("short heading was split off its body: %+v", short)
+		}
+	}
+	tabbed := strings.Join([]string{
+		"-\titem",
+		"\t```",
+		"\t# stays code",
+		"\t```",
+		"",
+		"# Next",
+		"",
+		repeatWord("zeta", 50),
+	}, "\n")
+	tabbedChunks := Chunks("p", "s", "SKILL.md", "", tabbed)
+	if len(tabbedChunks) != 1 || tabbedChunks[0].Heading != "Next" || !strings.Contains(tabbedChunks[0].Text, "# stays code") {
+		t.Fatalf("tabbed list fence used the wrong column: %+v", tabbedChunks)
+	}
+}
+
 func intp(n int) *int { return &n }
 
 func rankEq(got, want *int) bool {
@@ -680,6 +956,11 @@ func writeIndex(t *testing.T, dir string, segs map[string]Segment, revs map[stri
 		m.Segments[key] = SegmentInfo{Pkg: pkg, Vectors: revs[pkg]}
 	}
 	m.SetScope(HomeScope, all)
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
 	if err := WriteManifest(dir, m); err != nil {
 		t.Fatal(err)
 	}
@@ -727,14 +1008,9 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	unlock, err := Lock(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	keys := writeIndex(t, dir, map[string]Segment{
 		"private": {Chunks: []Chunk{{Pkg: "private", Skill: "p", Text: "secret"}}},
 	}, map[string]string{"private": NoVectors})
-	unlock()
 	want := map[string]os.FileMode{
 		dir:                               0o700,
 		filepath.Join(dir, "lock"):        0o600,
@@ -752,6 +1028,28 @@ func TestIndexIsOwnerOnly(t *testing.T) {
 		if got := info.Mode().Perm(); got != mode {
 			t.Errorf("%s: mode %o, want %o", path, got, mode)
 		}
+	}
+}
+
+func TestHasSegmentRejectsUnreadable(t *testing.T) {
+	dir := t.TempDir()
+	keys := writeIndex(t, dir, map[string]Segment{
+		"good": {Chunks: []Chunk{{Pkg: "good", Skill: "g", Text: "fine"}}},
+	}, map[string]string{"good": NoVectors})
+	if !HasSegment(dir, keys["good"]) {
+		t.Fatal("a readable segment was rejected")
+	}
+	if err := os.Truncate(segmentPath(dir, keys["good"]), 0); err != nil {
+		t.Fatal(err)
+	}
+	if HasSegment(dir, keys["good"]) {
+		t.Fatal("an empty segment counted as reusable")
+	}
+	if err := os.WriteFile(segmentPath(dir, keys["good"]), []byte("not a gob"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if HasSegment(dir, keys["good"]) {
+		t.Fatal("a truncated segment counted as reusable")
 	}
 }
 
@@ -830,7 +1128,13 @@ func TestStaleRevisionBesideCurrentTurnsVectorsOff(t *testing.T) {
 	m.Segments[curKey] = SegmentInfo{Pkg: "tools", Vectors: "fake-1"}
 	m.Segments[staleKey] = SegmentInfo{Pkg: "tools", Vectors: "fake-0"}
 	m.SetScope(HomeScope, []string{curKey, staleKey})
-	if err := WriteManifest(dir, m); err != nil {
+	unlock, err := Lock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = WriteManifest(dir, m)
+	unlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	idx, notes := Load(dir, []string{HomeScope})

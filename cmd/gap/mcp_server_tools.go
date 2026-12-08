@@ -99,7 +99,7 @@ func (s *gapMCPService) dispatch(parent context.Context, name string, raw json.R
 				}
 				return a.manage(ctx, manage, s.options.AllowHooks)
 			})
-			if r.State == "unknown" {
+			if r.State == "unknown" && !r.lookup {
 				s.uncertain.Store(true)
 			}
 			if r.Code == "" {
@@ -109,6 +109,10 @@ func (s *gapMCPService) dispatch(parent context.Context, name string, raw json.R
 	}
 	if err != nil {
 		r.Code = mutateErrorCode(err)
+		var reported *axiError
+		if errors.As(err, &reported) {
+			r.Message = reported.Message
+		}
 		r.RetrySafe = !r.Mutated
 	}
 	return gapToolResult(name, id, data, r, out)

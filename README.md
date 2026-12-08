@@ -85,6 +85,7 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap remove <id>` | Remove a package you added and its recorded installations. Default packages cannot be removed; `enabled = false` leaves one out. See [Add a package](#add-a-package) |
 | `gap uninstall [--yes] [--dry-run]` | Preview and remove recorded installations. See [Install `gap`](#install-gap) for removal rules and retained files |
 | `gap search [query]` | Search skills.sh and print a `gap add` line for each skill. With no query, or with `--packages`, search `catalog.toml`, the list of known packages, by id, tag, or description. Default packages show `included with GAP; gap sync installs it`; other matches show a `gap add` command. `gap search --local <query>` searches installed skills through the local index, the same way `gap find` does. A missing or unreadable index is rebuilt with `gap reindex --keywords`, which never uses the network |
+| `gap find <query>` | Rank the skills from the packages gap manages for this machine and the current project, offline, by keyword and by meaning. Reads `~/.gap/index` and never uses the network. See [Find a skill](#find-a-skill) |
 | `gap list` | List every package with the file that declares it, its source (`default` or `user`), repo, ref, locked commit, and hook trust. See [List packages](#list-packages) |
 | `gap axi` | For agents: version, GAP checkout, project, harnesses, package counts with drift and new commits, a one-line command index, and next steps in one call. Prints TOON by default. See [Agent output](#agent-output) |
 | `gap describe [command]` (alias `gap axi schema`) | For agents: the live spec of one command (arguments, flags, safety, examples), or every command with its safety, the global flags, and the error codes. Prints TOON by default |
@@ -582,6 +583,18 @@ First registration uses `CLAUDE_CONFIG_DIR` (default: your home directory), `COD
 Sync and update leave an unchanged registered server in place, remove and re-add it when its expanded declaration changes, and restore it if it is missing. A lock change only requires re-registration when it changes the expanded declaration, such as a command containing `{store}`. A server name you already configured in a harness, or one another package owns, is left alone and reported, and the command exits `1`. If a failed add command nevertheless writes a registration, GAP retains ownership for later removal.
 
 GAP unregisters recorded servers through the harness CLIs when the manifest drops them or on `gap remove`. Removal happens before skills and commands move to backup. If MCP removal fails, `gap remove` exits `1`, retains the package's config entry and locked version, and records which servers still need removal. Resolve the reported failure and retry `gap remove <id>`.
+
+## Find a skill
+
+`gap find "<query>"` ranks the skills from the packages gap manages for this machine and the current project. A skill placed by hand, outside a package, is not in it. It is offline: it reads `~/.gap/index` and never uses the network. Each skill is scored by keyword (BM25) and by meaning (a local embedding), and the two ranks are merged. `--k` sets how many skills to show (10 by default).
+
+`gap sync` keeps that index current and never downloads anything for it. The meaning rank counts only when the model is present and every index segment the query loads has vectors for it; otherwise only the keyword rank counts. `gap reindex` from that project fills the missing vectors in for each package whose verified store is available; a package without one keeps its earlier segments, marked stale. `gap reindex` rebuilds the index and, the first time, downloads the pinned model into `~/.gap/models`. `gap reindex --no-model` skips that download and uses the model only when it is already there. `gap --help` lists it under Inspect.
+
+`~/.config/gap/find.toml` sets what gets indexed:
+
+```toml
+scope = "all" # "skill" reads SKILL.md only (the default); "all" reads every regular .md file, skipping hidden folders and node_modules
+```
 
 ## Skill catalog
 

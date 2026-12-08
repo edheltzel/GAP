@@ -189,7 +189,7 @@ gap reindex rebuilds the local index that gap find searches.`,
 	}
 	for _, c := range root.Commands() {
 		switch c.Name() {
-		case "sync", "update", "add", "restore", "doctor", "init", "remove", "pin", "check", "self-update", "uninstall":
+		case "sync", "update", "add", "restore", "doctor", "init", "remove", "pin", "check", "self-update", "uninstall", "reindex":
 			guardLocalMutation(c)
 		}
 		for _, g := range commandGroups {

@@ -30,6 +30,7 @@ archives:
     name_template: "gap_{{ .Os }}_{{ .Arch }}"
     files:
       - README.md
+      - THIRD_PARTY_NOTICES.md
 
 checksum:
   name_template: checksums.txt
