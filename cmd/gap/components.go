@@ -33,7 +33,7 @@ type component struct {
 	Pin         bool
 	RefOverride bool
 	RefFrom     string
-	RefOnly     bool
+	RefLayers   []refLayer
 	Named       bool
 	User        bool
 	ProjectOnly bool

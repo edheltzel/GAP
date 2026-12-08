@@ -229,10 +229,12 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 		if err := validateUtilityLoads(c); err != nil {
 			return distro{}, configFault(path, err)
 		}
-		if c.RefFrom == path {
-			rest := c
-			rest.Ref, rest.RefOverride = before.Ref, before.RefOverride
-			c.RefOnly = !before.RefOverride && !before.User && !componentChanged(before, rest)
+		rest := c
+		rest.Ref = before.Ref
+		ref, sets := table["ref"].(string)
+		layer := refLayer{Path: path, Ref: ref, Sets: sets && ref != "", Other: componentChanged(before, rest)}
+		if layer.Sets || layer.Other {
+			c.RefLayers = append(slices.Clone(c.RefLayers), layer)
 		}
 		if path != c.Config && !slices.Contains(c.Overrides, path) && componentChanged(before, c) {
 			c.Overrides = append(slices.Clone(c.Overrides), path)
@@ -299,17 +301,29 @@ func settleRef(c component, pin lockEntryM1, pinned bool) component {
 	if !pinned || c.RefFrom == "" {
 		return c
 	}
-	if c.Ref != pin.Ref {
-		if c.RefOverride && c.RefFrom != c.Config && !slices.Contains(c.Overrides, c.RefFrom) {
-			c.Overrides = append(slices.Clone(c.Overrides), c.RefFrom)
+	below := pin.Ref
+	var listed []string
+	for _, layer := range c.RefLayers {
+		moved := layer.Sets && layer.Ref != below
+		if layer.Sets {
+			below = layer.Ref
 		}
-		return c
+		if layer.Path != c.Config && (layer.Other || moved) {
+			listed = append(listed, layer.Path)
+		}
 	}
-	if c.RefOnly {
-		c.Overrides = slices.DeleteFunc(slices.Clone(c.Overrides), func(p string) bool { return p == c.RefFrom })
+	c.Overrides = listed
+	if c.Ref == pin.Ref {
+		c.RefOverride, c.RefFrom = false, ""
 	}
-	c.RefOverride, c.RefFrom, c.RefOnly = false, "", false
 	return c
+}
+
+type refLayer struct {
+	Path  string
+	Ref   string
+	Sets  bool
+	Other bool
 }
 
 func sameLoad(a, b string) bool {
@@ -347,7 +361,7 @@ func componentChanged(a, b component) bool {
 	a.AliasFrom, b.AliasFrom = nil, nil
 	a.RefOverride, b.RefOverride = false, false
 	a.RefFrom, b.RefFrom = "", ""
-	a.RefOnly, b.RefOnly = false, false
+	a.RefLayers, b.RefLayers = nil, nil
 	return !reflect.DeepEqual(a, b) || !reflect.DeepEqual(askill, bskill)
 }
 
