@@ -1553,3 +1553,7 @@ func readdAfterDroppedSource(t *testing.T, title string) {
 func TestReaddDroppedSourceAliasWithoutDestRecord(t *testing.T) {
 	readdAfterDroppedSource(t, "util-skill")
 }
+
+func TestReaddManifestNamedSourceAliasWithoutDestRecord(t *testing.T) {
+	readdAfterDroppedSource(t, "Utility Helper")
+}

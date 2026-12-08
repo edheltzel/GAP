@@ -1484,6 +1484,7 @@ func (r *addRun) priorEntries(stores *storeCache) func() []manifestEntry {
 			applied, err := applyManifest(c, store)
 			if err != nil {
 				applied = c
+				applied.Manifest = true
 			}
 			entry := componentEntry(applied, store)
 			entry.Skills = applied.Skills
