@@ -392,6 +392,60 @@ func TestAddRetiresAVerifiedLegacyCopy(t *testing.T) {
 	}
 }
 
+func TestAddLeavesAnEditedSkillsShCopy(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	body := "---\nname: alpha\ndescription: alpha skill\n---\npinned\n"
+	write(t, filepath.Join(e.remote, "skills", "alpha", "SKILL.md"), body)
+	commitAll(t, e.remote)
+	edited := "---\nname: alpha\ndescription: alpha skill\n---\nedited by hand\n"
+	skillsShInstall(t, e.home, "alpha", edited)
+	lock := `{"version":3,"skills":{"alpha":{"source":"owner/tools","sourceType":"github"}}}`
+	write(t, skillLockPath(e.home), lock)
+	var code int
+	stdout, stderr := captureStd(t, func() {
+		code = run([]string{"add", e.remote, "-g", "-y", "-a", "claude-code", "-a", "codex", "-s", "alpha"})
+	})
+	out := stdout + stderr
+	if code != 1 {
+		t.Fatalf("an edited skills.sh copy left in place must exit 1, got %d\n%s", code, out)
+	}
+	dirs := skillDirs(e.home, "alpha")
+	if got := readString(t, filepath.Join(dirs[0], "SKILL.md")); got != edited {
+		t.Fatalf("add replaced the edited skills.sh copy: %q", got)
+	}
+	if info, err := os.Lstat(dirs[1]); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("add replaced the skills.sh Claude Code link: %v", err)
+	}
+	if backups, _ := filepath.Glob(filepath.Join(e.home, ".gap", "backups", "*")); len(backups) != 0 {
+		t.Fatalf("a copy left in place must not be backed up: %v", backups)
+	}
+	if !strings.Contains(stderr, "Left alpha in place: the skills.sh copy differs from the locked copy. gap restore remote replaces it with the locked copy") {
+		t.Fatalf("add must say the edited copy was left in place and how to restore it:\n%s", out)
+	}
+	if strings.Contains(stdout, "Migrated alpha") {
+		t.Fatalf("an edited copy must not be adopted:\n%s", out)
+	}
+	assertSkillLock(t, e.home, lock)
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, owned := state.Components["remote"].SkillCopies["alpha"]; owned {
+		t.Fatalf("a copy left in place must not be recorded as installed: %+v", state.Components["remote"])
+	}
+	stdout, stderr = captureStd(t, func() {
+		code = run([]string{"restore", "remote"})
+	})
+	if code != 0 {
+		t.Fatalf("gap restore remote exited %d\n%s%s", code, stdout, stderr)
+	}
+	for _, dir := range dirs {
+		if got := readString(t, filepath.Join(dir, "SKILL.md")); got != body {
+			t.Fatalf("gap restore remote left %s = %q", dir, got)
+		}
+	}
+}
+
 func TestAddKeepsTheLastUsableCopy(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n")
 	quietStdout(t)

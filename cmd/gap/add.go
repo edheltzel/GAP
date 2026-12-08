@@ -1753,6 +1753,11 @@ func (r *addRun) install() error {
 			if !chosen && !incompleteUnedited(entry, target, name) {
 				continue
 			}
+			if entry.Project == "" && editedSkillsShCopy(r.home, entry, name) {
+				fmt.Fprintf(os.Stderr, "Left %s in place: the skills.sh copy differs from the locked copy. gap restore %s replaces it with the locked copy\n", name, r.id)
+				leftover = true
+				continue
+			}
 			dests, err := replaceSkill(target, entry, name)
 			switch {
 			case err != nil && chosen:
@@ -1797,6 +1802,23 @@ func (r *addRun) install() error {
 		return errSkipped
 	}
 	return nil
+}
+
+func editedSkillsShCopy(home string, e manifestEntry, name string) bool {
+	skills, err := readSkillLock(home)
+	if err != nil {
+		return false
+	}
+	if _, found := skills[name]; !found {
+		return false
+	}
+	var present []string
+	for _, d := range entryDests(home, e, name) {
+		if _, err := os.Lstat(d.Dir); err == nil {
+			present = append(present, d.Dir)
+		}
+	}
+	return len(present) > 0 && ownedDrift(e, home, name, present)
 }
 
 func (r *addRun) report(installed map[string][]destResult, failed map[string]error) {
