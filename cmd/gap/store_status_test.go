@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -255,4 +256,119 @@ func TestStatusStoreStates(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestListStoreCheckMatchesSync(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	remote := filepath.Join(t.TempDir(), "remote")
+	write(t, filepath.Join(remote, "skills", "global", "core", "do-todo", "SKILL.md"), "todo\n")
+	write(t, filepath.Join(remote, ".gitignore"), "dist/\n")
+	child := filepath.Join(t.TempDir(), "child")
+	gitFixture(t, child, "child\n")
+	grandchild := filepath.Join(t.TempDir(), "grandchild")
+	grandchildPin, _ := gitFixture(t, grandchild, "grandchild\n")
+	if _, err := git(child, "submodule", "add", grandchild, "deps/grandchild"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(child, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit", "-qm", "pin nested submodule"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(remote, "init", "-q", "-b", "master"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(remote, "submodule", "add", child, "deps/child"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(remote, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "add", "-A"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(remote, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit", "-qm", "ignore build output and pin a submodule"); err != nil {
+		t.Fatal(err)
+	}
+	commit, err := git(remote, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := git(remote, "rev-parse", "HEAD^{tree}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := ensureStore(home, component{ID: "util", Repo: remote, Ref: "master"}, lockEntryM1{Ref: "master", Commit: commit, Tree: tree})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(dir, "dist", "built.js"), "built\n")
+	syncState, syncErr := storeState(dir, tree)
+	listState, listErr := gapStoreCheck(t.Context(), dir, tree)
+	if syncErr != nil || syncState != storeOK {
+		t.Fatalf("sync store check = %q %v, want ok", syncState, syncErr)
+	}
+	if listErr != nil || listState != syncState {
+		t.Fatalf("gap list store check = %q %v, want %q like sync", listState, listErr, syncState)
+	}
+	if _, err := git(dir, "submodule", "update", "--init", "--recursive"); err != nil {
+		t.Fatal(err)
+	}
+	syncState, syncErr = storeState(dir, tree)
+	listState, listErr = gapStoreCheck(t.Context(), dir, tree)
+	if syncErr != nil || syncState != storeOK {
+		t.Fatalf("sync store check with a checked-out submodule = %q %v, want ok", syncState, syncErr)
+	}
+	if listErr != nil || listState != syncState {
+		t.Fatalf("gap list store check with a checked-out submodule = %q %v, want %q like sync", listState, listErr, syncState)
+	}
+	childDir := filepath.Join(dir, "deps", "child")
+	grandchildDir := filepath.Join(childDir, "deps", "grandchild")
+	t.Run("staged moved nested submodule", func(t *testing.T) {
+		if _, err := git(grandchildDir, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit", "-q", "--allow-empty", "-m", "move the nested submodule"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := git(childDir, "add", "--", "deps/grandchild"); err != nil {
+			t.Fatal(err)
+		}
+		listState, listErr := gapStoreCheck(t.Context(), dir, tree)
+		if listErr != nil || listState != storeChanged {
+			t.Fatalf("gap list store check with a staged nested submodule move = %q %v, want changed", listState, listErr)
+		}
+	})
+	if _, err := git(grandchildDir, "checkout", "--detach", grandchildPin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(childDir, "add", "--", "deps/grandchild"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := git(childDir, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit", "-q", "--allow-empty", "-m", "move the submodule"); err != nil {
+		t.Fatal(err)
+	}
+	syncState, syncErr = storeState(dir, tree)
+	listState, listErr = gapStoreCheck(t.Context(), dir, tree)
+	if syncErr != nil || syncState != storeChanged {
+		t.Fatalf("sync store check with a moved submodule = %q %v, want changed", syncState, syncErr)
+	}
+	if listErr != nil || listState != syncState {
+		t.Fatalf("gap list store check with a moved submodule = %q %v, want %q like sync", listState, listErr, syncState)
+	}
+	t.Run("staged moved submodule", func(t *testing.T) {
+		if _, err := git(dir, "add", "--", "deps/child"); err != nil {
+			t.Fatal(err)
+		}
+		syncState, syncErr := storeState(dir, tree)
+		if syncErr != nil || syncState != storeChanged {
+			t.Fatalf("sync store check with a staged submodule move = %q %v, want changed", syncState, syncErr)
+		}
+		index := filepath.Join(dir, ".git", "index")
+		before := readString(t, index)
+		listState, listErr := gapStoreCheck(t.Context(), dir, tree)
+		if readString(t, index) != before {
+			t.Fatal("gap list rewrote the store index")
+		}
+		if listErr != nil || listState != syncState {
+			t.Fatalf("gap list store check with a staged submodule move = %q %v, want %q like sync", listState, listErr, syncState)
+		}
+	})
 }

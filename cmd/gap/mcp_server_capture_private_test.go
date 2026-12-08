@@ -98,7 +98,7 @@ func TestMCPServerStoreCheckReadsOpenedRoot(t *testing.T) {
 	if state, err := gapStoreCheck(t.Context(), dir, tree); err != nil || state != storeOK {
 		t.Fatalf("clean path: %s %v", state, err)
 	}
-	if state, err := gapStoreCheckRoot(t.Context(), dir, root, tree); err != nil || state != storeChanged {
+	if state, err := gapStoreCheckRoot(t.Context(), dir, root, tree, true); err != nil || state != storeChanged {
 		t.Fatalf("opened checkout verified through its path: %s %v", state, err)
 	}
 }

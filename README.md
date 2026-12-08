@@ -347,7 +347,7 @@ A project's `.gap/gap.toml` and a profile only override a package; they never de
 
 Example: `~/.config/gap/gap.toml (+ ./.gap/gap.toml)` is a package you added that this project overrides.
 
-Piped output ends with a `CONFIG` column holding the full path of the declaring file, without overrides. A script that splits each row into a fixed list of fields now gets that path in its last field, so read `--format json` instead. A file is listed as an override only when it changes a setting, so a project file that repeats the values already in effect is not listed. Agent output (`--format json`) adds `config`, the full declaring path, and `overrides`, a list of full paths that is empty when nothing overrides the package.
+Piped output ends with a `CONFIG` column holding the full path of the declaring file, without overrides. A script that splits each row into a fixed list of fields now gets that path in its last field, so read `--format json` instead. A file is listed as an override only when it changes a setting, so a project file that repeats the values already in effect is not listed. A `ref` is compared with the layer below it: the lock, then the user file, then the project file. A file that repeats the ref below it is not listed, even when a later file changes the ref. Agent output (`--format json`) adds `config`, the full declaring path, and `overrides`, a list of full paths that is empty when nothing overrides the package.
 
 <a id="update-components"></a>
 

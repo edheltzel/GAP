@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -214,6 +215,96 @@ func TestMCPServerSharedRefChecksRegisteredProject(t *testing.T) {
 				t.Fatal(lk, err)
 			}
 		})
+	}
+}
+
+func TestMCPManageUpgradeRecordsSkillTrees(t *testing.T) {
+	a, base := mcpReadFixture(t)
+	p := a.Project
+	remote := filepath.Join(base, "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"demo\"\nskills = [\"util-skill\"]\n")
+	write(t, filepath.Join(remote, "skills", "util-skill", "nested", "child", "SKILL.md"), "---\nname: child\ndescription: nested\n---\nchild\n")
+	first, firstTree := commitAll(t, remote)
+	write(t, filepath.Join(remote, "skills", "util-skill", "SKILL.md"), "---\nname: util-skill\ndescription: test\n---\nupdated\n")
+	second, secondTree := commitAll(t, remote)
+	write(t, userConfigFile(p.Home), "[components.demo]\nrepo = \""+remote+"\"\nref = \"master\"\n")
+	old := lockEntryM1{Ref: "master", Commit: first, Tree: firstTree}
+	if err := writeLock(userConfigDir(p.Home), lockFile{Components: map[string]lockEntryM1{"demo": old}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ensureStore(p.Home, component{ID: "demo", Repo: remote, Ref: "master"}, old); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(p.Home, ".agents", "skills", "util-skill")
+	if err := os.CopyFS(dest, os.DirFS(filepath.Join(storePath(p.Home, "demo", first), "skills", "util-skill"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(p.Home, stateFile{Components: map[string]stateEntry{"demo": {Installed: first, Skills: []string{"util-skill"}, SkillCopies: map[string]string{"util-skill": first}}}}); err != nil {
+		t.Fatal(err)
+	}
+	a.fetch = func(ctx context.Context, dir string, _ component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
+		return lockEntryM1{Ref: "master", Commit: second, Tree: secondTree}, os.CopyFS(dir, os.DirFS(remote))
+	}
+	r := executeGapMutation(t.Context(), gapMutationRequest{Home: p.Home, ID: "manage-upgrade-trees", Operation: "update", Allowed: true, Confirm: true}, func(ctx context.Context) (gapMutationPlan, error) {
+		return a.manage(ctx, gapManageInput{Operation: "update", PackageID: "demo"}, false)
+	})
+	if r.Code != "" || r.State != "committed" {
+		t.Fatalf("manage upgrade: %+v", r)
+	}
+	state, err := readState(p.Home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["demo"]
+	for _, dir := range skillDirs(p.Home, "util-skill") {
+		key := realOr(dir)
+		tree, err := treeHash(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if entry.DestTrees[key] != tree {
+			t.Fatalf("destTrees[%s] = %q, want %q", key, entry.DestTrees[key], tree)
+		}
+		nested, err := nestedTrees(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(nested) == 0 || !reflect.DeepEqual(entry.DestNested[key], nested) {
+			t.Fatalf("destNested[%s] = %v, want %v", key, entry.DestNested[key], nested)
+		}
+	}
+}
+
+func TestMCPDestKeyMatchesTheInstalledPath(t *testing.T) {
+	real := canonicalRoot(t.TempDir())
+	linked := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(real, linked); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(linked, "skills", "util-skill")
+	if got, want := gapDestKey(dest), filepath.Join(real, "skills", "util-skill"); got != want {
+		t.Fatalf("key for a missing destination = %q, want %q", got, want)
+	}
+	if err := os.MkdirAll(filepath.Join(real, "elsewhere"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(real, "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(real, "elsewhere"), filepath.Join(real, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gapDestKey(dest), filepath.Join(real, "skills", "util-skill"); got != want {
+		t.Fatalf("key for a linked destination = %q, want %q", got, want)
+	}
+	if err := os.Remove(filepath.Join(real, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(real, "skills", "util-skill"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gapDestKey(dest), realOr(dest); got != want {
+		t.Fatalf("key for an installed destination = %q, want %q", got, want)
 	}
 }
 

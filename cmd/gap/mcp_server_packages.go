@@ -279,6 +279,11 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 					if err := changes.add(ctx, fmt.Sprintf("%s:%s:%d", id, name, idx), target, d.Dir, stage, replace, true); err != nil {
 						return err
 					}
+					if d.LinkTo == "" {
+						if err := noteTree(&entry, gapDestKey(d.Dir), stage); err != nil {
+							return err
+						}
+					}
 				}
 				addDests(&entry, target, name, destDirs(dests))
 				if selection.Project != "" {
@@ -356,6 +361,24 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		return changes.file(ctx, "package ledger", p.Home, statePath(p.Home), string(b)+"\n", true)
 	}
 	return nil
+}
+
+func gapDestKey(dir string) string {
+	if info, err := os.Lstat(dir); err == nil && info.Mode()&os.ModeSymlink == 0 {
+		return realOr(dir)
+	}
+	return filepath.Join(gapRealPrefix(filepath.Dir(dir)), filepath.Base(dir))
+}
+
+func gapRealPrefix(dir string) string {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+	parent := filepath.Dir(dir)
+	if parent == dir {
+		return filepath.Clean(dir)
+	}
+	return filepath.Join(gapRealPrefix(parent), filepath.Base(dir))
 }
 
 func gapRendered(ctx context.Context, scratch, src string, e manifestEntry, name string, d skillDest) (string, error) {

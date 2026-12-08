@@ -33,25 +33,37 @@ func gapStoreCheck(ctx context.Context, dir, tree string) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	return gapStoreCheckRoot(ctx, dir, root, tree)
+	return gapStoreCheckRoot(ctx, dir, root, tree, true)
 }
 
-func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree string) (string, error) {
+func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree string, gitlinks bool) (string, error) {
+	ignored, err := gapIgnoredExtras(ctx, dir)
+	if err != nil {
+		return "", err
+	}
 	raw, err := gapGit(ctx, dir, "ls-tree", "-rz", tree)
 	if err != nil {
 		return "", err
 	}
 	files := map[string][]string{}
+
 	for _, line := range strings.Split(raw, "\x00") {
 		if line == "" {
 			continue
 		}
 		header, path, ok := strings.Cut(line, "\t")
 		fields := strings.Fields(header)
-		if !ok || !filepath.IsLocal(path) || len(fields) != 3 || fields[1] != "blob" || !isHexLen(fields[2], 40) {
+		if !ok || !filepath.IsLocal(path) || len(fields) != 3 || fields[1] != "blob" && (!gitlinks || fields[1] != "commit") || !isHexLen(fields[2], 40) {
 			return storeChanged, nil
 		}
 		files[filepath.FromSlash(path)] = fields
+	}
+	opened, err := root.Stat(".")
+	if err != nil {
+		return "", err
+	}
+	if current, err := os.Stat(dir); err != nil || !os.SameFile(opened, current) {
+		return storeChanged, nil
 	}
 	changed := errors.New("store changed")
 	var n int64
@@ -69,14 +81,33 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 			}
 			return fs.SkipDir
 		}
-		if d.IsDir() {
-			return nil
-		}
 		fields, ok := files[rel]
 		if !ok {
+			if ignored[rel] && d.IsDir() {
+				return fs.SkipDir
+			}
+			if ignored[rel] || d.IsDir() {
+				return nil
+			}
 			return changed
 		}
 		delete(files, rel)
+		if fields[1] == "commit" {
+			if !d.IsDir() {
+				return changed
+			}
+			matches, err := gapStoreGitlinkMatches(ctx, dir, root, rel, fields[2])
+			if err != nil {
+				return err
+			}
+			if !matches {
+				return changed
+			}
+			return fs.SkipDir
+		}
+		if d.IsDir() {
+			return changed
+		}
 		st, e := d.Info()
 		if e != nil {
 			return e
@@ -130,6 +161,49 @@ func gapStoreCheckRoot(ctx context.Context, dir string, root *os.Root, tree stri
 		return "", err
 	}
 	return storeOK, nil
+}
+
+func gapStoreGitlinkMatches(ctx context.Context, dir string, root *os.Root, rel, commit string) (bool, error) {
+	for path := rel; path != "."; path = filepath.Dir(path) {
+		st, err := root.Lstat(path)
+		if os.IsNotExist(err) || err == nil && !st.IsDir() {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	meta, err := root.Lstat(filepath.Join(rel, ".git"))
+	if os.IsNotExist(err) || err == nil && !meta.IsDir() && !meta.Mode().IsRegular() {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	path := filepath.Join(dir, rel)
+	head, err := gapGit(ctx, path, "--git-dir=.git", "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil || head != commit {
+		return false, err
+	}
+	raw, err := gapGit(ctx, path, "--git-dir=.git", "ls-tree", "-rz", commit)
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range strings.Split(raw, "\x00") {
+		header, child, ok := strings.Cut(entry, "\t")
+		pin, gitlink := strings.CutPrefix(header, "160000 commit ")
+		if !gitlink {
+			continue
+		}
+		if !ok || !filepath.IsLocal(child) || gapGitSegment(child) || !isHexLen(pin, 40) {
+			return false, nil
+		}
+		matches, err := gapStoreGitlinkMatches(ctx, dir, root, filepath.Join(rel, child), pin)
+		if err != nil || !matches {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func walkRoot(root *os.Root, fn fs.WalkDirFunc) error {
@@ -231,6 +305,21 @@ func gapContainedLink(ctx context.Context, root *os.Root, rel, target string) bo
 		parts = append(strings.Split(filepath.ToSlash(target), "/"), parts...)
 	}
 	return true
+}
+
+func gapIgnoredExtras(ctx context.Context, dir string) (map[string]bool, error) {
+	raw, err := gapGit(ctx, dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, path := range strings.Split(raw, "\x00") {
+		path = strings.TrimSuffix(path, "/")
+		if path != "" && filepath.IsLocal(path) {
+			out[filepath.FromSlash(path)] = true
+		}
+	}
+	return out, nil
 }
 
 func gapGitSegment(path string) bool {

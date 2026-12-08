@@ -137,7 +137,7 @@ func verifyCapturedStore(ctx context.Context, path string, root *os.Root, commit
 		}
 		return storeChanged, nil
 	}
-	state, err := gapStoreCheckRoot(ctx, path, root, actual)
+	state, err := gapStoreCheckRoot(ctx, path, root, actual, false)
 	if err == nil {
 		err = privateGitPresent(root)
 	}

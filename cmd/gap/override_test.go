@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -286,5 +287,44 @@ func TestUserLockRefErrorNamesFile(t *testing.T) {
 	_, _, err := effectivePins(e.repo, e.home, e.project, "")
 	if err == nil || !strings.Contains(err.Error(), projectConfigFile(e.project)) {
 		t.Fatalf("error = %v, want %s", err, projectConfigFile(e.project))
+	}
+}
+
+func TestRefOverrideComparesWithTheLayerBelow(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "v1")
+	user, project := userConfigFile(f.home), projectConfigFile(f.project)
+	ref := func(r string) string {
+		if r == "" {
+			return ""
+		}
+		return "[components.util]\nref = \"" + r + "\"\n"
+	}
+	for _, tc := range []struct {
+		user, project string
+		want          []string
+	}{
+		{"master", "v2", []string{project}},
+		{"v2", "master", []string{user, project}},
+		{"v2", "v2", []string{user}},
+		{"master", "master", nil},
+		{"", "master", nil},
+		{"", "v1", []string{project}},
+	} {
+		write(t, user, ref(tc.user))
+		write(t, project, ref(tc.project))
+		env, text, code := agentRun(t, rootCmd(), "list", "--format=json")
+		if code != 0 {
+			t.Fatalf("gap list exit %d for user %q project %q: %+v", code, tc.user, tc.project, env)
+		}
+		if got := listedOverrides(t, "CLI", text); !reflect.DeepEqual(got, tc.want) && len(got)+len(tc.want) > 0 {
+			t.Fatalf("gap list overrides for user %q project %q = %v, want %v", tc.user, tc.project, got, tc.want)
+		}
+		failed, wire := f.mcpList(t)
+		if failed {
+			t.Fatalf("gap_list: %s", wire)
+		}
+		if got := listedOverrides(t, "MCP", wire); !reflect.DeepEqual(got, tc.want) && len(got)+len(tc.want) > 0 {
+			t.Fatalf("gap_list overrides for user %q project %q = %v, want %v", tc.user, tc.project, got, tc.want)
+		}
 	}
 }
