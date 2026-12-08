@@ -249,7 +249,7 @@ printf 'GAP_TTY_PROBE_DONE\n'
 		{"sync-handoff", "s"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			g := startPTY(t, e.home, env, "-test.run=^TestTUIInteractiveChildrenKeepTerminal$")
+			g := startPTY(t, e.project, env, "-test.run=^TestTUIInteractiveChildrenKeepTerminal$")
 			g.waitFor("ua-skill")
 			g.keys(tc.key)
 			if tc.name == "editor" {
