@@ -628,3 +628,16 @@ func TestListDropsLegacyHooksForBadLooseManifest(t *testing.T) {
 		t.Fatalf("gap_list: %s", wire)
 	}
 }
+
+func TestListValidatesManifestBesideIgnoredBuildOutput(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	write(t, filepath.Join(f.store, ".git", "info", "exclude"), "dist/\n")
+	write(t, filepath.Join(f.store, "dist", "built.js"), "built\n")
+	write(t, userConfigFile(f.home), "[components.util.skills.nope]\nload = \"off\"\n")
+	if _, text, code := agentRun(t, rootCmd(), "list", "--format=json"); code == 0 || !strings.Contains(text, "nope") {
+		t.Fatalf("gap list exit %d: %s", code, text)
+	}
+	if failed, wire := f.mcpList(t); !failed || !strings.Contains(wire, "nope") {
+		t.Fatalf("gap_list: %s", wire)
+	}
+}
