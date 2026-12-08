@@ -86,7 +86,8 @@ func readDistro(repoRoot string) (distro, error) {
 func distroAt(path string, b []byte) (distro, error) {
 	d, err := declaredIn(parseDistroBytes(b))(path)
 	var bad *skillSettingError
-	if errors.As(err, &bad) {
+	var parsed *axiError
+	if errors.As(err, &bad) || errors.As(err, &parsed) && strings.HasPrefix(parsed.Message, "gap.toml:") {
 		return d, &axiError{Code: codeValidation, Message: path + strings.TrimPrefix(err.Error(), "gap.toml")}
 	}
 	return d, err
@@ -105,7 +106,7 @@ func declaredIn(d distro, err error) func(string) (distro, error) {
 func parseDistroBytes(b []byte) (distro, error) {
 	doc, err := parseTOML(string(b))
 	if err != nil {
-		return distro{}, fmt.Errorf("gap.toml: %w", err)
+		return distro{}, configParseError("gap.toml", err)
 	}
 	d := distro{Components: map[string]component{}}
 	d.Schema, _ = doc["schema"].(string)

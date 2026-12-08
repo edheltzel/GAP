@@ -641,3 +641,28 @@ func TestListValidatesManifestBesideIgnoredBuildOutput(t *testing.T) {
 		t.Fatalf("gap_list: %s", wire)
 	}
 }
+
+func TestListUnparsedConfigIsValidation(t *testing.T) {
+	f := newListFixture(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\"]\n", "master")
+	source := filepath.Join(f.source, "gap.toml")
+	declared, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{userConfigFile(f.home), projectConfigFile(f.project), source} {
+		write(t, path, "load = 1\n")
+		env, text, code := agentRun(t, rootCmd(), "list", "--format=json")
+		if code == 0 || env.Error == nil || env.Error.Code != codeValidation || !strings.Contains(env.Error.Message, path) {
+			t.Fatalf("gap list --format json with %s: exit %d error %+v text %s", path, code, env.Error, text)
+		}
+		failed, wire := f.mcpList(t)
+		if !failed || !strings.Contains(wire, codeValidation) || !strings.Contains(wire, path) || strings.Contains(wire, codeIO) {
+			t.Fatalf("gap_list with %s: %s", path, wire)
+		}
+		if path == source {
+			write(t, path, string(declared))
+		} else if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

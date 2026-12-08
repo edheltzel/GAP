@@ -97,7 +97,7 @@ func mergeOverride(d distro, path string, user bool) (distro, error) {
 func mergeOverrideText(d distro, path string, user bool, text string) (distro, error) {
 	doc, err := parseTOML(text)
 	if err != nil {
-		return distro{}, fmt.Errorf("%s: %w", path, err)
+		return distro{}, configParseError(path, err)
 	}
 	if profile, ok := doc["profile"].(string); ok {
 		d.Profile = profile
@@ -354,6 +354,10 @@ func componentChanged(a, b component) bool {
 type skillSettingError struct{ msg string }
 
 func (e *skillSettingError) Error() string { return e.msg }
+
+func configParseError(path string, err error) error {
+	return &axiError{Code: codeValidation, Message: fmt.Sprintf("%s: %s", path, err)}
+}
 
 func configFault(path string, err error) error {
 	var bad *skillSettingError
