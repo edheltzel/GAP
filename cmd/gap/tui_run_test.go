@@ -17,6 +17,10 @@ func init() {
 		return
 	}
 	sourceRootFor = os.Getenv("GAP_TEST_SOURCE")
+	if os.Getenv("GAP_TEST_MAIN") == "1" {
+		main()
+		os.Exit(0)
+	}
 	os.Exit(run(os.Args[1:]))
 }
 

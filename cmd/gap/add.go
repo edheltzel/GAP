@@ -1804,6 +1804,7 @@ func (r *addRun) install() error {
 	if !complete || slices.ContainsFunc(r.results, func(res any) bool { _, skipped := res.(addSkipped); return skipped }) {
 		return errSkipped
 	}
+	r.out.println("Update later with: gap update " + cliArg(r.id))
 	return nil
 }
 
