@@ -25,7 +25,7 @@ const (
 	layoutDir   = "v1"
 )
 
-const chunkVersion = 2
+const chunkVersion = 3
 
 var keyFormat = IndexFormat + chunkVersion
 

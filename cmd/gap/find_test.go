@@ -104,6 +104,11 @@ func gitProject(t *testing.T, dir string) string {
 // toolsExtra to select) and docs (do-review), a git project as the working folder, and a fake embedder.
 func newFindEnv(t *testing.T, toolsExtra string) *findEnv {
 	t.Helper()
+	return newFindEnvWithSkill(t, toolsExtra, findTodoSkill)
+}
+
+func newFindEnvWithSkill(t *testing.T, toolsExtra, skill string) *findEnv {
+	t.Helper()
 	home, repo := t.TempDir(), t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", "")
@@ -112,7 +117,7 @@ func newFindEnv(t *testing.T, toolsExtra string) *findEnv {
 	write(t, filepath.Join(tools, "skills", "global", "core", "do-todo", "notes.md"), findNotes)
 	write(t, filepath.Join(tools, "skills", "do-extra", "SKILL.md"), findExtraSkill)
 	write(t, filepath.Join(tools, "skills", "do-other", "SKILL.md"), findOtherSkill)
-	toolsCommit, toolsTree := gitFixture(t, tools, findTodoSkill)
+	toolsCommit, toolsTree := gitFixture(t, tools, skill)
 	docs := filepath.Join(t.TempDir(), "docs")
 	write(t, filepath.Join(docs, "skills", "do-review", "SKILL.md"), findReviewSkill)
 	docsCommit, docsTree := gitFixture(t, docs, "unused\n")
@@ -787,6 +792,18 @@ func TestFindRanksOfflineAndReportsVectors(t *testing.T) {
 	}
 	if _, err := os.Stat(modelsDir(e.home)); !os.IsNotExist(err) {
 		t.Fatalf("find created %s: %v", modelsDir(e.home), err)
+	}
+}
+
+func TestFindReportsHeadingAfterHTML(t *testing.T) {
+	skill := "---\nname: do-todo\ndescription: Fixture skill\n---\n<pre>\n2. Item\n   ~~~\n# Example\n   ~~~\n</pre>\n# Next\n\n" + strings.Repeat("platypus ", 50)
+	e := newFindEnvWithSkill(t, "names = [\"do-todo\"]\n", skill)
+	noNetwork(t)
+	e.sync(t)
+	env, _, code := agentRun(t, rootCmd(), "find", "platypus", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code != 0 || !env.OK || len(res.Results) == 0 || res.Results[0].Skill != "do-todo" || res.Results[0].Heading != "Next" {
+		t.Fatalf("find after HTML: code %d data %s, want do-todo under heading Next", code, raw)
 	}
 }
 

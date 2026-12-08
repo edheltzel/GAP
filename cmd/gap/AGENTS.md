@@ -23,6 +23,8 @@
 
 ## Local Contracts
 
+The find chunker uses ATX headings for section labels. Setext underlines, including one or two dashes, end paragraph state in their own container without becoming section labels. Recognized Markdown HTML blocks stay body text: headings, fences, and lists inside them do not change the split. The block ends at its delimiter, blank line, or container boundary as applicable. Bump the segment chunk version when chunk output changes; keep the manifest version unless the storage format changes.
+
 `gap find` and `gap search --local` read the invoking project's current `enabled = false` package overrides before loading cached segments. They skip those packages in both home and project scopes without rewriting the index, even when no visible chunks remain.
 
 TUI removal requires every row of every package ID to have been rendered in the current dialog and at the current width, including wrapped IDs visited by scrolling. A resize disarms Enter until the dialog paints again. A retained lock warning shares the same height budget as the confirmation box; clearing the warning cannot arm Enter before a new frame shows targets. Bubble Tea can coalesce views before writing, so `tui_confirm_output.go` acknowledges only frames written to the terminal. A private window-title marker tags the frame and is replaced with the normal title before output.

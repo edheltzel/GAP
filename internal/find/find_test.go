@@ -307,6 +307,55 @@ func TestChunksListFenceEdges(t *testing.T) {
 	}
 }
 
+func TestMarkdownSplitterShortSetext(t *testing.T) {
+	for _, tc := range []struct {
+		name, prefix string
+	}{
+		{"one dash", "Setup\n-"},
+		{"two dashes", "Setup\n--"},
+		{"quoted", "> Setup\n> --"},
+		{"three dashes", "Setup\n---"},
+		{"equals", "Setup\n=="},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.prefix + "\n2. Item\n   ~~~sh\n   # code"
+			assertMarkdownSections(t, body, "\n# Next")
+		})
+	}
+}
+
+func TestMarkdownSplitterHTML(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, next string
+	}{
+		{"raw", "<pre>\n2. Item\n   ~~~\n# Example\n   ~~~\n</pre>", "\n# Next"},
+		{"comment", "<!-- open\n\n# Example\n-->", "\n# Next"},
+		{"processing instruction", "<?open\n# Example\n?>", "\n# Next"},
+		{"declaration", "<!OPEN\n# Example\n>", "\n# Next"},
+		{"CDATA", "<![CDATA[\n# Example\n]]>", "\n# Next"},
+		{"blank terminated", "<div>\n</div>\n# Example", "\n\n# Next"},
+		{"nested raw", "- <PRE>\n  # Example\n  </pRe>", "\n# Next"},
+		{"dedented raw", "- <pre>\n  # Example", "\n# Next"},
+		{"quoted raw", "> <pre>\n> # Example", "\n# Next"},
+		{"quoted blank termination", "> <div>\n> \n> <pre>\n> </pre>", "\n# Next"},
+		{"one line comment", "<!-- closed -->\n2. Item\n   ~~~sh\n   # code", "\n# Next"},
+		{"inline HTML", "Some <div> text", "\n# Next"},
+		{"tag prefix", "<preview> inline", "\n# Next"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assertMarkdownSections(t, tc.body, tc.next)
+		})
+	}
+}
+
+func assertMarkdownSections(t *testing.T, body, next string) {
+	t.Helper()
+	got := sections(body + next)
+	if len(got) != 2 || got[0].heading != "" || got[0].text != body || got[1].heading != "Next" {
+		t.Fatalf("sections = %+v, want body %q followed by heading Next", got, body)
+	}
+}
+
 func TestChunksKeepItemFenceTogetherAfterHeading(t *testing.T) {
 	for _, gap := range [][]string{{""}, nil} {
 		lines := append([]string{"- Item", "  ## Sub", "  " + repeatWord("prose", 200)}, gap...)
