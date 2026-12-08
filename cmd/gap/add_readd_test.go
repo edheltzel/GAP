@@ -1472,3 +1472,88 @@ func TestRemoveBacksUpEditedCopyWithBundledSkill(t *testing.T) {
 		})
 	}
 }
+
+func dropDestRecord(t *testing.T, home, name string) {
+	t.Helper()
+	state, err := readState(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["util"]
+	found := false
+	for _, dests := range entry.Dests {
+		for _, dir := range dests[name] {
+			found = true
+			delete(entry.DestTrees, realOr(dir))
+			delete(entry.DestNested, realOr(dir))
+		}
+		delete(dests, name)
+	}
+	if !found {
+		t.Fatalf("no destination record for %s", name)
+	}
+	state.Components["util"] = entry
+	if err := writeState(home, state); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func expectAliasReplaced(t *testing.T, stderr, dir, body string) {
+	t.Helper()
+	if strings.Contains(stderr, "cannot verify ownership") || !strings.Contains(readString(t, filepath.Join(dir, "SKILL.md")), body) {
+		t.Fatalf("re-add refused an unrecorded alias that matches the prior render:\n%s", stderr)
+	}
+}
+
+func TestReaddProjectAliasWithoutDestRecord(t *testing.T) {
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"old-source\", \"other\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "old-source", "SKILL.md"), "---\nname: old-source\ndescription: old\n---\nold\n")
+	write(t, filepath.Join(e.remote, "skills", "other", "SKILL.md"), "---\nname: other\ndescription: other\n---\nother body\n")
+	commitAll(t, e.remote)
+	base := addProjectArgs("add", e.remote, "--id", "util")
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "old-source", "--rename", "z-skill"))
+	if !strings.Contains(readString(t, projectConfigFile(e.project)), "from = \"old-source\"") || strings.Contains(readString(t, userConfigFile(e.home)), "old-source") {
+		t.Fatal("the alias mapping is not only in the project config")
+	}
+	dropDestRecord(t, e.home, "z-skill")
+	stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other", "--rename", "z-skill"))
+	expectAliasReplaced(t, stderr, filepath.Join(e.project, ".claude", "skills", "z-skill"), "other body")
+}
+
+func lockedCommit(t *testing.T, home string) string {
+	t.Helper()
+	lk, err := readLock(userConfigDir(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return lk.Components["util"].Commit
+}
+
+func readdAfterDroppedSource(t *testing.T, title string) {
+	t.Helper()
+	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"util-skill\", \"other-skill\"]\n")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "SKILL.md"), "---\nname: "+title+"\ndescription: util\n---\nutil\n")
+	write(t, filepath.Join(e.remote, "skills", "other-skill", "SKILL.md"), "---\nname: other-skill\ndescription: other\n---\nother body\n")
+	commitAll(t, e.remote)
+	base := []string{"add", e.remote, "--id", "util", "-g", "-y", "-a", "claude-code", "--copy", "--rename", "alias"}
+	expectAddExit(t, 0, append(slices.Clone(base), "-s", "util-skill"))
+	before := lockedCommit(t, e.home)
+	write(t, filepath.Join(e.remote, "gap-utility.toml"), "schema = \"1\"\nname = \"util\"\nskills = [\"other-skill\"]\n")
+	commitAll(t, e.remote)
+	captureStd(t, func() { run([]string{"update", "util"}) })
+	if lockedCommit(t, e.home) == before {
+		t.Fatal("update did not advance the lock past the dropped source")
+	}
+	dropDestRecord(t, e.home, "alias")
+	stderr := expectAddExit(t, 0, append(slices.Clone(base), "-s", "other-skill"))
+	expectAliasReplaced(t, stderr, filepath.Join(e.home, ".claude", "skills", "alias"), "other body")
+}
+
+func TestReaddDroppedSourceAliasWithoutDestRecord(t *testing.T) {
+	readdAfterDroppedSource(t, "util-skill")
+}
+
+func TestReaddManifestNamedSourceAliasWithoutDestRecord(t *testing.T) {
+	readdAfterDroppedSource(t, "Utility Helper")
+}
