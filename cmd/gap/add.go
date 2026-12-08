@@ -917,20 +917,12 @@ func (r *addRun) chooseSkills() error {
 		logChosenSkills(out, selected)
 	case len(opts.Skills) > 0:
 		for _, requested := range opts.Skills {
-			var exact, named []string
-			for _, s := range r.skills {
-				if strings.EqualFold(s.Name, requested) {
-					exact = append(exact, s.Name)
+			if matches := matchingSkills(r.skills, requested); len(matches) > 1 {
+				var names []string
+				for _, i := range matches {
+					names = append(names, r.skills[i].Name)
 				}
-				if normalizeSkillName(s.Name) == normalizeSkillName(requested) {
-					named = append(named, s.Name)
-				}
-			}
-			if len(exact) == 0 && len(named) > 1 {
-				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(named, ", "))
-			}
-			if len(exact) > 1 {
-				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(exact, ", "))
+				return fmt.Errorf("--skill %s matches more than one skill: %s; name one of them", requested, strings.Join(names, ", "))
 			}
 		}
 		selected = filterSkills(r.skills, opts.Skills)

@@ -154,6 +154,55 @@ func TestAddAnyRepoProjectSymlink(t *testing.T) {
 	}
 }
 
+func TestAddSkillSelectorMatchesOnlyWhatItSelects(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	if err := os.RemoveAll(filepath.Join(e.remote, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	const longS = "\u017fcan"
+	write(t, filepath.Join(e.remote, "skills", "scan", "SKILL.md"), "---\nname: scan\ndescription: the plain skill\n---\nplain\n")
+	write(t, filepath.Join(e.remote, "skills", "long", "SKILL.md"), "---\nname: "+longS+"\ndescription: the long-s skill\n---\nlong\n")
+	commitAll(t, e.remote)
+	var code int
+	stdout, stderr := captureStd(t, func() {
+		code = run([]string{"add", e.remote, "-g", "-y", "-a", "codex", "-s", "scan"})
+	})
+	if code != 0 || strings.Contains(stdout+stderr, "matches more than one") {
+		t.Fatalf("--skill scan matches only scan, exited %d\n%s%s", code, stdout, stderr)
+	}
+	if got := readString(t, filepath.Join(e.home, ".agents", "skills", "scan", "SKILL.md")); !strings.Contains(got, "plain") {
+		t.Fatalf("--skill scan installed the wrong skill: %q", got)
+	}
+	entries, err := os.ReadDir(filepath.Join(e.home, ".agents", "skills"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("--skill scan installed more than scan: %v", entries)
+	}
+}
+
+func TestAddSkillSelectorRefusesATie(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	if err := os.RemoveAll(filepath.Join(e.remote, "skills", "util-skill")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.remote, "skills", "spaced", "SKILL.md"), "---\nname: my skill\ndescription: spaced\n---\n")
+	write(t, filepath.Join(e.remote, "skills", "snake", "SKILL.md"), "---\nname: my_skill\ndescription: snake\n---\n")
+	commitAll(t, e.remote)
+	var code int
+	stdout, stderr := captureStd(t, func() {
+		code = run([]string{"add", e.remote, "-g", "-y", "-a", "codex", "-s", "my-skill"})
+	})
+	out := stdout + stderr
+	if code == 0 || !strings.Contains(out, "--skill my-skill matches more than one skill: ") || !strings.Contains(out, "my skill") || !strings.Contains(out, "my_skill") {
+		t.Fatalf("--skill my-skill matches two skills and must be refused, exited %d\n%s%s", code, stdout, stderr)
+	}
+	if _, err := os.Lstat(filepath.Join(e.home, ".agents", "skills")); err == nil {
+		t.Fatal("a refused selector installed a skill")
+	}
+}
+
 func TestAddManifestRenameReAdd(t *testing.T) {
 	e := newUtilityEnv(t, "schema = \"1\"\nname = \"util\"\nskills = [\"alpha\", \"beta\"]\n")
 	for _, name := range []string{"alpha", "beta"} {
