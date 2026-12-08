@@ -819,6 +819,7 @@ func TestFindMissingIndexBuildsKeywordsOffline(t *testing.T) {
 	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
 	if err := recordOwnership(e.home, "docs", []string{"do-review"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -903,6 +904,7 @@ func TestReindexKeywordsSkipsUninstalledStoreSkills(t *testing.T) {
 	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
 	useEmbedder(t, func(string) (find.Embedder, string) {
 		t.Fatal("reindex --keywords opened the embedding model")
 		return nil, ""
@@ -1024,6 +1026,7 @@ func TestColdSearchIndexesOnlyInstalledSkills(t *testing.T) {
 	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
 	noNetwork(t)
 	env, _, code := agentRun(t, rootCmd(), "find", "manage my todo list", "--format", "json")
 	res, raw := decodeData[findResult](t, env)
@@ -1250,6 +1253,7 @@ func TestKeywordReindexKeepsGloballyInstalledSkill(t *testing.T) {
 	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
 		t.Fatal(err)
 	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
 	disabled := e.project
 	write(t, projectConfigFile(disabled), "[components.tools]\nenabled = false\n[components.docs]\nenabled = false\n")
 	noNetwork(t)
@@ -1308,7 +1312,8 @@ func TestColdSearchKeepsProjectOnlySkillOutOfHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := e.project
-	write(t, projectConfigFile(root), "[components.docs]\nenabled = false\n[components.tools]\nagents = [\"claude-code\"]\nnames = [\"do-todo\"]\n[components.tools.skills.do-todo]\nload = \"project\"\n")
+	write(t, projectConfigFile(root), "[components.docs]\nenabled = false\n[components.tools]\nagents = [\"claude-code\"]\nnames = [\"do-todo\"]\n[components.tools.skills.do-todo]\nload = \"project\"\n[components.tools.skills.do-todo.when]\nfiles = [\"todo.marker\"]\n")
+	write(t, filepath.Join(root, "todo.marker"), "\n")
 	write(t, filepath.Join(root, ".claude", "skills", "do-todo", "SKILL.md"), findTodoSkill)
 	state, err := readState(e.home)
 	if err != nil {
