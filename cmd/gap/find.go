@@ -744,6 +744,46 @@ func keepInstalledSkills(v *indexView, recorded map[string]bool) {
 	}
 }
 
+// dropUnrecordedHomeSkills removes home skills a package's ledger never names.
+// A package with no ledger record at all stays indexable, and a project skill
+// stays even when this project never recorded it.
+func dropUnrecordedHomeSkills(v *indexView, state stateFile) {
+	if v == nil {
+		return
+	}
+	for id, c := range v.d.Components {
+		entry, ok := state.Components[id]
+		if !ok {
+			continue
+		}
+		recorded := map[string]bool{}
+		for _, name := range entry.Skills {
+			recorded[name] = true
+		}
+		for name := range entry.SkillCopies {
+			recorded[name] = true
+		}
+		for _, names := range entry.ProjectSkills {
+			for _, name := range names {
+				recorded[name] = true
+			}
+		}
+		for _, dests := range entry.Dests {
+			for name := range dests {
+				recorded[name] = true
+			}
+		}
+		kept := slices.DeleteFunc(slices.Clone(c.Skills), func(name string) bool {
+			if c.ProjectOnly || c.SkillSet[name].Load == "project" {
+				return false
+			}
+			return !recorded[name]
+		})
+		c.Skills = kept
+		v.d.Components[id] = c
+	}
+}
+
 func buildKeywordIndex(home, projectRoot string) (*find.Loaded, []string) {
 	repoRoot, err := sourceRoot()
 	if err != nil {
@@ -902,6 +942,14 @@ func runReindex(ctx context.Context, noModel, keywords bool) error {
 		}
 	}
 	local := indexView{d: d, pins: lk.Components, keywordsOnly: keywords}
+	if err == nil {
+		var state stateFile
+		state, err = readState(home)
+		if err == nil {
+			dropUnrecordedHomeSkills(global, state)
+			dropUnrecordedHomeSkills(&local, state)
+		}
+	}
 	if err == nil && keywords {
 		ids := recordedIDs(d, global)
 		var homeRecorded, projectRecorded map[string]bool

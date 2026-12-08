@@ -895,6 +895,32 @@ func TestReindexKeywordsBuildsBM25Offline(t *testing.T) {
 	}
 }
 
+func TestReindexSkipsStoreSkillsNeverInstalled(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	if err := recordOwnership(e.home, "tools", []string{"do-todo"}, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(e.home, ".agents", "skills", "do-todo", "SKILL.md"), findTodoSkill)
+	if err := recordOwnership(e.home, "docs", nil, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	markModelVerified(t, e.home)
+	useEmbedder(t, fakeEmbedder(e.emb))
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "reindex", "--format", "json")
+	res, raw := decodeData[reindexResult](t, env)
+	if code != 0 || !env.OK || res.Vector != find.VectorOn {
+		t.Fatalf("reindex: code %d data %s", code, raw)
+	}
+	if got := indexedSkills(t, e.home, e.project); slices.Contains(got, "do-review") || !slices.Contains(got, "do-todo") {
+		t.Fatalf("ordinary reindex indexed store skills that were never installed: %v", got)
+	}
+}
+
 func TestReindexKeywordsSkipsUninstalledStoreSkills(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\"]\n")
 	d, pins := e.pins(t)
@@ -1201,6 +1227,26 @@ func TestPrintFindNeutralizesPackageText(t *testing.T) {
 				t.Fatalf("tab-separated row has the wrong shape: %q", got)
 			}
 		}
+	}
+}
+
+func markModelVerified(t *testing.T, home string) {
+	t.Helper()
+	dir := find.ModelDir(modelsDir(home))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"model.safetensors", "tokenizer.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	marker, err := json.Marshal(map[string]string{"revision": find.ModelRevision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "verified"), append(marker, '\n'), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
