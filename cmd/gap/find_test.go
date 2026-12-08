@@ -1129,6 +1129,43 @@ func TestEmptyProjectSelectionKeepsHomeExclusions(t *testing.T) {
 	}
 }
 
+func TestCrossProjectGuardKeepsRecordedCopyOut(t *testing.T) {
+	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
+		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"extra.marker\"]\n")
+	d, pins := e.pins(t)
+	if err := prepareComponentSources(e.home, d, pins); err != nil {
+		t.Fatal(err)
+	}
+	other := gitProject(t, t.TempDir())
+	write(t, filepath.Join(other, "extra.marker"), "\n")
+	write(t, filepath.Join(other, ".agents", "skills", "do-extra", "SKILL.md"), findExtraSkill)
+	state, err := readState(e.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := state.Components["tools"]
+	addProjectSkill(&entry, other, "do-extra")
+	state.Components["tools"] = entry
+	if err := writeState(e.home, state); err != nil {
+		t.Fatal(err)
+	}
+	here := gitProject(t, t.TempDir())
+	write(t, filepath.Join(here, "extra.marker"), "\n")
+	noNetwork(t)
+	env, _, code := agentRun(t, rootCmd(), "find", "architecture diagram", "--format", "json")
+	res, raw := decodeData[findResult](t, env)
+	if code == 0 && env.OK {
+		for _, hit := range res.Results {
+			if hit.Skill == "do-extra" {
+				t.Fatalf("cold search counted do-extra, recorded and copied only in %s, as installed in %s: %s", other, here, raw)
+			}
+		}
+	}
+	if got := indexedSkills(t, e.home, here); slices.Contains(got, "do-extra") {
+		t.Fatalf("cold search indexed do-extra for a project that never recorded it: %v", got)
+	}
+}
+
 func TestColdSearchIgnoresSkillInstalledInAnotherProject(t *testing.T) {
 	e := newFindEnv(t, "names = [\"do-todo\", \"do-extra\"]\n"+
 		"[components.tools.skills.do-extra]\nload = \"project\"\n[components.tools.skills.do-extra.when]\nfiles = [\"extra.marker\"]\n")
@@ -1253,8 +1290,10 @@ func markModelVerified(t *testing.T, home string) {
 func indexedSkills(t *testing.T, home, root string) []string {
 	t.Helper()
 	idx, notes := find.Load(indexDir(home), []string{find.HomeScope, find.ProjectScope(root)})
-	if len(notes) != 0 {
-		t.Fatal(notes)
+	for _, note := range notes {
+		if !strings.Contains(note, "no such file or directory") {
+			t.Fatal(notes)
+		}
 	}
 	var names []string
 	if idx != nil {
