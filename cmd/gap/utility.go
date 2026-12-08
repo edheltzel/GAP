@@ -607,6 +607,9 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 			_, err := updateDistro(id)
 			return err
 		}
+		if owner := exactUpdateSkillOwner(home, repoRoot, projectRoot, id); owner != "" {
+			return notFoundf("%q is a skill in package %s; run gap update %s", id, owner, cliArg(owner))
+		}
 		return notFoundf("package %s is not added; run gap add owner/repo", id)
 	}
 	if id == "" {
@@ -703,6 +706,30 @@ func updateUtilitiesAtRef(id, old, ref string) (resultErr error) {
 		return errSkipped
 	}
 	return nil
+}
+
+func exactUpdateSkillOwner(home, repoRoot, projectRoot, name string) string {
+	d, _, err := effectivePins(repoRoot, home, projectRoot, "")
+	if err != nil {
+		return ""
+	}
+	owner := ""
+	for id, c := range d.Components {
+		if c.Store == "" {
+			continue
+		}
+		for _, entry := range selectedEntries(c, c.Store, projectRoot) {
+			if !slices.Contains(entry.Skills, name) {
+				continue
+			}
+			if owner != "" {
+				return ""
+			}
+			owner = id
+			break
+		}
+	}
+	return owner
 }
 
 func listUtilities() error {

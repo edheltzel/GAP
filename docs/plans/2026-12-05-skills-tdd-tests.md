@@ -36,12 +36,36 @@ All 21 passed on 2026-12-06. The failure messages below are what each test print
 
 | finding | reason |
 | --- | --- |
-| S3 | The check is five exit codes, not help text, an error string, CLI output, or a doc. |
+| S3 | Originally skipped because it checks five exit codes. Now covered below. |
 | S4 | Covered by TestAddUnknownFlagNamesSkill. `cmd/gap/add_test.go:25` still pins the parser accepting `--bogus`. |
-| S8 | The check needs a successful `gap add` and a follow-up `gap update <skillname>`. This pass does not run a real add, and no help or doc sentence states the claim. |
+| S8 | Originally skipped because it needs a successful add. Now covered below. |
 | S11, git half | TestAddHelpAndLocalFolder/git passes. With a throwaway HOME and working directory, `gap add` on an empty temp dir exits non-zero, names `git`, and writes nothing under that home. Only the help half is red. |
 | S14, whole-page match | The check now reads the `-y, --yes` line only. `--all` saying `every skill to every agent, without prompts` no longer passes it. |
-| S15, other commands | `gap remove nosuch` is covered by S10. `gap update`, `gap restore`, and `gap pin` repeat the same hint gap with no separate checkable sentence. |
+| S15, other commands | Search and remove already had tests. Update, restore, and pin are now covered below. |
+
+## CLI contract follow-up: test/skills-cli-contracts
+
+Base: `989ffbe6` (`origin/master` when the worktree was created). The subprocess runs CLI `main` through the existing test executable, with a throwaway home and GAP checkout. Git permits only the file protocol; the unknown GitHub source is rewritten to a missing local path. The focused suite runs no `gap sync`.
+
+| Finding and test case | Red or mutation output | Green |
+| --- | --- | --- |
+| S3 `FailureExits/unknown-repo` | Forcing human exits to 0: `want exit 1 ... got exit 0`; Git still reported `missing.git` was not a repository. | Exit 1, local Git failure. |
+| S3 `FailureExits/unknown-flag` | `want exit 1 ... got exit 0` | Exit 1, suggests `--skill`. |
+| S3 `FailureExits/find-no-index` | `want exit 1 and "No search index yet", got exit 0` | Exit 1, no-index diagnostic. |
+| S3 `FailureExits/find-no-query` | `want exit 1 and "accepts 1 arg(s), received 0", got exit 0` | Exit 1, argument diagnostic. |
+| S3 `FailureExits/tui-no-terminal` | `want exit 2 and "gap tui needs a terminal", got exit 0` | Exit 2, terminal diagnostic. |
+| S8 `AddThenUpdateByExactSkillName` | Before either fix: `add stdout must name the package update command: gap update remote`; `the exact skill name must point to gap update remote without changing the installation`. | Add prints the command. Only the exact skill name points to its package. Running the suggested command moves the lock and installs the second fixture commit. |
+| S15 `HumanUnknownPackageHints/update` | With human hints suppressed, exit still 1; stderr ended after `run gap add owner/repo`. | Exit 1, stderr names `gap list`. |
+| S15 `HumanUnknownPackageHints/restore` | With human hints suppressed, exit still 1; stderr ended after `package nosuch is not in gap.toml`. | Exit 1, stderr names `gap list`. |
+| S15 `HumanUnknownPackageHints/pin` | With human hints suppressed, exit still 1; stderr ended after the `gap update nosuch` advice. | Exit 1, stderr names `gap list`. |
+
+Test names above have the `TestSkillsCLI` prefix. Temporary mutations were reverted. S3 and S15 needed no product change. S8 keeps update operands as package IDs, as proposed in the audit's not-added error, rather than running a mutation on an inferred package.
+
+Verification:
+
+- `go test -count=1 -v -run '^TestSkillsCLI' ./cmd/gap`: passed.
+- `go test -count=3 -timeout=90s -run '^(TestSkillsCLI.*|TestTUIEntryNeedsATerminal|TestUpdateDoesNotInstallDisabledPackage|TestAddUnknownFlagNamesSkill|TestFindNoIndexAndHelp|TestHumanSearchPrintsHint|TestRemoveHelpAndUnknownID)$' ./cmd/gap`: passed three times.
+- `go test ./...`: timed out at the 10-minute command limit without a result. Diagnostic rerun (`go test -timeout=90s ./...`): `cmd/gap` timed out during `TestGlobalReaddManifestOnlyHomeOwner/both-missing-no-lock`; `internal/find` passed. The complete package suite was not verified three times.
 
 ## Todo
 
