@@ -20,3 +20,9 @@ x 2026-12-06 2026-12-06 Finish PR #228 legacy Ecko recovery, included origins, u
 x 2026-12-06 2026-12-06 Address Pullfrog post-fix ownership ambiguity for moved unrelated and custom-id local packages in PR #228 +gap id:ecko-review-recovery-safety
 x 2026-12-06 2026-12-06 Scope Ecko recovery to selected updates and recognize unusable replacement checkouts in PR #228 +gap id:ecko-review-recovery-scope
 x 2026-12-06 2026-12-06 Keep healthy absolute-path bare Git sources available during Ecko recovery checks +gap id:ecko-review-bare-source
+x 2026-12-08 2026-12-08 Tag v0.10.0 on 3c7875f0 after #244-#250; #220 is breaking, so minor bump +gap id:gap-release-0-10 pr:https://github.com/edheltzel/GAP/releases/tag/v0.10.0
+x 2026-12-08 2026-12-07 Distinguish scratch Git object read I/O from corrupt content; closed:wontfix Git gives no reliable signal and writes already fail closed (Ed 2026-12-08) +gap id:gap-scratch-object-read-classification
+(D) 2026-12-08 Re-add after an update deleted the old source folder from disk (not just the manifest declaration); raised by roborev #1102/#1103 on PR 246 id:gap-readd-deleted-source +gap due:2026-12-08
+(D) 2026-12-08 Re-add fails when a package without a manifest gains one; pre-existing on master +gap id:gap-readd-manifest-appears
+(E) 2026-12-07 gap find: a package retired while config was broken stays hidden until its own next sync (roborev on #241) +gap id:gap-find-restored-exclusion
+(E) 2026-12-02 Command-name case and Unicode equivalence across filesystems; parked until a reproducing failure exists +gap id:gap-command-name-fold
