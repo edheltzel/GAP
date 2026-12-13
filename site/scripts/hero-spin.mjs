@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { serveSite } from './serve.mjs';
 
 const chrome = process.env.CHROME_PATH || '/usr/bin/google-chrome';
-const { base, close } = await serveSite(process.argv[2]);
+const { base, close } = await serveSite(process.argv[2] || undefined);
 const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
 
 async function open(query = '', options = {}) {
