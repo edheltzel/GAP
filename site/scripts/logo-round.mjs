@@ -23,7 +23,7 @@ const px = (png, x, y) => {
 };
 
 const pages = [
-  { path: '/', selector: '.word i' },
+  { path: '/', selector: '.wordmark i' },
 ];
 
 const { base, close } = await serveSite();

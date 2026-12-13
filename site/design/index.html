@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAP site · design system</title>
+<script>try{var t=localStorage.getItem("gap-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/geist/index.css">
+<link rel="stylesheet" href="../node_modules/@fontsource-variable/geist-mono/index.css">
+<link rel="stylesheet" href="../src/design/tokens.css">
+<link rel="stylesheet" href="../src/styles/landing/tokens.css">
+<link rel="stylesheet" href="../src/design/patterns.css">
+<style>
+.swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 1px; border: 1px solid var(--ink); background: var(--ink); }
+.swatch { background: var(--page); padding: 12px; }
+.swatch i { display: block; height: 56px; border: 1px solid var(--line); }
+.swatch b { display: block; margin-top: 10px; font-size: 13.5px; }
+.demo { display: grid; gap: 20px; }
+.demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.spec { display: grid; gap: 20px; }
+.scale > * { border-top: 1px solid var(--line); padding-block: 16px; display: grid; gap: 8px; min-width: 0; overflow: hidden; }
+.skeleton { display: grid; gap: 6px; max-width: 560px; }
+.skeleton div { border: 1px solid var(--ink); padding: 10px 12px; display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }
+.skeleton .tall { padding-block: 34px; background: var(--surface); }
+.skeleton .rep { border-style: dashed; }
+.frame { border: 1px solid var(--ink); overflow: hidden; }
+.frame .display-1 { font-size: clamp(40px, 8vw, 96px); }
+.frame .display-2 { font-size: clamp(30px, 5vw, 60px); }
+.art { height: 150px; border: 1px dashed var(--ink); display: grid; place-items: center; }
+.scroll { overflow-x: auto; }
+pre.prompt { margin: 0; padding: 20px; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.7; background: var(--panel); }
+.bar { height: 10px; background: var(--ink); width: 0; animation: grow var(--d) var(--e) infinite alternate; }
+@keyframes grow { to { width: 100%; } }
+.pulse { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
+@media (width >= 56rem) { .spec { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .bar { animation: none; width: 100%; } }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.shots figure { margin: 0; min-width: 0; }
+.shots a { display: block; height: 420px; overflow: hidden; border: 1px solid var(--ink); }
+.shots img { display: block; width: 100%; height: auto; }
+.shots figcaption { margin-top: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.wordmark i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+:root { --font-words: 'Geist Variable'; --font-data: 'Geist Mono Variable'; }
+.st-fixed { background: var(--ink); color: var(--page); border-color: var(--ink); }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="column site-header__bar">
+    <a class="wordmark" href="#top"><i></i>GAP design system</a>
+    <nav class="site-header__nav" aria-label="Sections">
+      <a class="tab" href="#tokens">Tokens</a><a class="tab" href="#type">Type</a><a class="tab" href="#skeleton">Skeleton</a><a class="tab" href="#patterns">Patterns</a><a class="tab" href="#motion">Motion</a><a class="tab" href="#drift">Drift</a><a class="tab" href="#checks">Checks</a>
+    </nav>
+    <div class="site-header__actions"><button class="toggle" id="theme" type="button" aria-pressed="false">Dark</button></div>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero">
+  <div class="hero__field dots dots-fade" aria-hidden="true"></div>
+  <div class="column hero__copy">
+    <p class="eyebrow">GAP website · aligned 2026-12-13</p>
+    <h1 class="display-1">One system,<br>GAP skin.</h1>
+    <div class="hero__row">
+      <p class="lede">The shared tokens, type, layout, skeleton and motion rules from Mail Clerk, applied to the GAP landing page. Colours, fonts and the policy press stay GAP's own.</p>
+      <div class="hero__cta"><a class="btn-primary btn-lg" href="#drift">See the drift</a><a class="btn btn-lg" href="#patterns">See the patterns</a></div>
+    </div>
+  </div>
+</section>
+
+<section class="column section" aria-labelledby="layers">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">01</span><div><h2 id="layers" class="display-2">Layers</h2><p class="lede lede--sm">DESIGN.md is nine sections. Eight are shared word for word. One is rewritten per project.</p></div></header>
+  <ol class="cells cells--4">
+    <li class="cell"><div class="cell__top"><span>01 to 04</span><span class="chip">shared</span></div><h3>Principles, tokens, type, layout</h3><p>Paper and ink, 1px lines, 2px corners, two type voices, one column and spacing scale.</p></li>
+    <li class="cell"><div class="cell__top"><span>05 to 06</span><span class="chip">shared</span></div><h3>Skeleton and components</h3><p>Header, hero, numbered sections, closing, footer. Buttons, cells, panels, data.</p></li>
+    <li class="cell"><div class="cell__top"><span>07 to 08</span><span class="chip">shared</span></div><h3>Motion and checks</h3><p>Timings, off-screen pause, reduced motion, opt-in sound, screenshot widths.</p></li>
+    <li class="cell"><div class="cell__top"><span>09</span><span class="chip chip--ink">per project</span></div><h3>Skin</h3><p>Colour values, accent, fonts, theme key, hero art idea, voice.</p></li>
+  </ol>
+</section>
+
+<section class="column section" aria-labelledby="tokens">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">02</span><div><h2 id="tokens" class="display-2">Tokens</h2><p class="lede lede--sm">Names are fixed, values come from the Skin. Shown in the GAP skin, read live from src/design/tokens.css and src/styles/landing/tokens.css. Use the theme button to flip them.</p></div></header>
+  <div class="swatches">
+    <div class="swatch"><i style="background:var(--page)"></i><b>Paper</b><span class="mono" style="color:var(--muted)">--page</span></div>
+    <div class="swatch"><i style="background:var(--ink)"></i><b>Ink</b><span class="mono" style="color:var(--muted)">--ink</span></div>
+    <div class="swatch"><i style="background:var(--muted)"></i><b>Muted</b><span class="mono" style="color:var(--muted)">--muted</span></div>
+    <div class="swatch"><i style="background:var(--line)"></i><b>Line</b><span class="mono" style="color:var(--muted)">--line</span></div>
+    <div class="swatch"><i style="background:var(--edge)"></i><b>Edge</b><span class="mono" style="color:var(--muted)">--edge</span></div>
+    <div class="swatch"><i style="background:var(--surface)"></i><b>Surface</b><span class="mono" style="color:var(--muted)">--surface</span></div>
+    <div class="swatch"><i style="background:var(--panel)"></i><b>Panel</b><span class="mono" style="color:var(--muted)">--panel</span></div>
+    <div class="swatch"><i style="background:var(--stop)"></i><b>Stop</b><span class="mono" style="color:var(--muted)">--stop</span></div>
+    <div class="swatch"><i style="background:var(--accent)"></i><b>Accent</b><span class="mono" style="color:var(--muted)">--accent</span></div>
+  </div>
+  <div class="panel-flush scroll"><table class="table">
+    <thead><tr><th>Token</th><th>Value</th><th>Used for</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">--gutter</td><td class="mono">clamp(16px, 3.2vw, 44px)</td><td>Side padding of the column</td></tr>
+      <tr><td class="mono">--column-max</td><td class="mono">1440px</td><td>Content width</td></tr>
+      <tr><td class="mono">--section-space</td><td class="mono">clamp(52px, 6vw, 96px)</td><td>Top and bottom of every section</td></tr>
+      <tr><td class="mono">--stack</td><td class="mono">clamp(36px, 5vw, 64px)</td><td>Between blocks inside a section</td></tr>
+      <tr><td class="mono">--r</td><td class="mono">2px</td><td>Every corner</td></tr>
+    </tbody>
+  </table></div>
+  <div class="panel-flush scroll"><table class="table">
+    <thead><tr><th>System name</th><th>GAP landing</th><th>GAP docs</th><th>Light</th><th>Dark</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">--page</td><td class="mono">--bg</td><td class="mono">--nb-background</td><td class="mono">#f6f5f1</td><td class="mono">#0b1113</td></tr>
+      <tr><td class="mono">--ink</td><td class="mono">--text</td><td class="mono">--nb-foreground</td><td class="mono">#111111</td><td class="mono">#ededed</td></tr>
+      <tr><td class="mono">--muted</td><td class="mono">--t2</td><td class="mono">--nb-muted-foreground</td><td class="mono">#4a4a4a</td><td class="mono">#a1a1a1</td></tr>
+      <tr><td class="mono">--line</td><td class="mono">--b2</td><td class="mono">--nb-border</td><td class="mono">rgba(0,0,0,.11)</td><td class="mono">rgba(170,205,205,.09)</td></tr>
+      <tr><td class="mono">--edge</td><td class="mono">--b3</td><td class="mono">--nb-border-strong</td><td class="mono">rgba(0,0,0,.17)</td><td class="mono">rgba(170,205,205,.14)</td></tr>
+      <tr><td class="mono">--surface, --panel</td><td class="mono">--s1</td><td class="mono">--nb-card</td><td class="mono">#fcfbf8</td><td class="mono">#111a1d</td></tr>
+      <tr><td class="mono">--accent</td><td class="mono">--acc</td><td class="mono">--nb-brand</td><td class="mono">#0f766e</td><td class="mono">#2dd4bf</td></tr>
+      <tr><td class="mono">--stop</td><td class="mono">none</td><td class="mono">--nb-danger</td><td class="mono">#b42318</td><td class="mono">#f97066</td></tr>
+      <tr><td class="mono">--dot</td><td class="mono">none</td><td class="mono">none</td><td class="mono">ink 4%</td><td class="mono">ink 8%</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="column section" aria-labelledby="type">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">03</span><div><h2 id="type" class="display-2">Type</h2><p class="lede lede--sm">A tight sans for words, a mono for data. Headlines scale with the viewport.</p></div></header>
+  <div class="scale">
+    <div><span class="eyebrow">.display-1 · 56 to 196px · 700</span><p class="display-1" style="margin:0">Synced.</p></div>
+    <div><span class="eyebrow">GAP hero headline · 44 to 80px · 700, capped to fit the press stage</span><p class="display-1" style="margin:0;font-size:clamp(44px,5.4vw,80px)">One set of rules.</p></div>
+    <div><span class="eyebrow">.display-2 · 40 to 104px · 680</span><p class="display-2">How it works</p></div>
+    <div><span class="eyebrow">.display-3 · 28 to 48px · 680</span><p class="display-3">One set of rules. Every coding agent.</p></div>
+    <div><span class="eyebrow">.lede · 17 to 21px · max 46ch</span><p class="lede">Write your policy once. gap sync copies it into the file each agent already reads.</p></div>
+    <div><span class="eyebrow">body 15px · .num · .mono</span><p style="margin:0">Body text at 15px on a 1.55 line. <span class="num">7</span> agents, <span class="mono">gap status</span>.</p></div>
+  </div>
+</section>
+
+<section class="column section" aria-labelledby="skeleton">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">04</span><div><h2 id="skeleton" class="display-2">Page skeleton</h2><p class="lede lede--sm">Every landing page uses the same order. Below it, the same skeleton built from the real classes.</p></div></header>
+  <div class="spec">
+    <div class="skeleton">
+      <div><b>Header</b><span class="mono">.site-header</span></div>
+      <div class="tall"><b>Hero: GAP keeps a two-column stage, copy and install left, policy press right</b><span class="mono">.stage</span></div>
+      <div><b>01 How it works, 4 cells</b><span class="mono">.section .cells--4</span></div>
+      <div class="rep"><b>02 Packages, 03 Terminal (real TUI captures)</b><span class="mono">.section</span></div>
+      <div><b>04 Guarantees, §1 to §5 cells</b><span class="mono">.cells</span></div>
+      <div><b>Closing line + primary action</b><span class="mono">.closing</span></div>
+      <div><b>Footer</b><span class="mono">.site-footer</span></div>
+    </div>
+    <div class="frame">
+      <div class="site-header" style="position:static"><div class="column site-header__bar"><span class="wordmark"><i></i>GAP</span><div class="site-header__actions"><span class="btn-primary btn-sm">Action</span></div></div></div>
+      <div class="hero"><div class="hero__field dots dots-fade"></div><div class="column hero__copy"><p class="eyebrow">What it is, in six words</p><p class="display-1">Two short<br>lines.</p><div class="hero__row"><p class="lede">One paragraph on what it does.</p><div class="hero__cta"><span class="btn-primary">Primary</span><span class="btn">How it works</span></div></div></div><div class="column hero__art"><div class="art eyebrow">Policy press (kept as is)</div></div></div>
+      <div class="column" style="padding-block:24px"><div class="section-head"><span class="eyebrow eyebrow--ink">01</span><div><p class="display-2">How it works</p></div></div></div>
+      <div class="site-footer"><div class="column site-footer__bar"><span class="wordmark"><i></i>GAP</span><p>One muted line.</p></div></div>
+    </div>
+  </div>
+
+  <p class="eyebrow">Before (origin/master 8088d158) and after, full page. Tap to open full size.</p>
+  <div class="shots"><figure><a href="shots/before/375-light.png"><img src="shots/before/375-light.png" alt="before 375-light" loading="lazy"></a><figcaption>before · 375-light</figcaption></figure><figure><a href="shots/after/375-light.png"><img src="shots/after/375-light.png" alt="after 375-light" loading="lazy"></a><figcaption>after · 375-light</figcaption></figure><figure><a href="shots/before/768-dark.png"><img src="shots/before/768-dark.png" alt="before 768-dark" loading="lazy"></a><figcaption>before · 768-dark</figcaption></figure><figure><a href="shots/after/768-dark.png"><img src="shots/after/768-dark.png" alt="after 768-dark" loading="lazy"></a><figcaption>after · 768-dark</figcaption></figure><figure><a href="shots/before/1280-light.png"><img src="shots/before/1280-light.png" alt="before 1280-light" loading="lazy"></a><figcaption>before · 1280-light</figcaption></figure><figure><a href="shots/after/1280-light.png"><img src="shots/after/1280-light.png" alt="after 1280-light" loading="lazy"></a><figcaption>after · 1280-light</figcaption></figure><figure><a href="shots/before/1280-dark.png"><img src="shots/before/1280-dark.png" alt="before 1280-dark" loading="lazy"></a><figcaption>before · 1280-dark</figcaption></figure><figure><a href="shots/after/1280-dark.png"><img src="shots/after/1280-dark.png" alt="after 1280-dark" loading="lazy"></a><figcaption>after · 1280-dark</figcaption></figure><figure><a href="shots/before/375-dark-reduced.png"><img src="shots/before/375-dark-reduced.png" alt="before 375-dark-reduced" loading="lazy"></a><figcaption>before · 375-dark-reduced</figcaption></figure><figure><a href="shots/after/375-dark-reduced.png"><img src="shots/after/375-dark-reduced.png" alt="after 375-dark-reduced" loading="lazy"></a><figcaption>after · 375-dark-reduced</figcaption></figure></div>
+</section>
+
+<section class="column section" aria-labelledby="patterns">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">05</span><div><h2 id="patterns" class="display-2">Patterns</h2><p class="lede lede--sm">Plain CSS classes from patterns.css, copied unchanged into site/src/design. Rendered here in the GAP skin.</p></div></header>
+  <div class="spec">
+    <div class="panel demo">
+      <p class="eyebrow">Buttons</p>
+      <div class="demo-row"><button class="btn-primary btn-lg">Primary lg</button><button class="btn btn-lg">Outline lg</button></div>
+      <div class="demo-row"><button class="btn-primary">Primary</button><button class="btn">Outline</button><button class="btn-quiet">Quiet</button><button class="btn-danger">Danger</button><button class="btn" disabled>Disabled</button></div>
+      <div class="demo-row"><button class="btn-primary btn-sm">Small</button><button class="btn btn-sm">Small</button><button class="toggle" aria-pressed="true">Toggle on</button><button class="toggle" aria-pressed="false">Toggle off</button><a class="tab" aria-current="page" href="#patterns">Current tab</a><a class="tab" href="#patterns">Tab</a></div>
+    </div>
+    <div class="panel demo">
+      <p class="eyebrow">Data and labels</p>
+      <div class="demo-row"><span class="chip">locked</span><span class="chip chip--ink">drift 0</span><span class="kbd">u</span><span class="stamp">backup</span><span class="tile"><span class="mono">GP</span></span><span class="tile tile--ink"><span class="mono">GP</span></span></div>
+      <ul class="tags" style="margin:0"><li class="tag">Claude</li><li class="tag">Codex</li><li class="tag tag--ink">AGENTS.md</li></ul>
+      <span class="meter"><i style="width:68%"></i></span>
+      <input class="input" placeholder="Input, 38px tall">
+    </div>
+    <div class="demo">
+      <p class="eyebrow">Panel with rows</p>
+      <div class="panel-flush rows"><div style="padding:12px 16px">Row one</div><div style="padding:12px 16px">Row two</div><div style="padding:12px 16px">Row three</div></div>
+      <a class="panel" href="#patterns">Linked panel: lifts 2px on hover</a>
+    </div>
+    <div class="demo">
+      <p class="eyebrow">Paper card and callout</p>
+      <div class="paper-card" style="padding:16px;max-width:280px"><p class="eyebrow eyebrow--ink">gap status</p><p style="margin:8px 0 0"><span class="num">2</span> packages, <span class="num">0</span> with drift</p></div>
+      <div class="callout"><p class="eyebrow eyebrow--ink">Tray 01</p><p style="margin:4px 0 0;font-size:12.5px;font-weight:600">~/.claude/rules</p></div>
+    </div>
+  </div>
+  <ol class="cells cells--4">
+    <li class="cell"><div class="cell__top"><span>01</span></div><h3>Cell grid</h3><p>Four across from 64rem, two from 40rem, one on phones.</p></li>
+    <li class="cell"><div class="cell__top"><span>02</span></div><h3>Joined by lines</h3><p>1px ink between cells instead of gaps and cards.</p></li>
+    <li class="cell"><div class="cell__top"><span>§3</span></div><h3>Two marks</h3><p>Numbers for steps, section signs for guarantees.</p></li>
+    <li class="cell"><div class="cell__top"><span>04</span></div><h3>Optional glyph</h3><p>A small drawing sits top right of a step.</p></li>
+  </ol>
+  <div class="closing"><p class="display-3">Closing line. One sentence, then the action.</p><a class="btn-primary btn-lg" href="#drift">Primary action</a></div>
+</section>
+
+<section class="column section" aria-labelledby="motion">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">06</span><div><h2 id="motion" class="display-2">Motion and sound</h2><p class="lede lede--sm">Animation explains how the product works. It stops off screen and under reduced motion. Sound is opt-in.</p></div></header>
+  <div class="panel-flush scroll"><table class="table">
+    <thead><tr><th>Use</th><th>Time</th><th>Easing</th><th>Live</th></tr></thead>
+    <tbody>
+      <tr><td>Buttons, inputs</td><td class="num">140ms</td><td class="mono">--ease-out</td><td style="width:30%"><div class="bar" style="--d:140ms;--e:var(--ease-out)"></div></td></tr>
+      <tr><td>Panels, entering bars</td><td class="num">180ms</td><td class="mono">--ease-out</td><td><div class="bar" style="--d:180ms;--e:var(--ease-out)"></div></td></tr>
+      <tr><td>Items arriving</td><td class="num">420ms</td><td class="mono">--ease-snap</td><td><div class="bar" style="--d:420ms;--e:var(--ease-snap)"></div></td></tr>
+      <tr><td>Data bars</td><td class="num">600ms</td><td class="mono">--ease-out</td><td><div class="bar" style="--d:600ms;--e:var(--ease-out)"></div></td></tr>
+    </tbody>
+  </table></div>
+  <ol class="cells cells--4">
+    <li class="cell"><div class="cell__top"><span>§1</span><span class="pulse blink"></span></div><h3>One loop</h3><p>Hero art runs on one requestAnimationFrame loop that writes transforms only. Accent marks the moving parts.</p></li>
+    <li class="cell"><div class="cell__top"><span>§2</span></div><h3>Pauses off screen</h3><p>The loop stops when the art leaves the viewport.</p></li>
+    <li class="cell"><div class="cell__top"><span>§3</span></div><h3>Reduced motion</h3><p>No loop. One static, readable frame. CSS animation and hover transitions off.</p></li>
+    <li class="cell"><div class="cell__top"><span>§4</span></div><h3>Sound is opt-in</h3><p>Off until a labelled button is pressed. Web Audio cues, silent in hidden tabs.</p></li>
+  </ol>
+  <div class="callout" style="width:auto"><p class="eyebrow eyebrow--ink">GAP hero: the policy press</p><p style="margin:4px 0 0;font-size:13.5px">One AGENTS.md master prints into seven trays, one per agent policy file, with a readout of the agent and path. One loop in src/scripts/hero.ts, paused by an IntersectionObserver off screen and on hidden tabs, a still frame under reduced motion, sound off until pressed. Checked by npm run hero-spin.</p></div>
+</section>
+
+<section class="column section" aria-labelledby="drift">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">07</span><div><h2 id="drift" class="display-2">Drift, before and after</h2><p class="lede lede--sm">Every difference from the reference, read from the code. Fixed: now matches. Skin: allowed to differ. Drift kept: still differs, with the reason.</p></div></header>
+  <div class="panel-flush scroll"><table class="table">
+    <thead><tr><th>Layer</th><th>Item</th><th>Before</th><th>After</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Principles</td><td><b>Paper and ink</b></td><td>Slate and teal dark, paper and teal light</td><td>Kept</td><td><span class="chip">skin</span></td></tr>
+      <tr><td>Principles</td><td><b>Lines, not shadows</b></td><td>Cards with inset highlight, glowing logo dot, soft drop shadow on screenshots</td><td>1px ink rules, hard offset shadow only</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Principles</td><td><b>Square</b></td><td>8 to 14px corners on buttons, cards, shots, lightbox</td><td>2px everywhere</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Principles</td><td><b>Numbered sections</b></td><td>§ 01 eyebrow with dashed rule, two-tone h2</td><td>Section head: ink rule, number column, display-2, lede</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Tokens</td><td><b>Names</b></td><td>--bg --text --t2 --b2 --s1 --acc</td><td>System names in src/design/tokens.css, pointing at the old names</td><td><span class="chip">same</span></td></tr>
+      <tr><td>Tokens</td><td><b>Spacing</b></td><td>--pad, 1136px column, 112/96px section padding</td><td>--gutter, --column-max 1440px, --section-space, --stack</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Tokens</td><td><b>Motion</b></td><td>--out only, 0.18s inline</td><td>--ease-out, --ease-snap, --t-fast to --t-data</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Tokens</td><td><b>Dot field</b></td><td>None</td><td>Ink 4% light, 8% dark (16% and 14% in the reference fail the hero contrast check)</td><td><span class="chip">skin</span></td></tr>
+      <tr><td>Tokens</td><td><b>Theme</b></td><td>data-theme, key gap-theme, Auto/Light/Dark, dark when JS is off and the system is dark</td><td>Kept: same attribute, own key, stricter than the reference script</td><td><span class="chip">skin</span></td></tr>
+      <tr><td>Type</td><td><b>Fonts</b></td><td>Geist, Geist Mono</td><td>Same fonts as --font-words, --font-data</td><td><span class="chip">skin</span></td></tr>
+      <tr><td>Type</td><td><b>Hero headline</b></td><td>44 to 64px, weight 500</td><td>.display-1 weight 700, tracking -0.058em, size capped at 44 to 80px</td><td><span class="stamp">drift kept</span></td></tr>
+      <tr><td>Type</td><td><b>Section titles</b></td><td>28 to 40px, weight 500</td><td>.display-2, 40 to 104px</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Type</td><td><b>Lede and eyebrow</b></td><td>15px lede, accent eyebrow</td><td>.lede 17 to 21px, muted mono eyebrow</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Layout</td><td><b>Column</b></td><td>1136px</td><td>1440px column with fluid gutter, hero stage aligned to it</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Layout</td><td><b>Bands</b></td><td>Alternating tinted section bands</td><td>Plain paper, ink rule per section</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Layout</td><td><b>Hero breakpoint</b></td><td>860px stack</td><td>Kept at 860px (press owner)</td><td><span class="stamp">drift kept</span></td></tr>
+      <tr><td>Skeleton</td><td><b>Header</b></td><td>Absolute links inside the hero plus a second sticky section bar</td><td>One sticky .site-header: wordmark, section tabs from 64rem, theme, GitHub, Docs</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Skeleton</td><td><b>Hero</b></td><td>Two-column stage, scroll cue and legal strip at the bottom</td><td>Stage kept, cue and legal strip removed, dot field added, buttons Read the docs and How it works</td><td><span class="stamp">drift kept</span></td></tr>
+      <tr><td>Skeleton</td><td><b>How it works</b></td><td>3 cards</td><td>4 joined cells</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Skeleton</td><td><b>Packages</b></td><td>3 cards, long Add card</td><td>4 cells: add, search, update, remove</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Skeleton</td><td><b>Guarantees</b></td><td>Label and text rows</td><td>§1 to §5 cells</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Skeleton</td><td><b>Closing and footer</b></td><td>.end and .base</td><td>.closing and .site-footer</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Components</td><td><b>Buttons</b></td><td>44px, 8px corners, text-only ghost link</td><td>.btn-primary, .btn, .btn-quiet; 40px on touch screens</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Components</td><td><b>Theme switch</b></td><td>Custom outlined button</td><td>.toggle with the same script</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Components</td><td><b>Astro pieces</b></td><td>None</td><td>SiteHeader, Section, Closing, SiteFooter used. Hero and Cells not used: the stage differs and cell bodies carry code</td><td><span class="stamp">drift kept</span></td></tr>
+      <tr><td>Motion</td><td><b>Reduced motion</b></td><td>Transitions off, press still frame</td><td>Same</td><td><span class="chip">same</span></td></tr>
+      <tr><td>Motion</td><td><b>Off screen and sound</b></td><td>Loop paused off screen, sound opt-in</td><td>Same</td><td><span class="chip">same</span></td></tr>
+      <tr><td>Access</td><td><b>Focus ring</b></td><td>2px accent</td><td>1.5px ink, 3px offset</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Access</td><td><b>Layout check</b></td><td>None</td><td>npm run layout: 375, 768, 1280, light, dark, reduced motion</td><td><span class="chip chip--ink">fixed</span></td></tr>
+      <tr><td>Reference</td><td><b>patterns.css</b></td><td>.cells { margin: 0 } cancels .section > * + * spacing</td><td>Local .section > .cells rule; fix belongs in the reference</td><td><span class="stamp">drift kept</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="column section" aria-labelledby="checks">
+  <header class="section-head"><span class="eyebrow eyebrow--ink">08</span><div><h2 id="checks" class="display-2">Checks</h2><p class="lede lede--sm">Run from site/ on 2026-12-13 against the built site.</p></div></header>
+  <ol class="cells cells--4">
+    <li class="cell"><div class="cell__top"><span>01</span><span class="chip chip--ink">pass</span></div><h3>Typecheck and build</h3><p>astro check: 0 errors. astro build: 4 pages.</p></li>
+    <li class="cell"><div class="cell__top"><span>02</span><span class="chip chip--ink">pass</span></div><h3>Layout</h3><p>375, 768, 1280 in light and dark, plus reduced motion: no sideways scroll, nothing outside the viewport, no overlaps.</p></li>
+    <li class="cell"><div class="cell__top"><span>03</span><span class="chip chip--ink">pass</span></div><h3>Contrast and flash</h3><p>Palette, 4.5:1 on every hero text pixel, no theme flash.</p></li>
+    <li class="cell"><div class="cell__top"><span>04</span><span class="chip chip--ink">pass</span></div><h3>Links, TOC, logo, hero</h3><p>links, toc, logo-round, hero-start, hero-spin.</p></li>
+  </ol>
+  <div class="closing"><p class="display-3">Change the Skin. Keep everything else.</p><a class="btn btn-lg" href="#top">Back to top</a></div>
+</section>
+</main>
+
+<footer class="site-footer"><div class="column site-footer__bar"><span class="wordmark"><i></i>GAP</span><p>Source: site/DESIGN.md, site/src/design. Reference: MailClerk DESIGN.md and design/patterns.</p></div></footer>
+
+<script>
+var b=document.getElementById("theme"),r=document.documentElement;
+function sync(){var d=r.dataset.theme==="dark";b.setAttribute("aria-pressed",String(d));}
+b.addEventListener("click",function(){r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("gap-theme",r.dataset.theme)}catch(e){}sync()});sync();
+</script>
+</body>
+</html>
