@@ -178,16 +178,8 @@ main > .section:has(.section-head) {
 
 .tui-gallery {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
   gap: 24px;
-}
-
-@media (min-width: 949px) {
-  .tui-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (min-width: 1432px) {
-  .tui-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .tui-gallery figure {

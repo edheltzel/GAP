@@ -33,10 +33,14 @@ const nav = [
 const total = String(screens.length).padStart(2, '0');
 const fit = (image: { width: number }, wanted: number[]) =>
   [...new Set([...wanted.filter((w) => w < image.width), image.width])];
-const thumbSizes = (i: number) =>
-  i === 0
-    ? '(min-width: 1528px) 1440px, calc(100vw - 2 * clamp(16px, 3.2vw, 44px))'
-    : 'auto, (min-width: 1528px) 464px, (min-width: 1432px) calc((100vw - 136px) / 3), (min-width: 949px) calc(50vw - clamp(16px, 3.2vw, 44px) - 12px), calc(100vw - 2 * clamp(16px, 3.2vw, 44px))';
+const margins = 'max(100vw - 1440px, clamp(32px, 6.4vw, 88px))';
+const fullWidth = `calc(100vw - ${margins})`;
+const thumbSizes = (i: number) => i === 0 ? fullWidth : [
+  'auto',
+  `(min-width: calc(81rem + 48px + ${margins})) calc((${fullWidth} - 48px) / 3)`,
+  `(min-width: calc(54rem + 24px + ${margins})) calc((${fullWidth} - 24px) / 2)`,
+  fullWidth,
+].join(', ');
 const around = (i: number) => ({
   prev: screens[(i + screens.length - 1) % screens.length],
   next: screens[(i + 1) % screens.length],
