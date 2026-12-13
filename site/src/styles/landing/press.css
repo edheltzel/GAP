@@ -142,7 +142,8 @@
   overflow-wrap: anywhere;
 }
 
-.press[data-ready] #field :is(.back, .forward, .button, [data-tray], [data-lamp]) {
+.press[data-ready]:not([data-still]) #field .button,
+.press[data-ready] #field :is(.back, .forward, [data-tray], [data-lamp]) {
   cursor: pointer;
 }
 
@@ -150,9 +151,11 @@
 .press[data-ready]:not([data-paused], [data-still]) #field .stop { display: block; }
 
 @media (hover: hover) {
-  .press[data-ready] #field :is(.back, .forward, .button, [data-tray], [data-lamp]):hover { filter: brightness(1.12); }
+  .press[data-ready]:not([data-still]) #field .button:hover,
+  .press[data-ready] #field :is(.back, .forward, [data-tray], [data-lamp]):hover { filter: brightness(1.12); }
 }
 
+.press[data-still] #field .button { filter: grayscale(1); }
 .press[data-ready]:not([data-still]) #field :is(.back, .forward, .button):active { transform: translateY(2px); }
 
 .press[data-ready]:not([data-still]) #field {

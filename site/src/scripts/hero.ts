@@ -95,7 +95,9 @@ for (const target of art.querySelectorAll<SVGGElement>('[data-tray], [data-lamp]
 
 art.querySelector('.back')?.addEventListener('click', () => step(-1));
 art.querySelector('.forward')?.addEventListener('click', () => step(1));
-art.querySelector('.button')?.addEventListener('click', () => play.hidden ? step(1) : play.click());
+art.querySelector('.button')?.addEventListener('click', () => {
+  if (!play.hidden) play.click();
+});
 
 controls.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((button) => {
   button.addEventListener('click', () => step(Number(button.dataset.step)));

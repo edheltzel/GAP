@@ -12,7 +12,7 @@ export function printMotion(carriage: SVGGElement, sheet: SVGGElement, startTime
   for (const part of [carriage, sheet]) part.getAnimations().forEach(animation => animation.cancel());
   const timing = { duration, fill: 'backwards' } as const;
   const travel = carriage.animate([
-    at(0, start), at(outward.start, start, sweep), at(outward.turn, far),
+    at(0, start), at(outward.start, home, sweep), at(outward.turn, far),
     at(homeward.start, far, sweep), at(homeward.turn, home), at(duration, home),
   ], timing);
   const feed = sheet.animate([

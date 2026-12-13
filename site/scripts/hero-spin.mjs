@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { serveSite } from './serve.mjs';
 
 const chrome = process.env.CHROME_PATH || '/usr/bin/google-chrome';
-const { base, close } = await serveSite();
+const { base, close } = await serveSite(process.argv[2]);
 const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
 
 async function open(query = '', options = {}) {
@@ -85,12 +85,15 @@ try {
     const { buffer } = window.runs[0];
     const [carriage] = document.querySelector('.press-carriage').getAnimations();
     const [paper] = document.querySelector('[data-sheet][data-active]').getAnimations();
+    const skew = carriage.startTime - paper.startTime;
+    carriage.pause();
+    carriage.currentTime = 350;
     return {
       ms: buffer.duration * 1000,
       peak: buffer.getChannelData(0).reduce((max, n) => Math.max(max, Math.abs(n)), 0),
       carriage: carriage.effect.getTiming().duration,
       paper: paper.effect.getTiming().duration,
-      skew: carriage.startTime - paper.startTime,
+      skew,
     };
   });
   assert.equal(cycle.skew, 0);
@@ -98,6 +101,15 @@ try {
   assert.ok(Math.abs(cycle.ms - cycle.carriage) < 1 && cycle.carriage === cycle.paper);
   await page.keyboard.press('ArrowRight');
   await selected(page, 5);
+  const sweep = await page.locator('.press-carriage').evaluate((head) => {
+    const [motion] = head.getAnimations();
+    motion.pause();
+    return [56, 183, 310].map((time) => {
+      motion.currentTime = time;
+      return new DOMMatrix(getComputedStyle(head).transform).e;
+    });
+  });
+  assert.ok(sweep[0] < 1 && sweep[0] < sweep[1] && sweep[1] < sweep[2], 'A new print needs a full sweep');
   await page.waitForFunction(() => window.runs.length === 2 && window.runs[0].ended, null, { timeout: 500 });
   await sound.click();
   await page.waitForFunction(() => window.runs[1].ended, null, { timeout: 500 });
@@ -120,6 +132,10 @@ try {
     const figure = still.locator('#field');
     await selected(still, 0);
     assert.equal(await still.locator('.press-play').isVisible(), false);
+    const illustratedPlay = figure.locator('.button');
+    await illustratedPlay.click();
+    await selected(still, 0);
+    assert.notEqual(await illustratedPlay.evaluate(el => getComputedStyle(el).cursor), 'pointer');
     const stationary = await figure.evaluate(async (svg) => {
       const sheets = [...svg.querySelectorAll('[data-sheet]')];
       const pose = () => sheets.map(sheet => getComputedStyle(sheet).transform).join(';');
