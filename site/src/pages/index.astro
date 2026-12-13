@@ -36,7 +36,7 @@ const fit = (image: { width: number }, wanted: number[]) =>
 const thumbSizes = (i: number) =>
   i === 0
     ? '(min-width: 1528px) 1440px, calc(100vw - 2 * clamp(16px, 3.2vw, 44px))'
-    : 'auto, (min-width: 1528px) 464px, (min-width: calc(81rem + 136px)) calc((100vw - 136px) / 3), (min-width: calc(54rem + 24px + 6.4vw)) calc(50vw - clamp(16px, 3.2vw, 44px) - 12px), calc(100vw - 2 * clamp(16px, 3.2vw, 44px))';
+    : 'auto, (min-width: 1528px) 464px, (min-width: 1432px) calc((100vw - 136px) / 3), (min-width: 949px) calc(50vw - clamp(16px, 3.2vw, 44px) - 12px), calc(100vw - 2 * clamp(16px, 3.2vw, 44px))';
 const around = (i: number) => ({
   prev: screens[(i + screens.length - 1) % screens.length],
   next: screens[(i + 1) % screens.length],

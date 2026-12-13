@@ -27,6 +27,15 @@ try {
   check(await palette() === 'dark', 'reference keeps dark on reload');
   check(await reference.locator('#theme').evaluate(el => getComputedStyle(el).transitionDuration === '0s'), 'reference respects reduced motion');
   await reference.close();
+  const gallery = await browser.newPage();
+  await gallery.goto(site.base + '/?still=1');
+  await gallery.addStyleTag({ content: 'html { font-size: 20px }' });
+  for (const [width, slot] of [[944, 884], [949, 432], [1432, 432], [1536, 464]]) {
+    await gallery.setViewportSize({ width, height: 900 });
+    const actual = await gallery.locator('.tui-gallery figure').nth(1).evaluate(el => el.getBoundingClientRect().width);
+    check(Math.abs(actual - slot) < 2, width + ': gallery slot ' + actual);
+  }
+  await gallery.close();
   for (const reduced of [false, true]) {
     for (const width of widths) {
       for (const theme of themes) {
