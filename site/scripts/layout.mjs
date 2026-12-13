@@ -77,6 +77,7 @@ try {
           const btn = document.querySelector('.btn, .btn-primary');
           return { wide, outside: [...new Set(outside)].slice(0, 8), overlaps, theme: document.documentElement.dataset.theme, transition: btn ? getComputedStyle(btn).transitionDuration : '' };
         }, groups);
+        check(await page.evaluate(() => ['how', 'packages', 'terminal', 'safe'].every(id => document.querySelector('#' + id + ' h2#' + id + '-title')) && !!document.querySelector('#packages-title #utilities #utilities-title')), name + ': legacy heading links');
         check(report.theme === theme, `${name}: theme is ${report.theme}`);
         check(report.wide <= 0, `${name}: no sideways scroll (${report.wide}px)`);
         check(!report.outside.length, `${name}: nothing outside the viewport${report.outside.length ? ' ' + report.outside.join(', ') : ''}`);

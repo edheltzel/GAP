@@ -2,11 +2,13 @@
 interface Props { n: string; id: string; title: string; lede: string }
 const { n, id, title, lede } = Astro.props;
 ---
-<section class="column section" aria-labelledby={id}>
+<section class="column section" id={id} aria-labelledby={`${id}-title`}>
   <header class="section-head">
     <span class="eyebrow eyebrow--ink">{n}</span>
     <div>
-      <h2 id={id} class="display-2">{title}</h2>
+      <h2 id={`${id}-title`} class="display-2">
+        <slot name="aliases" />{title}
+      </h2>
       <p class="lede lede--sm">{lede}</p>
     </div>
   </header>
