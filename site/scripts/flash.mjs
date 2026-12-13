@@ -2,10 +2,6 @@
 // directions, on the landing page, CPU throttled 4x.
 // A frame counts only once the browser has painted. Chrome's blank
 // pre-navigation frame is not one of ours (it is pure black or pure white).
-//
-// When the landing hero canvas is present, this also samples text colours
-// against the glyph pixels under each text box. The token contrast gate does
-// not cover that.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -148,29 +144,12 @@ for (const pagePath of pages) {
   }
 }
 
-const hero = await (async () => {
-  const context = await browser.newContext({
-    viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 1,
-    colorScheme: 'dark',
-  });
-  const page = await context.newPage();
-  await page.addInitScript(() => localStorage.setItem('gap-theme', 'dark'));
-  await page.goto(base + '/?still=1', { waitUntil: 'load' });
-  const has = await page.locator('#field').count();
-  await context.close();
-  return has > 0;
-})();
-
-if (!hero) {
-  lines.push('hero pixels: skipped (no canvas). The token gate does not cover glyph pixels.');
-} else {
-  const viewports = [
-    { width: 1280, height: 800 },
-    { width: 390, height: 844 },
-  ];
-  for (const theme of ['dark', 'light']) {
-    for (const viewport of viewports) {
+const viewports = [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+];
+for (const theme of ['dark', 'light']) {
+  for (const viewport of viewports) {
     const context = await browser.newContext({
       viewport,
       deviceScaleFactor: 1,
@@ -211,9 +190,11 @@ if (!hero) {
       add('copy', document.querySelector('.cmd .cp'));
       add('hint', document.querySelector('.hint'));
       add('button', document.querySelector('.btn'));
-      // Keep panels and the shade. Clear each element's own colour, not only
-      // an inherited one, so the sample is the backdrop under the glyphs.
-      document.querySelectorAll('.copy, .copy *, .top, .top *, .foot, .foot *').forEach((el) => {
+      add('agent', document.querySelector('.press-destination:not([hidden]) strong'));
+      add('destination', document.querySelector('.press-destination:not([hidden]) code'));
+      add('press heading', document.querySelector('#press-title'));
+
+      document.querySelectorAll('.stage :not(.press-art, .press-art *)').forEach((el) => {
         el.style.color = 'transparent';
         el.style.webkitTextFillColor = 'transparent';
       });
@@ -221,7 +202,7 @@ if (!hero) {
       if (accentLine) accentLine.style.background = 'none';
       return pick;
     });
-    const png = PNG.sync.read(await page.screenshot());
+    const png = PNG.sync.read(await page.locator('.stage').screenshot());
     let worst = { name: '', ratio: 99 };
     for (const box of boxes) {
       const x0 = Math.max(0, Math.floor(box.x));
@@ -243,7 +224,6 @@ if (!hero) {
     }
     lines.push(`hero ${theme} ${viewport.width} lowest ${worst.ratio.toFixed(2)} (${worst.name})`);
     await context.close();
-    }
   }
 }
 

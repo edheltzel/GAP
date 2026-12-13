@@ -1,31 +1,3 @@
-// Hero start check. Cold cache, network 1.6 Mbps / 150 ms RTT, CPU 4x.
-//
-// Fails when the landing hero canvas is slow to start or slow to settle, or
-// when the hero work delays first paint:
-//   - first contentful paint within FCP_OVER_CONTROL_MS of a control load of the
-//     same page with its external scripts and preloads removed, measured in the
-//     same run so machine load cancels out (the code before the hero change sat
-//     ~40ms over the control; preloading both fonts ~230ms, mono only ~190ms,
-//     because the fonts compete with the CSS for bandwidth). FCP_MS is only a
-//     loose absolute backstop: an absolute 650ms budget fails under CPU load.
-//     The allowance is max(100ms, 25% of the control) because the page's own
-//     script cost grows with CPU load too (measured +60..+175ms at load 13 on
-//     8 cores, still under 25%; mono-only idle was +36%, both fonts +44%).
-//   - first non-empty frame on #field within DCL_SLACK_MS of DOMContentLoaded
-//     (the old code waited for fonts.ready, ~350ms later). FIRST_FRAME_MS is
-//     only a loose absolute backstop; the order-based asserts are the gate.
-//   - first frame with real glyphs (a fillText call, not only the haze gradient)
-//     within DOT_MS after the first frame
-//   - canvas at or above 98% of its final ink (stable from then on) within
-//     SETTLE_MS after the first frame
-// It also reads the network log: every woff2 the page fetches must be fetched
-// exactly once, and any <link rel=preload as=font> must carry crossorigin and
-// match a fetched URL (a missing crossorigin makes the browser download twice).
-// The page ships no font preloads today: they delayed FCP on this link.
-//
-// Usage: node scripts/hero-start.mjs [distDir]   (default ./dist)
-// Env: CHROME_PATH, RUNS (default 5). Reports medians.
-
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,7 +11,6 @@ const FCP_OVER_CONTROL_MS = 100;
 const FCP_OVER_CONTROL_PCT = 0.25;
 const FCP_MS = 1500;
 const FIRST_FRAME_MS = 3000;
-const DOT_MS = 400;
 const SETTLE_MS = 2000;
 const WINDOW_MS = 5500;
 const FCP_EXTRA_PAIRS = 6; // short page/control pairs, FCP only, to damp noise under load
@@ -48,10 +19,10 @@ function serve(dir) {
   return http.createServer((req, res) => {
     const url = decodeURIComponent((req.url || '/').split('?')[0]);
     if (url === '/__control') {
-      // Same page with the external scripts and preloads removed: what first paint costs with no hero work.
       const html = fs
         .readFileSync(path.join(dir, 'index.html'), 'utf8')
-        .replace(/<script[^>]*\ssrc=[^>]*><\/script>/g, '')
+        .replace(/<svg [^>]*id="field"[^>]*>[\s\S]*?<\/svg>/, '')
+        .replace(/<script type="module"[^>]*>[\s\S]*?<\/script>/g, '')
         .replace(/<link[^>]*rel="preload"[^>]*>/g, '');
       res.setHeader('content-type', 'text/html; charset=utf-8');
       res.end(html);
@@ -84,30 +55,12 @@ function serve(dir) {
 }
 
 const sampler = () => {
-  window.__s = [];
-  window.__fill = 0;
-  const ft = CanvasRenderingContext2D.prototype.fillText;
-  CanvasRenderingContext2D.prototype.fillText = function (...args) {
-    window.__fill++;
-    return ft.apply(this, args);
-  };
-  const tmp = document.createElement('canvas');
-  tmp.width = 80;
-  tmp.height = 50;
-  const tc = tmp.getContext('2d', { willReadFrequently: true });
+  window.__frames = [];
   const poll = () => {
-    const f = document.getElementById('field');
-    if (f && f.width > 0) {
-      tc.clearRect(0, 0, 80, 50);
-      tc.drawImage(f, 0, 0, 80, 50);
-      const d = tc.getImageData(0, 0, 80, 50).data;
-      let sum = 0;
-      let nz = 0;
-      for (let i = 3; i < d.length; i += 4) {
-        sum += d[i];
-        if (d[i] > 0) nz++;
-      }
-      window.__s.push([performance.now(), sum / 4000, nz, window.__fill]);
+    const field = document.querySelector('svg#field');
+    if (field?.querySelectorAll('[data-sheet]').length === 7 && field.querySelector('.master')) {
+      const { x, y, width, height } = field.getBoundingClientRect();
+      if (width && height && field.getBBox().width > 0) window.__frames.push([performance.now(), x, y, width, height]);
     }
     requestAnimationFrame(poll);
   };
@@ -142,9 +95,9 @@ async function once(browser, base, route = '/', windowMs = WINDOW_MS) {
   await page.addInitScript(() => localStorage.setItem('gap-theme', 'dark'));
   await page.addInitScript(sampler);
   await page.goto(base + route, { waitUntil: 'commit' });
-  await page.waitForFunction((ms) => performance.now() > ms, WINDOW_MS, { timeout: 60000, polling: 100 });
+  await page.waitForFunction((ms) => performance.now() > ms, windowMs, { timeout: 60000, polling: 100 });
   const data = await page.evaluate(() => ({
-    s: window.__s,
+    frames: window.__frames,
     dcl: performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,
     fcp: performance.getEntriesByType('paint').find((e) => e.name === 'first-contentful-paint')?.startTime ?? null,
     preloads: [...document.querySelectorAll('link[rel=preload]')].map((l) => ({
@@ -155,26 +108,14 @@ async function once(browser, base, route = '/', windowMs = WINDOW_MS) {
     })),
   }));
   await context.close();
-  const s = data.s;
-  const tail = s.slice(-10);
-  const final = tail.reduce((a, x) => a + x[1], 0) / tail.length;
-  const first = s.find((x) => x[2] > 0);
-  const firstDot = s.find((x) => x[2] > 0 && x[3] > 0);
-  let stable = null;
-  for (let i = s.length - 1; i >= 0; i--) {
-    if (s[i][1] < final * 0.98) {
-      stable = s[i + 1] ? s[i + 1][0] : null;
-      break;
-    }
-    if (i === 0) stable = s[0][0];
-  }
+  const { frames } = data;
+  const last = frames.at(-1);
+  const moved = frames.findLastIndex((frame) => frame.slice(1).some((value, i) => Math.abs(value - last[i + 1]) > 1));
   return {
     dcl: data.dcl,
     fcp: data.fcp,
-    first: first?.[0] ?? null,
-    firstDot: firstDot?.[0] ?? null,
-    stable,
-    final,
+    first: frames[0]?.[0] ?? null,
+    stable: frames[moved + 1]?.[0] ?? null,
     fonts,
     preloads: data.preloads,
     warnings,
@@ -220,9 +161,8 @@ const first = med(results.map((r) => r.first));
 const fcp = med(pairs.map((p) => p[0]));
 const dcl = med(results.map((r) => r.dcl));
 const afterDcl = med(results.map((r) => (r.first != null ? r.first - r.dcl : null)));
-const dot = med(results.map((r) => (r.firstDot != null && r.first != null ? r.firstDot - r.first : null)));
 const settle = med(results.map((r) => (r.stable != null && r.first != null ? r.stable - r.first : null)));
-lines.push(`runs=${runs} fcp=${results.map((r) => f(r.fcp)).join('/')} first=${results.map((r) => f(r.first)).join('/')} dcl=${results.map((r) => f(r.dcl)).join('/')} dot-first=${results.map((r) => (r.firstDot != null && r.first != null ? f(r.firstDot - r.first) : 'never')).join('/')} stable98-first=${results.map((r) => (r.stable != null && r.first != null ? f(r.stable - r.first) : 'never')).join('/')}`);
+lines.push(`runs=${runs} fcp=${f(fcp)} press=${f(first)} dcl=${f(dcl)} settled=${f(settle)}`);
 const ctl = med(pairs.map((p) => p[1]));
 const over = med(pairs.map((p) => (p[0] != null && p[1] != null ? p[0] - p[1] : null)));
 lines.push(`fcp pairs page/control (${pairs.length}): ${pairs.map((p) => `${f(p[0])}/${f(p[1])}`).join(' ')}`);
@@ -231,8 +171,7 @@ check(over != null && over <= overBudget, `first contentful paint ${f(fcp)} is $
 check(fcp != null && fcp <= FCP_MS, `first contentful paint ${f(fcp)} <= ${FCP_MS}ms after navigation start (loose backstop)`);
 check(afterDcl != null && afterDcl <= DCL_SLACK_MS, `first non-empty frame ${f(first)} is ${f(afterDcl)} after DOMContentLoaded (${f(dcl)}) <= ${DCL_SLACK_MS}ms`);
 check(first != null && first <= FIRST_FRAME_MS, `first non-empty frame ${f(first)} <= ${FIRST_FRAME_MS}ms after navigation start`);
-check(dot != null && dot <= DOT_MS, `first glyph frame ${f(dot)} after first frame <= ${DOT_MS}ms`);
-check(settle != null && settle <= SETTLE_MS, `canvas >=98% of final ${f(settle)} after first frame <= ${SETTLE_MS}ms`);
+check(settle != null && settle <= SETTLE_MS, `press within 1px of final position and size ${f(settle)} after first frame <= ${SETTLE_MS}ms`);
 
 // Network log: runs are independent, a font problem in any run fails.
 const r0 = results[0];

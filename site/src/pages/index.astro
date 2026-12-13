@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Landing.astro';
+import PolicyPress from '../components/landing/PolicyPress.astro';
 import ThemeToggle from '../components/landing/ThemeToggle.astro';
 import { installCommand } from '../site.js';
 import '../styles/landing/landing.css';
@@ -36,12 +37,6 @@ const around = (i: number) => ({
   <a class="skip" href="#content">Skip to content</a>
   <main id="content">
     <div class="stage" id="stage">
-      <canvas id="field" aria-hidden="true"></canvas>
-      <div class="shade"></div>
-      <p class="sr">
-        Illustration: one large dithered disc of text, lit on its upper left rim in the accent colour,
-        fully on screen with space around it.
-      </p>
       <header class="top">
         <a class="word" href="/"><i></i>GAP</a>
         <nav class="mono" aria-label="Primary">
@@ -57,6 +52,9 @@ const around = (i: number) => ({
           Write your policy once. <code>gap sync</code> copies it into the file each agent already reads, then
           installs skills from locked packages and registers MCP servers.
         </p>
+      </div>
+      <PolicyPress />
+      <div class="install">
         <div class="tabs"><b>Install</b></div>
         <div class="cmd">
           <span class="d">$</span><span class="t">{installCommand}</span>
@@ -70,8 +68,6 @@ const around = (i: number) => ({
           <a class="ghost" href="https://github.com/edheltzel/GAP">GitHub</a>
         </div>
       </div>
-      <i class="spark" id="sp1" aria-hidden="true"></i>
-      <i class="spark v" id="sp2" aria-hidden="true"></i>
       <div class="foot">
         <div class="lock">
           <span class="nm">GAP</span>
@@ -291,7 +287,6 @@ const around = (i: number) => ({
 </Base>
 
 <script>
-  import '../scripts/hero.ts';
   import { installCommand } from '../site.js';
 
   const copy = document.querySelector<HTMLButtonElement>('.cmd .cp');

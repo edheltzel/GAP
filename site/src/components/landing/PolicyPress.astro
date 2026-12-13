@@ -1,0 +1,63 @@
+---
+import press from './press.svg?raw';
+import '../../styles/landing/press.css';
+
+const agents = [
+  ['Claude', '~/.claude/rules/global-agent-policy.md'],
+  ['Pi', '~/.pi/agent/APPEND_SYSTEM.md'],
+  ['OMP', '~/.omp/agent/APPEND_SYSTEM.md'],
+  ['Codex', '~/.codex/gap/global-agent-policy.md'],
+  ['Cursor', '~/.cursor/rules/global-agent-policy.mdc'],
+  ['Empryo', '~/.empryo/EMPRYO.md'],
+  ['jcode', '~/.jcode/prompt-overlay.md'],
+];
+const number = (n: number) => String(n).padStart(2, '0');
+---
+
+<figure class="press iso-plate" aria-labelledby="press-title" aria-describedby="press-description">
+  <figcaption>
+    <span>Fig. 01</span>
+    <span id="press-title">Policy press</span>
+  </figcaption>
+  <p class="sr" id="press-description">
+    One AGENTS.md master feeds {agents.length} copies. Each tray represents an agent's default policy file.
+    <span class="press-help" hidden>Use the left and right arrow keys in the controls to select an agent and pause the tour.</span>
+  </p>
+  <div class="press-art" aria-hidden="true" set:html={press} />
+  <div class="press-footer">
+    <div class="press-controls" role="group" aria-label="Policy destinations" hidden>
+      <button type="button" aria-label="Previous agent" data-step="-1">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg>
+      </button>
+      <button type="button" aria-label="Pause tour" class="press-play">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path class="pause" d="M7 4v12M13 4v12"/>
+          <path class="play" d="M6 4v12l10-6Z"/>
+        </svg>
+      </button>
+      <button type="button" aria-label="Next agent" data-step="1">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg>
+      </button>
+      <button type="button" class="press-sound" aria-label="Printer sound" aria-pressed="false" title="Printer sound" hidden>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M2 7h3l5-4v14l-5-4H2Z"/>
+          <path class="muted" d="m13 8 4 4m0-4-4 4"/>
+          <path class="audible" d="M13 7a4 4 0 0 1 0 6m2.4-8.5a7.5 7.5 0 0 1 0 11"/>
+        </svg>
+        <span aria-hidden="true"><span class="muted">Sound off</span><span class="audible">Sound on</span></span>
+      </button>
+    </div>
+    <div class="press-readout" aria-live="off" aria-atomic="true">
+      {agents.map(([name, path], i) => (
+        <div class="press-destination" data-index={i} hidden={i !== 0}>
+          <div class="press-index">
+            <strong>{name}</strong> <span>{number(i + 1)} / {number(agents.length)}</span>
+          </div>
+          <code>{path}</code>
+        </div>
+      ))}
+    </div>
+  </div>
+</figure>
+
+<script src="../../scripts/hero.ts"></script>

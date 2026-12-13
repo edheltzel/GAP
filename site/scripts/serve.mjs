@@ -2,8 +2,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export async function serveSite() {
-  const root = path.resolve('dist');
+export async function serveSite(directory = 'dist') {
+  const root = path.resolve(directory);
   const server = http.createServer((req, res) => {
     const url = decodeURIComponent((req.url || '/').split('?')[0]);
     let file = path.join(root, url);
