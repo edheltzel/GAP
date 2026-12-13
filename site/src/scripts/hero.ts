@@ -104,6 +104,7 @@ controls.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((button) => 
 });
 play.addEventListener('click', () => {
   window.clearTimeout(hover);
+  previewing = false;
   paused = !paused;
   if (paused) stopPrint();
   else print(current);

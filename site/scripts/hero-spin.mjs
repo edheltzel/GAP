@@ -66,6 +66,14 @@ try {
   await selected(page, 0);
   await page.getByRole('button', { name: 'Play tour' }).click();
   await page.locator('[data-sheet="1"][data-active]').waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: 'Pause tour' }).focus();
+  await page.locator('[data-tray="4"]').hover();
+  await page.locator('[data-sheet="4"][data-active]').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await selected(page, 5);
+  await page.keyboard.press('Enter');
+  await page.locator('[data-sheet="6"][data-active]').waitFor({ timeout: 8000 });
+  await selected(page, 6);
   await page.locator('[data-tray="3"]').hover();
   await page.locator('[data-sheet="3"][data-active]').waitFor();
   await selected(page, 3);
