@@ -36,7 +36,7 @@ const fit = (image: { width: number }, wanted: number[]) =>
 const thumbSizes = (i: number) =>
   i === 0
     ? '(min-width: 1528px) 1440px, calc(100vw - 2 * clamp(16px, 3.2vw, 44px))'
-    : '(min-width: 1528px) 708px, (min-width: 940px) calc(50vw - 48px), calc(100vw - 2 * clamp(16px, 3.2vw, 44px))';
+    : 'auto, (min-width: 1528px) 1440px, 100vw';
 const around = (i: number) => ({
   prev: screens[(i + screens.length - 1) % screens.length],
   next: screens[(i + 1) % screens.length],
@@ -81,6 +81,7 @@ const around = (i: number) => ({
       </div>
     </div>
 
+    <div id="how-title"></div>
     <Section n="" id="how" title="Write it once. Every agent reads it." lede="One rules file, global/AGENTS.md. gap sync copies it into the file each agent already reads, copies skills from each package's locked commit, and registers the MCP servers its packages declare.">
       <ol class="cells cells--4">
         <li class="cell">
@@ -106,9 +107,8 @@ const around = (i: number) => ({
       </ol>
     </Section>
 
+    <div id="packages-title"><div id="utilities"><div id="utilities-title"></div></div></div>
     <Section n="" id="packages" title="Add any skill repo. Straight from git." lede="Any git repo with skill folders is a package; a gap-utility.toml adds commands, hooks, and MCP servers. Add it the way you add a lazy.nvim plugin.">
-      <a id="utilities"></a>
-      <a id="utilities-title"></a>
       <ol class="cells cells--4">
         <li class="cell">
           <div class="cell__top"><span>01</span><span>Add</span></div>
@@ -137,6 +137,7 @@ const around = (i: number) => ({
       </div>
     </Section>
 
+    <div id="terminal-title"></div>
     <Section n="" id="terminal" title="Your installs. In one terminal." lede="Run gap tui to inspect packages, check drift, search and add a skill, update an item, or review a removal before it runs.">
       <div class="tui-gallery">
         {screens.map(({ id, image, label, detail }, i) => (
@@ -209,6 +210,7 @@ const around = (i: number) => ({
       <p class="note">Real TUI captures in an isolated demo home, using local example packages. <a href="/docs/#terminal-ui">Keys and commands</a>.</p>
     </Section>
 
+    <div id="safe-title"></div>
     <Section n="" id="safe" title="Quiet by default. Nothing moves on its own." lede="What gap promises about your files, locks and hooks.">
       <ol class="cells guarantees">
         <li class="cell">

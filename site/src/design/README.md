@@ -1,6 +1,6 @@
 # Pattern library
 
-Shared building blocks for every project website. Plain CSS first, so the same classes work in Next.js, Astro or a static page. Rules and reasons live in [`DESIGN.md`](../../DESIGN.md). Open [`design/index.html`](../index.html) to see every pattern rendered.
+Shared building blocks for every project website. Plain CSS first, so the same classes work in Next.js, Astro or a static page. Rules and reasons live in [`DESIGN.md`](../../DESIGN.md). Open [`design/index.html`](../../design/index.html) to see every pattern rendered.
 
 ## Files
 
@@ -9,7 +9,7 @@ Shared building blocks for every project website. Plain CSS first, so the same c
 | `tokens.css` | Colour, type, spacing and motion tokens, light and dark. The only file a project re-skins. |
 | `patterns.css` | Layout and component classes. No framework, no Tailwind needed. |
 | `tailwind.css` | Optional. Imports both files and exposes the colours to Tailwind v4 (`bg-page`, `text-ink`, `border-line`). |
-| `react/patterns.tsx` | `SiteHeader`, `Hero`, `Section`, `Cells`, `Closing`, `SiteFooter`, `themeScript` for Next.js. Server components, no client code. |
+| `react/patterns.tsx` (Mail Clerk only, not included here) | `SiteHeader`, `Hero`, `Section`, `Cells`, `Closing`, `SiteFooter`, `themeScript` for Next.js. Server components, no client code. |
 | `astro/*.astro` | The same seven pieces for Astro, using slots. |
 
 ## Adopt in Next.js

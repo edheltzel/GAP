@@ -6,7 +6,7 @@ import { serveSite } from './serve.mjs';
 const widths = [375, 768, 1280];
 const themes = ['light', 'dark'];
 const shots = process.env.SHOTS_DIR ? path.resolve(process.env.SHOTS_DIR) : null;
-const groups = ['.site-header__bar', '.site-header__actions', '.stage', '.cta', '.hero__cta', '.cells', '.closing', '.site-footer__bar'];
+const groups = ['.site-header__bar', '.site-header__actions', '.stage', '.cta', '.hero__cta', '.section', '.section-head', '.tui-gallery', '.cells', '.closing', '.site-footer__bar'];
 let failed = 0;
 const check = (ok, label) => {
   if (!ok) failed++;
@@ -17,6 +17,16 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 const site = await serveSite();
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome' });
 try {
+  const reference = await browser.newPage({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await reference.goto(new URL('../design/index.html', import.meta.url).href);
+  const palette = () => reference.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  check(await palette() === 'light', 'reference starts in system light');
+  await reference.click('#theme');
+  check(await palette() === 'dark', 'explicit dark overrides system light');
+  await reference.reload();
+  check(await palette() === 'dark', 'reference keeps dark on reload');
+  check(await reference.locator('#theme').evaluate(el => getComputedStyle(el).transitionDuration === '0s'), 'reference respects reduced motion');
+  await reference.close();
   for (const reduced of [false, true]) {
     for (const width of widths) {
       for (const theme of themes) {

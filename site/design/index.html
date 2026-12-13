@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GAP site · design system</title>
-<script>try{var t=localStorage.getItem("gap-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>try{var t=localStorage.getItem("gap-theme");if(t==="light"||t==="dark")document.documentElement.dataset.pref=t;else t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="../node_modules/@fontsource-variable/geist/index.css">
 <link rel="stylesheet" href="../node_modules/@fontsource-variable/geist-mono/index.css">
 <link rel="stylesheet" href="../src/design/tokens.css">
@@ -33,7 +33,8 @@ pre.prompt { margin: 0; padding: 20px; white-space: pre-wrap; font-family: var(-
 @keyframes grow { to { width: 100%; } }
 .pulse { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); }
 @media (width >= 56rem) { .spec { grid-template-columns: 1fr 1fr; } }
-@media (prefers-reduced-motion: reduce) { .bar { animation: none; width: 100%; } }
+.input:focus-visible { outline: 1.5px solid var(--ink); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } .bar { animation: none; width: 100%; } }
 .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
 .shots figure { margin: 0; min-width: 0; }
 .shots a { display: block; height: 420px; overflow: hidden; border: 1px solid var(--ink); }
@@ -265,7 +266,7 @@ pre.prompt { margin: 0; padding: 20px; white-space: pre-wrap; font-family: var(-
 <script>
 var b=document.getElementById("theme"),r=document.documentElement;
 function sync(){var d=r.dataset.theme==="dark";b.setAttribute("aria-pressed",String(d));}
-b.addEventListener("click",function(){r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("gap-theme",r.dataset.theme)}catch(e){}sync()});sync();
+b.addEventListener("click",function(){r.dataset.pref=r.dataset.theme=r.dataset.theme==="dark"?"light":"dark";try{localStorage.setItem("gap-theme",r.dataset.theme)}catch(e){}sync()});sync();
 </script>
 </body>
 </html>
