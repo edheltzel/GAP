@@ -9,32 +9,14 @@
 
 .stage {
   position: relative;
-  min-height: max(100vh, 680px);
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 54fr);
+  column-gap: 4%;
+  align-content: center;
+  align-items: center;
+  min-height: 100svh;
+  padding: 88px var(--pad) 104px;
   background: var(--bg);
-}
-
-#field {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.shade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(
-      90deg,
-      rgba(var(--bg-rgb), 0.9) 0%,
-      rgba(var(--bg-rgb), 0.74) 32%,
-      rgba(var(--bg-rgb), 0.35) 44%,
-      rgba(var(--bg-rgb), 0) 58%
-    ),
-    radial-gradient(120% 90% at 78% 40%, transparent 55%, rgba(var(--bg-rgb), var(--shade-edge)) 100%);
 }
 
 .top {
@@ -102,11 +84,17 @@
 }
 
 .copy {
-  position: relative;
-  z-index: 2;
-  left: var(--pad);
-  padding-block: 15.5vh 100px;
-  width: min(520px, calc(100vw - 2 * var(--pad)));
+  align-self: end;
+}
+
+.install {
+  align-self: start;
+  min-width: 0;
+}
+
+.hint a {
+  color: var(--acc);
+  text-underline-offset: 2px;
 }
 
 .eyebrow {
@@ -275,23 +263,6 @@ h1 .l3 {
 
 .ghost:hover {
   color: var(--text);
-}
-
-.spark {
-  position: absolute;
-  z-index: 1;
-  width: 9px;
-  height: 9px;
-  pointer-events: none;
-  color: var(--acc);
-  background:
-    linear-gradient(currentColor, currentColor) 4px 0 / 1px 9px no-repeat,
-    linear-gradient(currentColor, currentColor) 0 4px / 9px 1px no-repeat;
-  opacity: 0.8;
-}
-
-.spark.v {
-  color: var(--acc2);
 }
 
 .foot {
@@ -871,22 +842,12 @@ body:has(.lb:popover-open) {
 }
 
 @media (max-width: 860px) {
-  .spark { display: none; }
-  /* The narrow disc sits under the install note. Keep that copy off the glyphs. */
-  .shade {
-    background:
-      linear-gradient(
-        90deg,
-        rgba(var(--bg-rgb), 0.97) 0%,
-        rgba(var(--bg-rgb), 0.92) 70%,
-        rgba(var(--bg-rgb), 0.55) 88%,
-        rgba(var(--bg-rgb), 0) 100%
-      ),
-      radial-gradient(
-        120% 90% at 80% 75%,
-        transparent 42%,
-        rgba(var(--bg-rgb), var(--shade-edge)) 100%
-      );
+  .stage {
+    grid-template-columns: minmax(0, 580px);
+    justify-content: center;
+  }
+  .sub, .tabs, .cmd, .hint {
+    max-width: none;
   }
   .cards {
     grid-template-columns: 1fr;
@@ -904,6 +865,10 @@ body:has(.lb:popover-open) {
 }
 
 @media (max-width: 480px) {
+  .top nav { gap: 4px; }
+  .top nav a, .top .gap-theme { padding-inline: 8px; }
+  h1 { font-size: min(11.3vw, 44px); }
+
   .secnav {
     gap: 0;
   }
