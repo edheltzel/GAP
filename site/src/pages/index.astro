@@ -33,12 +33,14 @@ const nav = [
 const total = String(screens.length).padStart(2, '0');
 const fit = (image: { width: number }, wanted: number[]) =>
   [...new Set([...wanted.filter((w) => w < image.width), image.width])];
-const margins = 'max(100vw - 1440px, clamp(32px, 6.4vw, 88px))';
+const gutters = 'clamp(32px, 6.4vw, 88px)';
+const margins = `max(100vw - 1440px, ${gutters})`;
+const withScrollbar = `max(100vw - 1440px, ${gutters} + 20px)`;
 const fullWidth = `calc(100vw - ${margins})`;
 const thumbSizes = (i: number) => i === 0 ? fullWidth : [
   'auto',
-  `(min-width: calc(81rem + 48px + ${margins})) calc((${fullWidth} - 48px) / 3)`,
-  `(min-width: calc(54rem + 24px + ${margins})) calc((${fullWidth} - 24px) / 2)`,
+  `(min-width: calc(81rem + 48px + ${withScrollbar})) calc((${fullWidth} - 48px) / 3)`,
+  `(min-width: calc(54rem + 24px + ${withScrollbar})) calc((${fullWidth} - 24px) / 2)`,
   fullWidth,
 ].join(', ');
 const around = (i: number) => ({

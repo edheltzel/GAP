@@ -35,6 +35,10 @@ try {
     const actual = await gallery.locator('.tui-gallery figure').nth(1).evaluate(el => el.getBoundingClientRect().width);
     check(Math.abs(actual - slot) < 2, width + ': gallery slot ' + actual);
   }
+  await gallery.setViewportSize({ width: 950, height: 900 });
+  const fallback = await gallery.locator('.tui-gallery figure button img').nth(1).getAttribute('sizes');
+  const conditions = [...fallback.matchAll(/\(min-width: .*?\) (?=calc)/g)].map(m => m[0]);
+  check(conditions.length === 2 && await gallery.evaluate(queries => queries.every(q => matchMedia(q).media !== 'not all' && !matchMedia(q).matches), conditions), 'fallback reserves room for a classic scrollbar');
   await gallery.addStyleTag({ content: 'html { font-size: 20px }' });
   for (const [width, slot] of [[950, 889], [1536, 708]]) {
     await gallery.setViewportSize({ width, height: 900 });
