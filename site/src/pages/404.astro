@@ -6,17 +6,18 @@ const description = 'This page does not exist or has moved.';
 ---
 
 <Base title="Page not found · GAP" description={description} canonical={false}>
-  <main class="nf">
-    <a class="word" href="/"><i></i>GAP</a>
-    <h1>Page not found</h1>
-    <p class="sub">{description}</p>
-    <p class="hint">
-      <a href="/">Back to the landing page</a> ·
-      <a href="/docs/">Docs</a>
-    </p>
+  <main class="column section nf">
+    <a class="wordmark" href="/"><i></i>GAP</a>
+    <p class="eyebrow">404</p>
+    <h1 class="display-2">Page not found</h1>
+    <p class="lede">{description}</p>
+    <div class="hero__cta">
+      <a class="btn-primary" href="/">Back to the landing page</a>
+      <a class="btn" href="/docs/">Docs</a>
+    </div>
   </main>
 </Base>
 
 <style>
-  .nf { max-width: 40rem; margin: 0 auto; padding: 18vh 1.5rem 4rem; display: grid; gap: 1rem; }
+  .nf { display: grid; gap: 20px; justify-items: start; max-width: 48rem; padding-top: 18vh; }
 </style>

@@ -163,6 +163,7 @@ for (const theme of ['dark', 'light']) {
       const acc = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim();
       const acc2 = getComputedStyle(document.documentElement).getPropertyValue('--acc2').trim();
       const pick = [];
+      const stage = document.querySelector('.stage').getBoundingClientRect();
       const add = (name, el, color) => {
         if (!el) return;
         const range = document.createRange();
@@ -176,20 +177,20 @@ for (const theme of ['dark', 'light']) {
               h: Math.max(...rects.map((box) => box.bottom)) - Math.min(...rects.map((box) => box.top)),
             }
           : el.getBoundingClientRect();
-        pick.push({ name, x: r.x, y: r.y, w: r.w ?? r.width, h: r.h ?? r.height, color: color || getComputedStyle(el).color });
+        pick.push({ name, x: r.x - stage.left, y: r.y - stage.top, w: r.w ?? r.width, h: r.h ?? r.height, color: color || getComputedStyle(el).color });
       };
       const heading = document.querySelector('h1');
       add('headline', heading?.firstChild, heading ? getComputedStyle(heading).color : '');
       add('headline line 2', document.querySelector('h1 .l2'));
       add('agent accent', document.querySelector('h1 .l3'), acc);
       add('agent accent end', document.querySelector('h1 .l3'), acc2);
-      add('eyebrow', document.querySelector('.eyebrow'));
-      add('sub', document.querySelector('.sub'));
+      add('eyebrow', document.querySelector('.stage .eyebrow'));
+      add('lede', document.querySelector('.stage .lede'));
       add('command', document.querySelector('.cmd .t'));
       add('prompt', document.querySelector('.cmd .d'));
       add('copy', document.querySelector('.cmd .cp'));
       add('hint', document.querySelector('.hint'));
-      add('button', document.querySelector('.btn'));
+      add('button', document.querySelector('.stage .btn-primary'));
       add('agent', document.querySelector('.press-destination:not([hidden]) strong'));
       add('destination', document.querySelector('.press-destination:not([hidden]) code'));
       add('press heading', document.querySelector('#press-title'));

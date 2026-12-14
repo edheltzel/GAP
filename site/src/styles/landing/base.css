@@ -2,48 +2,33 @@
 @import '@fontsource-variable/geist-mono';
 
 :root {
-  --sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    Helvetica, Arial, sans-serif;
-  --mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas,
-    'DejaVu Sans Mono', monospace;
-  --pad: max(24px, calc((100vw - 1136px) / 2));
-  --out: cubic-bezier(0.16, 1, 0.3, 1);
-  --nav-h: 48px;
-}
-
-* {
-  box-sizing: border-box;
+  --font-words: 'Geist Variable';
+  --font-data: 'Geist Mono Variable';
+  --sans: var(--font-sans);
+  --mono: var(--font-mono);
+  --out: var(--ease-out);
 }
 
 html {
-  background: var(--bg);
-  scroll-behavior: smooth;
-  scroll-padding-top: var(--nav-h);
+  background: var(--page);
+  scroll-padding-top: 80px;
 }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--sans);
-  -webkit-font-smoothing: antialiased;
-}
-
-:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: 3px;
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
 }
 
 .skip {
   position: absolute;
   left: 16px;
   top: 8px;
-  z-index: 30;
+  z-index: 40;
   transform: translateY(-160%);
-  background: var(--btn-bg);
-  color: var(--btn-fg);
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--r);
+  background: var(--ink);
+  color: var(--page);
   text-decoration: none;
 }
 
@@ -51,25 +36,23 @@ body {
   transform: none;
 }
 
-.gap-theme {
-  font-family: var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 11px;
-  cursor: pointer;
-  color: var(--t2);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--b2);
-  background: transparent;
+.wordmark {
+  font-size: 18px;
+  min-height: 40px;
 }
 
-.gap-theme:hover {
-  color: var(--text);
-  border-color: var(--b4);
+.wordmark i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.gap-theme {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .gap-theme-label::before {
@@ -82,6 +65,15 @@ body {
 
 :root[data-pref='dark'] .gap-theme-label::before {
   content: 'Dark';
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .btn-primary,
+  .btn-quiet,
+  .toggle {
+    --h: 40px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
