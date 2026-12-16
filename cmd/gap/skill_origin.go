@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -705,25 +706,33 @@ func (o *skillOrigin) githubRecord() error {
 			continue
 		}
 		raw = strings.TrimPrefix(raw, "github:")
-		if strings.HasPrefix(raw, "github.com/") {
-			raw = "https://" + raw
+		route, web := pathOnHost(raw, "github.com")
+		if web {
+			_, fragment, hasFragment := strings.Cut(raw, "#")
+			raw = "https://github.com" + route
+			if hasFragment {
+				raw += "#" + fragment
+			}
+			if _, err := url.Parse(raw); err != nil {
+				return errors.New("invalid GitHub URL")
+			}
 		}
 		plain, fragment, _ := parseFragmentRef(raw)
 		if err := constrain(fragment); err != nil {
 			return err
 		}
-		route, web := pathOnHost(plain, "github.com")
 		treeURL := web && githubTreePattern.MatchString(route) || githubSSHTreePattern.MatchString(plain)
 		var source skillSource
 		var err error
-		if !strings.Contains(plain, ":") && !strings.Contains(plain, "@") && shorthandPattern.MatchString(plain) {
-			parts := strings.SplitN(plain, "/", 3)
-			source.URL = "https://github.com/" + parts[0] + "/" + parts[1] + ".git"
-			if len(parts) == 3 {
-				source.Subpath = parts[2]
-			}
+		if parts := shorthandPattern.FindStringSubmatch(plain); !web && !strings.ContainsAny(plain, ":@") && parts != nil {
+			source.URL = "https://github.com/" + parts[1] + "/" + parts[2]
+			source.Subpath = parts[3]
 		} else {
 			source, err = parseSkillSource(raw, "")
+			if web && treeURL {
+				parts := githubTreePattern.FindStringSubmatch(route)
+				source.URL = "https://github.com/" + parts[1] + "/" + parts[2]
+			}
 		}
 		if err != nil {
 			return errors.New("invalid GitHub source")
@@ -737,6 +746,12 @@ func (o *skillOrigin) githubRecord() error {
 			tail := source.Ref
 			if source.Subpath != "" {
 				tail += "/" + source.Subpath
+			}
+			if web {
+				tail, err = url.PathUnescape(tail)
+				if err != nil || strings.ContainsAny(tail, "\x00\r\n") || unsafeSubpath(tail) != nil {
+					return errors.New("invalid GitHub tree selector")
+				}
 			}
 			o.treeTails = appendMissing(o.treeTails, tail)
 			continue
