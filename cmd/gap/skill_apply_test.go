@@ -477,3 +477,71 @@ func TestDirectoryApplyEveBaseline(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestDirectoryOriginRootAndQualifiedRefs(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	dirGit(t, e.remote, "branch", "main")
+	dirGit(t, e.remote, "branch", "release")
+	dirGit(t, e.remote, "tag", "release")
+	for _, tc := range []struct{ selector, ref, want, sub string }{
+		{"main#release", "", "", ""},
+		{"main#main", "", "main", ""},
+		{"main", "", "main", ""},
+		{"main#refs/heads/main", "main", "refs/heads/main", ""},
+		{"release/skills/demo#refs/heads/release", "", "refs/heads/release", "skills/demo"},
+		{"release/skills/demo", "refs/heads/release", "refs/heads/release", "skills/demo"},
+		{"release/skills/demo#refs/tags/release", "", "", ""},
+		{"release/skills/demo#refs/heads/main", "", "", ""},
+		{"release/skills/demo", "", "", ""},
+	} {
+		t.Run(tc.selector, func(t *testing.T) {
+			o := skillOrigin{ref: tc.ref, record: directoryRecord{Ref: tc.ref, lockEntry: lockEntry{
+				Source: "owner/repo", SourceURL: "https://github.com/owner/repo/tree/" + tc.selector,
+			}}}
+			err := o.githubRecord()
+			if err == nil {
+				err = o.resolveTreeURL(e.home, e.remote)
+			}
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("accepted conflicting or fixed selector: %s", o.ref)
+				}
+				return
+			}
+			if err != nil || o.ref != tc.want || o.sub != tc.sub {
+				t.Fatalf("got %q %q, %v; want %q %q", o.ref, o.sub, err, tc.want, tc.sub)
+			}
+			if source := testBatch(t, e, e.project, directoryOptions{}).fetch(e.remote, o.ref); source.err != nil {
+				t.Fatal(source.err)
+			}
+		})
+	}
+}
+
+func TestDirectoryApplyHashOnlyAcrossMerge(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base, path, installed := addExternalExample(t, e, false)
+	directoryCLI(t, e, 0, "--global")
+	raw := strings.Replace(readString(t, path), `"commit":"`+installed+`",`, "", 1)
+	if strings.Contains(raw, `"commit":`) {
+		t.Fatal("fixture still has an explicit commit")
+	}
+	write(t, path, raw)
+	local := filepath.Join(base, "util-skill", "more")
+	write(t, local, "mine")
+	dirGit(t, e.remote, "checkout", "-qb", "alternate", installed+"^")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "more"), "from second parent")
+	commitAll(t, e.remote)
+	dirGit(t, e.remote, "checkout", "-q", "master")
+	dirGit(t, e.remote, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "merge", "--no-edit", "-X", "theirs", "alternate")
+	if out := directoryCLI(t, e, 1, "--global"); !strings.Contains(out, "local changes") || readString(t, local) != "mine" || readString(t, path) != raw {
+		t.Fatal(out)
+	}
+	if out := directoryCLI(t, e, 0, "--global", "--force"); !strings.Contains(out, "backup:") || readString(t, local) != "from second parent" {
+		t.Fatal(out)
+	}
+	backups, err := filepath.Glob(filepath.Join(e.home, ".gap", "backups", "skill-*", "util-skill", "more"))
+	if err != nil || len(backups) != 1 || readString(t, backups[0]) != "mine" {
+		t.Fatalf("missing original backup: %v %v", backups, err)
+	}
+}
