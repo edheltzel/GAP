@@ -747,11 +747,12 @@ func (o *skillOrigin) githubRecord() error {
 			if source.Subpath != "" {
 				tail += "/" + source.Subpath
 			}
-			if web {
-				tail, err = url.PathUnescape(tail)
-				if err != nil || strings.ContainsAny(tail, "\x00\r\n") || unsafeSubpath(tail) != nil {
-					return errors.New("invalid GitHub tree selector")
-				}
+			if !web {
+				tail = strings.ReplaceAll(tail, "%", "%25")
+			}
+			decoded, err := url.PathUnescape(tail)
+			if err != nil || strings.ContainsAny(decoded, "\x00\r\n") || unsafeSubpath(decoded) != nil {
+				return errors.New("invalid GitHub tree selector")
 			}
 			o.treeTails = appendMissing(o.treeTails, tail)
 			continue
@@ -771,7 +772,7 @@ func (o *skillOrigin) githubRecord() error {
 	o.ref = selector
 	for _, tail := range o.treeTails {
 		name := strings.TrimPrefix(selector, "refs/heads/")
-		if name != "" && tail != name && !strings.HasPrefix(tail, name+"/") {
+		if name != "" && !hasTreePrefix(tail, name) {
 			return errors.New("conflicting tree and explicit source refs")
 		}
 	}
@@ -800,18 +801,33 @@ func (o *skillOrigin) narrowPath(raw string) error {
 	return errors.New("conflicting source paths")
 }
 
+func hasTreePrefix(tail, name string) bool {
+	for {
+		if decodeURIComponent(tail) == name {
+			return true
+		}
+		i := strings.LastIndexByte(tail, '/')
+		if i < 0 {
+			return false
+		}
+		tail = tail[:i]
+	}
+}
+
 func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 	if len(o.treeTails) == 0 || commitSHAPattern.MatchString(o.ref) {
 		return errors.New("unresolved or fixed GitHub tree selector")
 	}
 	args := []string{"ls-remote", "--refs", "--", url}
 	for _, tail := range o.treeTails {
-		first, _, _ := strings.Cut(tail, "/")
-		if first == "" || commitSHAPattern.MatchString(first) || strings.HasPrefix(tail, "refs/tags/") {
+		decoded := decodeURIComponent(tail)
+		first, _, _ := strings.Cut(decoded, "/")
+		if first == "" || commitSHAPattern.MatchString(first) || strings.HasPrefix(decoded, "refs/tags/") {
 			return errors.New("fixed GitHub tree selector")
 		}
 		for p := tail; ; {
-			args = append(args, "refs/heads/"+p, "refs/tags/"+p)
+			ref := decodeURIComponent(p)
+			args = append(args, "refs/heads/"+ref, "refs/tags/"+ref)
 			i := strings.LastIndexByte(p, '/')
 			if i < 0 {
 				break
@@ -833,13 +849,13 @@ func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 				continue
 			}
 			_, name, _ := strings.Cut(strings.TrimPrefix(full, "refs/"), "/")
-			if name != tail && !strings.HasPrefix(tail, name+"/") {
+			if !hasTreePrefix(tail, name) {
 				continue
 			}
 			if qualified && full != o.ref || !qualified && o.ref != "" && name != o.ref {
 				continue
 			}
-			path := strings.TrimLeft(strings.TrimPrefix(tail, name), "/")
+			path := strings.TrimLeft(strings.TrimPrefix(decodeURIComponent(tail), name), "/")
 			if path != "" {
 				if unsafeSubpath(path) != nil || !filepath.IsLocal(path) {
 					return errors.New("invalid GitHub tree path")
