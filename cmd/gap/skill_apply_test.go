@@ -576,12 +576,13 @@ func TestDirectoryOriginTreeConstraints(t *testing.T) {
 	const prefix = "https://github.com/owner/repo/tree/"
 	fixed := strings.Repeat("a", 40)
 	escaped := "%61" + fixed[1:]
-	for _, branch := range []string{"release", "other", "feature/one", fixed + "/skills/demo", escaped + "/skills/demo"} {
+	for _, branch := range []string{"release", "other", "feature/one", fixed + "/stable", fixed + "/skills/demo", escaped + "/skills/demo"} {
 		dirGit(t, e.remote, "branch", branch)
 	}
 	for _, tc := range []struct{ source, url, path, want, sub string }{
 		{"owner/repo", prefix + fixed + "/skills/demo", "skills/demo/SKILL.md", "", ""},
 		{"owner/repo", prefix + escaped + "/skills/demo", "skills/demo/SKILL.md", "", ""},
+		{"owner/repo", prefix + fixed + "%2Fstable/skills/demo#refs/heads/" + fixed + "/stable", "", "refs/heads/" + fixed + "/stable", "skills/demo"},
 		{"owner/repo.git", prefix + "release/skills/demo", "", "release", "skills/demo"},
 		{"owner/repo.git", "www.github.com/owner/repo/tree/release/skills/demo", "", "release", "skills/demo"},
 		{"owner/repo.git", "https://www.github.com/owner/repo.git/tree/feature%2Fone/skills/demo", "", "feature/one", "skills/demo"},

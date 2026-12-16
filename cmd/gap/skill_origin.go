@@ -820,9 +820,8 @@ func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 	}
 	args := []string{"ls-remote", "--refs", "--", url}
 	for _, tail := range o.treeTails {
-		decoded := decodeURIComponent(tail)
-		first, _, _ := strings.Cut(decoded, "/")
-		if first == "" || commitSHAPattern.MatchString(first) || strings.HasPrefix(decoded, "refs/tags/") {
+		first, _, _ := strings.Cut(tail, "/")
+		if first == "" || commitSHAPattern.MatchString(decodeURIComponent(first)) || strings.HasPrefix(decodeURIComponent(tail), "refs/tags/") {
 			return errors.New("fixed GitHub tree selector")
 		}
 		for p := tail; ; {
