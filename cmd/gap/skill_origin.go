@@ -37,7 +37,7 @@ type skillOrigin struct {
 	record                                                   directoryRecord
 	eve, projectCopy                                         bool
 	upstream, oldRoot                                        string
-	fragmentRef                                              string
+	treeTail                                                 string
 	aliasPaths, aliasAgents                                  []string
 }
 
@@ -329,7 +329,7 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 					if err := o.githubRecord(); err != nil {
 						return err
 					}
-					if o.ref != "" || o.sub != "" {
+					if o.treeTail != "" {
 						url, err := cloneURL(o.remote)
 						if err != nil {
 							return err
@@ -679,19 +679,34 @@ func (b *skillBatch) externalIsolation(o *skillOrigin) error {
 
 func (o *skillOrigin) githubRecord() error {
 	var owner string
-	shortHead := func(ref string) string { return strings.TrimPrefix(ref, "refs/heads/") }
-	o.ref = shortHead(o.ref)
+	selector := o.ref
+	constrain := func(ref string) error {
+		if ref == "" {
+			return nil
+		}
+		if strings.HasPrefix(ref, "refs/") && !strings.HasPrefix(ref, "refs/heads/") {
+			return errors.New("fixed or unsupported source ref")
+		}
+		if selector != "" && strings.TrimPrefix(selector, "refs/heads/") != strings.TrimPrefix(ref, "refs/heads/") {
+			return errors.New("conflicting explicit source refs")
+		}
+		if selector == "" || strings.HasPrefix(ref, "refs/heads/") {
+			selector = ref
+		}
+		return nil
+	}
+	if err := constrain(o.record.Ref); err != nil {
+		return err
+	}
+	o.treeTail = ""
+	o.sub = ""
 	for _, raw := range []string{o.record.Source, o.record.SourceURL} {
 		if raw == "" {
 			continue
 		}
-		if _, fragment, _ := parseFragmentRef(raw); fragment != "" {
-			if o.fragmentRef != "" && shortHead(o.fragmentRef) != shortHead(fragment) || o.record.Ref != "" && shortHead(o.record.Ref) != shortHead(fragment) {
-				return errors.New("conflicting explicit source refs")
-			}
-			if o.fragmentRef == "" || strings.HasPrefix(fragment, "refs/") {
-				o.fragmentRef = fragment
-			}
+		plain, fragment, _ := parseFragmentRef(raw)
+		if err := constrain(fragment); err != nil {
+			return err
 		}
 		if strings.HasPrefix(raw, "github.com/") {
 			raw = "https://" + raw
@@ -707,20 +722,19 @@ func (o *skillOrigin) githubRecord() error {
 			return errors.New("conflicting repository records")
 		}
 		owner = id
-		if source.Ref != "" {
-			source.Ref = shortHead(source.Ref)
-			if o.ref != "" && o.ref != source.Ref {
-				tail := source.Ref + "/" + source.Subpath
-				if tail == o.ref {
-					source.Subpath = ""
-				} else if strings.HasPrefix(tail, o.ref+"/") {
-					source.Subpath = strings.TrimPrefix(tail, o.ref+"/")
-				} else {
-					return errors.New("conflicting source refs")
-				}
-			} else {
-				o.ref = source.Ref
+		if strings.Contains(plain, "/tree/") && source.Ref != "" {
+			tail := source.Ref
+			if source.Subpath != "" {
+				tail += "/" + source.Subpath
 			}
+			if o.treeTail != "" && tail != o.treeTail {
+				return errors.New("conflicting GitHub tree URLs")
+			}
+			o.treeTail = tail
+			continue
+		}
+		if err := constrain(source.Ref); err != nil {
+			return err
 		}
 		if source.Subpath != "" {
 			sub := filepath.Clean(source.Subpath)
@@ -733,18 +747,19 @@ func (o *skillOrigin) githubRecord() error {
 	if owner == "" {
 		return errors.New("missing GitHub owner")
 	}
-	if o.sub == "" && o.fragmentRef != "" && shortHead(o.fragmentRef) != o.ref {
-		return errors.New("conflicting root tree and fragment refs")
+	o.ref = selector
+	if o.treeTail != "" && selector != "" {
+		name := strings.TrimPrefix(selector, "refs/heads/")
+		if o.treeTail != name && !strings.HasPrefix(o.treeTail, name+"/") {
+			return errors.New("conflicting tree and explicit source refs")
+		}
 	}
 	o.remote = "github.com/" + owner
 	return nil
 }
 
 func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
-	tail := strings.TrimPrefix(o.ref, "refs/heads/")
-	if o.sub != "" {
-		tail += "/" + filepath.ToSlash(o.sub)
-	}
+	tail := o.treeTail
 	if tail == "" || strings.HasPrefix(tail, "refs/tags/") || commitSHAPattern.MatchString(o.ref) {
 		return errors.New("unresolved or fixed GitHub tree selector")
 	}
@@ -762,7 +777,7 @@ func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 		return err
 	}
 	ref, sub := "", ""
-	qualified := strings.HasPrefix(o.record.Ref, "refs/heads/") || strings.HasPrefix(o.fragmentRef, "refs/heads/")
+	qualified := strings.HasPrefix(o.ref, "refs/heads/")
 	for line := range strings.SplitSeq(lines, "\n") {
 		_, full, ok := strings.Cut(line, "\t")
 		if !ok {
@@ -772,11 +787,7 @@ func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 		if name != tail && !strings.HasPrefix(tail, name+"/") {
 			continue
 		}
-		if qualified && !strings.HasPrefix(full, "refs/heads/") {
-			continue
-		}
-		if o.record.Ref != "" && o.record.Ref != name && o.record.Ref != full ||
-			o.fragmentRef != "" && o.fragmentRef != name && o.fragmentRef != full {
+		if qualified && full != o.ref || !qualified && o.ref != "" && name != o.ref {
 			continue
 		}
 		path := strings.TrimPrefix(strings.TrimPrefix(tail, name), "/")
@@ -794,6 +805,12 @@ func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 	if qualified {
 		ref = "refs/heads/" + ref
 	}
-	o.ref, o.sub = ref, sub
+	if sub != "" && o.sub != "" && !withinRoot(sub, o.sub) && !withinRoot(o.sub, sub) {
+		return errors.New("conflicting source paths")
+	}
+	if len(sub) > len(o.sub) {
+		o.sub = sub
+	}
+	o.ref = ref
 	return nil
 }

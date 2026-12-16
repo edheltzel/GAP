@@ -294,7 +294,7 @@ func TestDirectoryOriginURL(t *testing.T) {
 	t.Setenv("GH_HOST", "enterprise.example")
 	for _, ref := range []string{"release", "v1.0.1", strings.Repeat("a", 40)} {
 		o := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: "owner/repo", SourceURL: "https://github.com/owner/repo/tree/" + ref + "/skills/demo"}}}
-		if err := o.githubRecord(); err != nil || o.ref != ref || o.sub != "skills/demo" || o.remote != "github.com/owner/repo" {
+		if err := o.githubRecord(); err != nil || o.treeTail != ref+"/skills/demo" || o.remote != "github.com/owner/repo" {
 			t.Fatalf("%+v %v", o, err)
 		}
 		o.ref = "other"
@@ -394,7 +394,7 @@ func TestDirectoryOriginTreeSelector(t *testing.T) {
 	e := newUtilityEnv(t, "")
 	dirGit(t, e.remote, "branch", "release")
 	dirGit(t, e.remote, "tag", "release/v1")
-	o := skillOrigin{ref: "release", sub: "v1/skills/demo"}
+	o := skillOrigin{treeTail: "release/v1/skills/demo"}
 	if err := o.resolveTreeURL(e.home, e.remote); err == nil {
 		t.Fatal("ambiguous branch and tag accepted")
 	}
@@ -403,8 +403,7 @@ func TestDirectoryOriginTreeSelector(t *testing.T) {
 		t.Fatal("fixed tag accepted")
 	}
 	dirGit(t, e.remote, "branch", "topic/new")
-	o.ref = "topic"
-	o.sub = "new/skills/demo"
+	o.treeTail = "topic/new/skills/demo"
 	if err := o.resolveTreeURL(e.home, e.remote); err != nil || o.ref != "topic/new" || o.sub != "skills/demo" {
 		t.Fatal(o, err)
 	}
@@ -414,6 +413,16 @@ func TestDirectoryOriginTreeSelector(t *testing.T) {
 	}
 	if err := constrained.resolveTreeURL(e.home, e.remote); err == nil {
 		t.Fatal("ignored explicit source fragment")
+	}
+	for _, tc := range []struct{ source, url string }{
+		{"owner/repo/new/skills/demo", "topic#topic/new"},
+		{"owner/repo", "refs/heads/release/skills/demo#refs/heads/release"},
+	} {
+		dirGit(t, e.remote, "update-ref", "refs/heads/refs/heads/release", "HEAD")
+		bad := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: tc.source, SourceURL: "https://github.com/owner/repo/tree/" + tc.url}}}
+		if err := bad.githubRecord(); err == nil && bad.resolveTreeURL(e.home, e.remote) == nil {
+			t.Fatalf("accepted conflicting selector: %s", tc.url)
+		}
 	}
 }
 
@@ -543,5 +552,21 @@ func TestDirectoryApplyHashOnlyAcrossMerge(t *testing.T) {
 	backups, err := filepath.Glob(filepath.Join(e.home, ".gap", "backups", "skill-*", "util-skill", "more"))
 	if err != nil || len(backups) != 1 || readString(t, backups[0]) != "mine" {
 		t.Fatalf("missing original backup: %v %v", backups, err)
+	}
+}
+
+func TestDirectoryAdoptQualifiedBranch(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base, path, head := addExternalExample(t, e, false)
+	dirGit(t, e.remote, "branch", "release", head)
+	dirGit(t, e.remote, "tag", "release", head+"^")
+	write(t, path, strings.Replace(readString(t, path), `"commit":`, `"ref":"refs/heads/release","commit":`, 1))
+	directoryCLI(t, e, 0, "--global", "--adopt", "util-skill")
+	lk, err := readLock(userConfigDir(e.home))
+	if err != nil || lk.Components["adopt-util-skill"].Ref != "refs/heads/release" || !strings.Contains(readString(t, userConfigFile(e.home)), `"refs/heads/release"`) {
+		t.Fatal("qualified adoption ref lost", err)
+	}
+	if out := directoryCLI(t, e, 0, "--global"); readString(t, filepath.Join(base, "util-skill", "more")) != "v2" || !strings.Contains(out, "1 updated") {
+		t.Fatal(out)
 	}
 }

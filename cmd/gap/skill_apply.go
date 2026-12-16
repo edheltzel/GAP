@@ -288,7 +288,9 @@ func (b *skillBatch) gapWrites(tx *skillTransaction, group []*skillChange, adopt
 	commit := c.target.commit
 	if adopt {
 		id = "adopt-" + c.key
-		ref = c.target.ref
+		if ref == "" {
+			ref = c.target.ref
+		}
 		commit = c.current
 	}
 	tree := c.target.tree
