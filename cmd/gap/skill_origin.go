@@ -37,6 +37,7 @@ type skillOrigin struct {
 	record                                                   directoryRecord
 	eve, projectCopy                                         bool
 	upstream, oldRoot                                        string
+	fragmentRef                                              string
 	aliasPaths, aliasAgents                                  []string
 }
 
@@ -119,6 +120,28 @@ func recordField(raw []byte, key string) ([]byte, error) {
 	return out, nil
 }
 
+func containsRecord(raw []byte, keys ...string) bool {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	for d.More() {
+		key, _, err := jsonMember(d, raw)
+		if err != nil {
+			return false
+		}
+		start, end, err := jsonValueSpan(d, raw)
+		if err != nil {
+			return false
+		}
+		if key == keys[0] && (len(keys) == 1 || containsRecord(raw[start:end], keys[1:]...)) {
+			return true
+		}
+	}
+	return false
+}
+
 func readDirectoryRecord(raw []byte, name string, project bool) (directoryRecord, bool, error) {
 	var rec directoryRecord
 	if raw == nil {
@@ -129,11 +152,11 @@ func readDirectoryRecord(raw []byte, name string, project bool) (directoryRecord
 	}
 	skills, err := recordField(raw, "skills")
 	if err != nil {
-		return rec, true, err
+		return rec, containsRecord(raw, "skills", name), err
 	}
 	entry, err := recordField(skills, name)
 	if err != nil || entry == nil {
-		return rec, err != nil, err
+		return rec, err != nil && containsRecord(skills, name), err
 	}
 	if _, err = recordField(entry, "source"); err != nil {
 		return rec, true, err
@@ -446,6 +469,20 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 		o.current = b.matchHistory(o)
 	}
 	if o.current == "" && o.manager == "gap" {
+		pkg, err := applyManifest(o.pkg, o.target.dir)
+		if err != nil {
+			return err
+		}
+		for _, entry := range selectedEntries(pkg, o.target.dir, b.project) {
+			if !slices.Contains(entry.Skills, name) {
+				continue
+			}
+			for _, d := range entryDests(b.home, entry, name) {
+				if realOr(d.Dir) == o.dest {
+					o.eve = d.Eve
+				}
+			}
+		}
 		want := b.state.Components[o.key].DestTrees[o.dest]
 		if want != "" {
 			parent := filepath.Dir(storePath(b.home, o.key, "commit"))
@@ -454,7 +491,7 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 				if !item.IsDir() || !isHexLen(item.Name(), 40) {
 					continue
 				}
-				if b.historyMatches(o, item.Name(), want, "") {
+				if b.historyMatches(o, item.Name(), want, "", nil) {
 					o.current = item.Name()
 					break
 				}
@@ -525,7 +562,8 @@ func (b *skillBatch) matchHistory(o *skillOrigin) string {
 	if err != nil {
 		return ""
 	}
-	if b.historyMatches(o, o.target.commit, want, live) {
+	var verified string
+	if b.historyMatches(o, o.target.commit, want, live, &verified) {
 		return o.target.commit
 	}
 	paths := []string{"log", "--format=%H", "--", o.sub}
@@ -537,20 +575,17 @@ func (b *skillBatch) matchHistory(o *skillOrigin) string {
 	}
 	log, err := skillGit(o.target.dir, paths...)
 	if err != nil {
-		return ""
+		return verified
 	}
 	for commit := range strings.SplitSeq(log, "\n") {
-		if commit != o.target.commit && isHexLen(commit, 40) && b.historyMatches(o, commit, want, live) {
+		if commit != o.target.commit && isHexLen(commit, 40) && b.historyMatches(o, commit, want, live, &verified) {
 			return commit
 		}
 	}
-	if digest, err := o.digest(o.target.commit, o.newDir); err == nil && digest == want {
-		return o.target.commit
-	}
-	return ""
+	return verified
 }
 
-func (b *skillBatch) historyMatches(o *skillOrigin, commit, want, live string) bool {
+func (b *skillBatch) historyMatches(o *skillOrigin, commit, want, live string, verified *string) bool {
 	if o.manager == "skills.sh" && len(want) == 40 {
 		if hash, err := o.digest(commit, ""); err != nil || hash != want {
 			return false
@@ -580,7 +615,7 @@ func (b *skillBatch) historyMatches(o *skillOrigin, commit, want, live string) b
 		}
 	}
 	rendered := filepath.Join(tmp, "copy")
-	opts := renderOpts{Quiet: true}
+	opts := renderOpts{Quiet: true, Eve: o.eve}
 	name := filepath.Base(o.dest)
 	if o.record.SourceName != "" || o.pkg.SkillSet[name].From != "" {
 		opts.Rename = name
@@ -597,6 +632,9 @@ func (b *skillBatch) historyMatches(o *skillOrigin, commit, want, live string) b
 		if err != nil || hash != want {
 			return false
 		}
+	}
+	if verified != nil && *verified == "" {
+		*verified = commit
 	}
 	hash, err := check.sum(rendered)
 	return err == nil && hash == live
@@ -644,6 +682,12 @@ func (o *skillOrigin) githubRecord() error {
 	for _, raw := range []string{o.record.Source, o.record.SourceURL} {
 		if raw == "" {
 			continue
+		}
+		if _, fragment, _ := parseFragmentRef(raw); fragment != "" {
+			if o.fragmentRef != "" && o.fragmentRef != fragment || o.record.Ref != "" && o.record.Ref != fragment {
+				return errors.New("conflicting explicit source refs")
+			}
+			o.fragmentRef = fragment
 		}
 		if strings.HasPrefix(raw, "github.com/") {
 			raw = "https://" + raw
@@ -713,7 +757,7 @@ func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
 		if name != tail && !strings.HasPrefix(tail, name+"/") {
 			continue
 		}
-		if o.record.Ref != "" && o.record.Ref != name {
+		if o.record.Ref != "" && o.record.Ref != name || o.fragmentRef != "" && o.fragmentRef != name {
 			continue
 		}
 		path := strings.TrimPrefix(strings.TrimPrefix(tail, name), "/")

@@ -358,6 +358,15 @@ func TestDirectoryOriginHashOnly(t *testing.T) {
 	if out := directoryCLI(t, e, 0, "--global"); !strings.Contains(out, "1 current") || readString(t, path) != raw {
 		t.Fatal(out)
 	}
+	write(t, filepath.Join(base, "util-skill", "more"), "edited")
+	write(t, filepath.Join(e.remote, "skills", "util-skill", "more"), "v3")
+	commitAll(t, e.remote)
+	if out := directoryCLI(t, e, 1, "--global"); !strings.Contains(out, "local changes") {
+		t.Fatal(out)
+	}
+	if out := directoryCLI(t, e, 0, "--global", "--force"); !strings.Contains(out, "backup:") || readString(t, filepath.Join(base, "util-skill", "more")) != "v3" {
+		t.Fatal(out)
+	}
 	write(t, filepath.Join(base, "util-skill", "gap.lock"), "foreign")
 	if out := directoryCLI(t, e, 1, "--global", "--no-lock"); !strings.Contains(out, "no verified") {
 		t.Fatal(out)
@@ -399,6 +408,13 @@ func TestDirectoryOriginTreeSelector(t *testing.T) {
 	if err := o.resolveTreeURL(e.home, e.remote); err != nil || o.ref != "topic/new" || o.sub != "skills/demo" {
 		t.Fatal(o, err)
 	}
+	constrained := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: "owner/repo#topic", SourceURL: "https://github.com/owner/repo/tree/topic/new/skills/demo"}}}
+	if err := constrained.githubRecord(); err != nil {
+		t.Fatal(err)
+	}
+	if err := constrained.resolveTreeURL(e.home, e.remote); err == nil {
+		t.Fatal("ignored explicit source fragment")
+	}
 }
 
 func TestDirectoryOriginClaimAndSymref(t *testing.T) {
@@ -408,6 +424,10 @@ func TestDirectoryOriginClaimAndSymref(t *testing.T) {
 		t.Fatal(err)
 	}
 	trackedExample(t, base)
+	write(t, skillLockPath(e.home), `{"version":3,"skills":{"other":{},"other":{}}}`)
+	if out := directoryCLI(t, e, 0, "--global", "--dry-run"); !strings.Contains(out, "1 to update") {
+		t.Fatal(out)
+	}
 	write(t, skillLockPath(e.home), `{"version":5,"skills":{"local":{}}}`)
 	if out := directoryCLI(t, e, 1, "--global"); !strings.Contains(out, "unsupported") {
 		t.Fatal(out)
@@ -433,5 +453,27 @@ func TestDirectoryApplyEveLink(t *testing.T) {
 	directoryCLI(t, e, 0, "--project")
 	if readString(t, filepath.Join(link, "more")) != "v2" {
 		t.Fatal("alias not preserved")
+	}
+}
+
+func TestDirectoryApplyEveBaseline(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	quietStdout(t)
+	file := filepath.Join(e.remote, "skills", "util-skill", "SKILL.md")
+	text := "---\nname: util-skill\ndescription: test\nunsupported: ignored\n---\n"
+	write(t, file, text)
+	commitAll(t, e.remote)
+	if err := runAdd([]string{e.remote, "-p", "-y", "-a", "eve"}); err != nil {
+		t.Fatal(err)
+	}
+	base := agentBaseDir("eve", false, e.project, "", currentAgentEnv())
+	dest := filepath.Join(base, "util-skill", "SKILL.md")
+	if strings.Contains(readString(t, dest), "unsupported") {
+		t.Fatal("expected transformed Eve metadata")
+	}
+	write(t, file, text+"new")
+	commitAll(t, e.remote)
+	if out := directoryCLI(t, e, 0, "--path", base, "--no-lock"); !strings.Contains(readString(t, dest), "new") {
+		t.Fatal(out)
 	}
 }
