@@ -36,6 +36,8 @@ type skillOrigin struct {
 	lockPath, key                                            string
 	record                                                   directoryRecord
 	eve, projectCopy                                         bool
+	upstream, oldRoot                                        string
+	aliasPaths, aliasAgents                                  []string
 }
 
 type directoryRecord struct {
@@ -266,6 +268,8 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 			o.key = id
 		}
 	}
+	gitDir, gitErr := os.Lstat(filepath.Join(o.dest, ".git"))
+	standalone := gitErr == nil && gitDir.IsDir() && o.manager == ""
 	if !b.strict {
 		project := filepath.Dir(o.dest) == canonicalRoot(filepath.Join(b.project, ".agents", "skills"))
 		global := filepath.Dir(o.dest) == canonicalRoot(filepath.Join(b.home, ".agents", "skills"))
@@ -275,11 +279,12 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 				path = filepath.Join(b.project, "skills-lock.json")
 			}
 			raw, err := b.version(path)
-			if err != nil {
-				return err
+			var rec directoryRecord
+			var found bool
+			if err == nil {
+				rec, found, err = readDirectoryRecord(raw, name, project && !global)
 			}
-			rec, found, err := readDirectoryRecord(raw, name, project && !global)
-			if err != nil {
+			if err != nil && !standalone {
 				return err
 			}
 			if found {
@@ -298,18 +303,16 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 				o.current = rec.Commit
 				o.remote = cmp.Or(rec.SourceURL, rec.Source)
 				if rec.SourceType == "github" {
-					owner, _, ok := githubIdentity(o.remote)
-					if !ok {
-						return errors.New("invalid GitHub source")
+					if err := o.githubRecord(); err != nil {
+						return err
 					}
-					if other, _, ok := githubIdentity(rec.Source); ok && !strings.EqualFold(other, owner) {
-						return errors.New("conflicting repository records")
-					}
-					o.remote = "github.com/" + owner
 				}
 				if rec.SkillPath != "" {
 					if !filepath.IsLocal(rec.SkillPath) || filepath.Base(rec.SkillPath) != "SKILL.md" {
 						return errors.New("invalid skill path")
+					}
+					if o.sub != "" && !withinRoot(o.sub, filepath.Dir(rec.SkillPath)) {
+						return errors.New("conflicting source skill paths")
 					}
 					o.sub = filepath.Dir(rec.SkillPath)
 				}
@@ -349,33 +352,37 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 			return errors.New("missing configured branch")
 		}
 	}
-	gitDir, err := os.Lstat(filepath.Join(o.dest, ".git"))
-	if err == nil {
+	if gitErr == nil {
 		if o.manager != "" || !gitDir.IsDir() {
 			return errors.New("conflicting or linked Git checkout")
 		}
 		o.manager = "git"
 		o.key = o.dest
-		upstream, err := skillGit(o.dest, "rev-parse", "--symbolic-full-name", "@{upstream}")
+		head, err := skillGit(o.dest, "symbolic-ref", "HEAD")
 		if err != nil {
 			return errors.New("missing tracked branch")
 		}
-		remote, branch, ok := strings.Cut(strings.TrimPrefix(upstream, "refs/remotes/"), "/")
-		if !ok || !strings.HasPrefix(upstream, "refs/remotes/") {
-			return errors.New("missing tracking remote")
+		mapping, err := skillGit(o.dest, "for-each-ref", "--format=%(refname)%09%(upstream:remotename)%09%(upstream:remoteref)%09%(upstream)", head)
+		fields := strings.Split(mapping, "\t")
+		if err != nil || len(fields) != 4 || fields[0] != head || fields[1] == "" || !strings.HasPrefix(fields[2], "refs/heads/") || !strings.HasPrefix(fields[3], "refs/remotes/") {
+			return errors.New("missing or ambiguous tracked branch")
 		}
-		o.remote, err = skillGit(o.dest, "remote", "get-url", remote)
+		o.ref, o.upstream = fields[2], fields[3]
+		merge, err := skillGit(o.dest, "config", "--get-all", "branch."+strings.TrimPrefix(head, "refs/heads/")+".merge")
+		if err != nil || merge != o.ref {
+			return errors.New("ambiguous tracked branch")
+		}
+		o.remote, err = skillGit(o.dest, "remote", "get-url", fields[1])
 		if err != nil {
 			return err
 		}
-		o.ref = "refs/heads/" + branch
 		o.sub = "."
 		o.current, err = skillGit(o.dest, "rev-parse", "HEAD")
 		if err != nil {
 			return err
 		}
-	} else if !os.IsNotExist(err) {
-		return err
+	} else if !os.IsNotExist(gitErr) {
+		return gitErr
 	}
 	if o.remote == "" {
 		return errors.New("no verified repository or tracked branch")
@@ -435,15 +442,11 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 				if !item.IsDir() || !isHexLen(item.Name(), 40) {
 					continue
 				}
-				store := filepath.Join(parent, item.Name())
-				src := filepath.Join(store, o.sub)
-				if !insideCheckout(store, src) {
-					continue
+				sub := filepath.ToSlash(o.sub)
+				if sub == "." {
+					sub = ""
 				}
-				if _, err := (treeCheck{noLocks: b.strict}).sum(src); err != nil {
-					continue
-				}
-				if tree, err := treeHash(src); err == nil && tree == want && verifiedStore(store, item.Name()) {
+				if tree, err := skillGit(o.target.dir, "rev-parse", item.Name()+":"+sub); err == nil && tree == want {
 					o.current = item.Name()
 					break
 				}
@@ -457,6 +460,7 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 		return errors.New("installed history diverges from branch")
 	}
 	if o.current == o.target.commit {
+		o.oldRoot = o.target.dir
 		o.oldDir = o.newDir
 	} else {
 		old, err := os.MkdirTemp(b.scratch, "before-")
@@ -466,6 +470,7 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 		if _, err := skillGit(o.target.dir, "worktree", "add", "--quiet", "--detach", old, o.current); err != nil {
 			return err
 		}
+		o.oldRoot = old
 		o.oldDir = filepath.Join(old, o.sub)
 		if !insideCheckout(old, o.oldDir) {
 			return errors.New("invalid baseline path")
@@ -507,6 +512,9 @@ func (b *skillBatch) matchHistory(o *skillOrigin) string {
 	want := cmp.Or(o.record.ComputedHash, o.record.SkillFolderHash)
 	if !isHexLen(want, 40) && !isHexLen(want, 64) {
 		return ""
+	}
+	if digest, err := o.digest(o.target.commit, o.newDir); err == nil && digest == want {
+		return o.target.commit
 	}
 	log, err := skillGit(o.target.dir, "log", "--format=%H", "--", o.sub)
 	if err != nil {
@@ -551,6 +559,8 @@ func (b *skillBatch) externalIsolation(o *skillOrigin) error {
 		root = b.project
 	}
 	env := currentAgentEnv()
+	o.aliasPaths = nil
+	o.aliasAgents = nil
 	seen := map[string]bool{}
 	for _, agent := range agentTable {
 		base := agentBaseDir(agent.ID, !o.projectCopy, root, "", env)
@@ -559,13 +569,59 @@ func (b *skillBatch) externalIsolation(o *skillOrigin) error {
 		}
 		seen[base] = true
 		dir := filepath.Join(base, o.key)
-		_, err := os.Lstat(dir)
+		info, err := os.Lstat(dir)
 		if os.IsNotExist(err) {
 			continue
 		}
 		if err != nil || realOr(dir) != o.dest {
 			return fmt.Errorf("shared skills.sh version may control another copy: %s", dir)
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			if agent.ID == "eve" || !o.projectCopy && readsCanonicalGlobally(agent.ID) {
+				return errors.New("unrepresentable skills.sh alias")
+			}
+			o.aliasPaths = append(o.aliasPaths, dir)
+			o.aliasAgents = append(o.aliasAgents, agent.ID)
+		}
 	}
+	return nil
+}
+
+func (o *skillOrigin) githubRecord() error {
+	var owner string
+	for _, raw := range []string{o.record.Source, o.record.SourceURL} {
+		if raw == "" {
+			continue
+		}
+		if strings.HasPrefix(raw, "github.com/") {
+			raw = "https://" + raw
+		}
+		source, err := parseSkillSource(raw, "")
+		if err != nil {
+			return errors.New("invalid GitHub source")
+		}
+		id, _, ok := githubIdentity(source.URL)
+		if !ok || owner != "" && !strings.EqualFold(owner, id) {
+			return errors.New("conflicting repository records")
+		}
+		owner = id
+		if source.Ref != "" {
+			if o.ref != "" && o.ref != source.Ref {
+				return errors.New("conflicting source refs")
+			}
+			o.ref = source.Ref
+		}
+		if source.Subpath != "" {
+			sub := filepath.Clean(source.Subpath)
+			if !filepath.IsLocal(sub) || o.sub != "" && o.sub != sub {
+				return errors.New("conflicting source paths")
+			}
+			o.sub = sub
+		}
+	}
+	if owner == "" {
+		return errors.New("missing GitHub owner")
+	}
+	o.remote = "github.com/" + owner
 	return nil
 }

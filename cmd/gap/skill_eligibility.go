@@ -155,6 +155,15 @@ func (b *skillBatch) prepare(c *skillChange) error {
 	if _, err := check.sum(c.candidate); err != nil {
 		return err
 	}
+	candidate, err := os.OpenRoot(c.candidate)
+	if err != nil {
+		return err
+	}
+	installed, err := directoryInventory(candidate)
+	candidate.Close()
+	if err != nil || len(installed) != 1 || installed[0].path != "." || installed[0].reason != "" {
+		return errors.New("candidate contains nested or invalid skill boundaries")
+	}
 	c.action = "update"
 	if c.current == c.target.commit && !c.edited {
 		c.action = "current"

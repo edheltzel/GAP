@@ -171,6 +171,9 @@ func (b *skillBatch) stageCheckout(c *skillChange) (string, error) {
 	if err = run("update-ref", "HEAD", c.target.commit, c.current); err != nil {
 		return "", err
 	}
+	if err = run("update-ref", c.upstream, c.target.commit); err != nil {
+		return "", err
+	}
 	if err = run("read-tree", c.target.commit); err != nil {
 		return "", err
 	}
@@ -344,7 +347,7 @@ func (b *skillBatch) gapWrites(tx *skillTransaction, group []*skillChange, adopt
 			} else {
 				entry.Skills = appendMissing(entry.Skills, name)
 			}
-			addDests(&entry, root, name, []string{x.dest})
+			addDests(&entry, root, name, append([]string{x.dest}, c.aliasPaths...))
 		}
 		if !x.projectCopy {
 			if entry.SkillCopies == nil {
@@ -377,12 +380,29 @@ func (b *skillBatch) adoptionConfig(tx *skillTransaction, c *skillChange, id, re
 	if err := owners.check(c.key, nil); err != nil {
 		return err
 	}
-	sel := addSelection{names: []string{c.key}, agents: []string{"codex"}}
+	sel := addSelection{names: []string{c.key}, agents: append([]string{"codex"}, c.aliasAgents...)}
 	if c.record.SourceName != "" {
 		sel.from = map[string]string{c.key: c.record.SourceName}
 	}
-	if c.name != c.key || hasUtilityManifest(c.target.dir) || strings.ContainsAny(c.key, "/\\") {
+	if c.name != c.key || hasUtilityManifest(c.oldRoot) || strings.ContainsAny(c.key, "/\\") {
 		return errors.New("cannot represent this installation without changing its layout or lifecycle")
+	}
+	adopted := component{ID: id, User: true, Named: true, Skills: sel.names, Agents: sel.agents, SkillPath: c.sub, SkillSet: map[string]skillSpec{c.key: {From: c.record.SourceName}}, ProjectOnly: project, InProject: project}
+	entries := selectedEntries(adopted, c.oldRoot, b.project)
+	if len(entries) != 1 || entrySkillDir(entries[0], c.key) != c.oldDir {
+		return errors.New("cannot resolve skill at installed version")
+	}
+	pathsWanted := append([]string{c.dest}, c.aliasPaths...)
+	dests := entryDests(b.home, entries[0], c.key)
+	if len(dests) != len(pathsWanted) {
+		return errors.New("cannot represent all installed aliases")
+	}
+	for _, d := range dests {
+		if !slices.ContainsFunc(pathsWanted, func(p string) bool {
+			return canonicalRoot(filepath.Dir(p)) == canonicalRoot(filepath.Dir(d.Dir)) && filepath.Base(p) == filepath.Base(d.Dir)
+		}) {
+			return errors.New("alias destination mismatch")
+		}
 	}
 	paths := []string{userConfigFile(b.home)}
 	if project {

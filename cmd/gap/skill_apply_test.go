@@ -265,3 +265,117 @@ func TestDirectoryApplyRegisteredName(t *testing.T) {
 		t.Fatal("edited skill was replaced by another source")
 	}
 }
+
+func TestDirectoryApplyTrackingMapping(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base := filepath.Join(e.home, ".agents", "skills")
+	if err := os.MkdirAll(base, 0755); err != nil {
+		t.Fatal(err)
+	}
+	remote, head := trackedExample(t, base)
+	dest := filepath.Join(base, "local")
+	dirGit(t, remote, "branch", "stable", "HEAD^")
+	dirGit(t, dest, "config", "remote.origin.fetch", "+refs/heads/release:refs/remotes/origin/stable")
+	dirGit(t, dest, "update-ref", "refs/remotes/origin/stable", "HEAD")
+	write(t, skillLockPath(e.home), "{bad")
+	out := directoryCLI(t, e, 0, "--global")
+	if dirGit(t, dest, "rev-parse", "HEAD") != head || dirGit(t, dest, "rev-parse", "@{u}") != head {
+		t.Fatal(out)
+	}
+	write(t, filepath.Join(remote, "nested", "SKILL.md"), dirSkillText)
+	commitAll(t, remote)
+	out = directoryCLI(t, e, 1, "--global")
+	if !strings.Contains(out, "nested") || dirGit(t, dest, "rev-parse", "HEAD") != head {
+		t.Fatal(out)
+	}
+}
+
+func TestDirectoryOriginURL(t *testing.T) {
+	for _, ref := range []string{"release", "v1.0.1", strings.Repeat("a", 40)} {
+		o := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: "owner/repo", SourceURL: "https://github.com/owner/repo/tree/" + ref + "/skills/demo"}}}
+		if err := o.githubRecord(); err != nil || o.ref != ref || o.sub != "skills/demo" || o.remote != "github.com/owner/repo" {
+			t.Fatalf("%+v %v", o, err)
+		}
+		o.ref = "other"
+		if err := o.githubRecord(); err == nil {
+			t.Fatal("ignored conflicting selector")
+		}
+	}
+}
+
+func TestDirectoryApplyPermissions(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base, _, _ := addExternalExample(t, e, false)
+	dir := filepath.Join(base, "util-skill")
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0755) })
+	b := testBatch(t, e, base, directoryOptions{force: true})
+	rows := batchChanges(t, b)
+	b.apply(rows)
+	c := assertAction(t, rows, "util-skill", "updated")
+	st, err := os.Stat(c.backup)
+	if err != nil || st.Mode().Perm() != 0555 {
+		t.Fatalf("backup permissions %v %v", st, err)
+	}
+	if err := os.Chmod(c.backup, 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDirectoryAdoptLinked(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base, _, _ := addExternalExample(t, e, false)
+	link := filepath.Join(e.home, ".claude", "skills", "util-skill")
+	if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(base, "util-skill"), link); err != nil {
+		t.Fatal(err)
+	}
+	directoryCLI(t, e, 0, "--global", "--adopt", "util-skill")
+	if err := removeUtility("adopt-util-skill"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		t.Fatal("orphan link", err)
+	}
+}
+
+func TestDirectoryOriginHashOnly(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base, path, _ := addExternalExample(t, e, false)
+	directoryCLI(t, e, 0, "--global")
+	raw := readString(t, path)
+	start := strings.Index(raw, `"commit":`)
+	end := strings.Index(raw[start:], ",")
+	raw = raw[:start] + raw[start+end+1:]
+	write(t, path, raw)
+	write(t, filepath.Join(e.remote, "outside"), "other")
+	commitAll(t, e.remote)
+	if out := directoryCLI(t, e, 0, "--global"); !strings.Contains(out, "1 current") || readString(t, path) != raw {
+		t.Fatal(out)
+	}
+	write(t, filepath.Join(base, "util-skill", "gap.lock"), "foreign")
+	if out := directoryCLI(t, e, 1, "--global", "--no-lock"); !strings.Contains(out, "no verified") {
+		t.Fatal(out)
+	}
+}
+
+func TestDirectoryAdoptOldManifest(t *testing.T) {
+	e := newUtilityEnv(t, `schema = "1"
+name = "util"
+skills = []
+`)
+	_, path, _ := addExternalExample(t, e, false)
+	raw := readString(t, path)
+	if err := os.Remove(filepath.Join(e.remote, utilityManifestName)); err != nil {
+		t.Fatal(err)
+	}
+	commitAll(t, e.remote)
+	out := directoryCLI(t, e, 1, "--global", "--adopt", "util-skill")
+	if !strings.Contains(out, "lifecycle") || readString(t, path) != raw {
+		t.Fatal(out)
+	}
+}

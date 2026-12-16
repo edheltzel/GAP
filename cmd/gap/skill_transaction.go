@@ -31,12 +31,36 @@ func pendingSkills(home string) bool {
 	return !os.IsNotExist(err)
 }
 
+func syncSkillParent(path string) error {
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
+}
+
+func makeSkillParent(dir string) error {
+	if st, err := os.Stat(dir); err == nil && st.IsDir() {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("cannot use directory %s", dir)
+	}
+	if err := makeSkillParent(filepath.Dir(dir)); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	return syncSkillParent(dir)
+}
+
 func (tx *skillTransaction) add(path, src, before string) error {
 	if tx.Strict && versionRecordName(filepath.Base(path)) {
 		return errors.New("strict mode cannot publish a lock")
 	}
 	parent := filepath.Dir(path)
-	if err := os.MkdirAll(parent, 0700); err != nil {
+	if err := makeSkillParent(parent); err != nil {
 		return err
 	}
 	real, err := filepath.EvalSymlinks(parent)
@@ -152,13 +176,16 @@ func (tx *skillTransaction) publish(home string) (err error) {
 		}
 	}
 	dir := skillJournal(home)
-	if err = os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
+	if err = makeSkillParent(filepath.Dir(dir)); err != nil {
 		return err
 	}
 	if err = os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, recoverSkillTransaction(home, tx.Strict)) }()
+	if err = syncSkillParent(dir); err != nil {
+		return err
+	}
 	if err = tx.save(home); err != nil {
 		return err
 	}
@@ -238,7 +265,13 @@ func finishSkillJournal(dir string) error {
 			return err
 		}
 	}
-	return os.Remove(dir)
+	if err := syncSkillParent(filepath.Join(dir, "record")); err != nil {
+		return err
+	}
+	if err := os.Remove(dir); err != nil {
+		return err
+	}
+	return syncSkillParent(dir)
 }
 
 func recoverSkillTransaction(home string, strict bool) error {
@@ -313,7 +346,35 @@ func recoverSkillTransaction(home string, strict bool) error {
 		if err != nil {
 			return err
 		}
+		if err := filepath.WalkDir(w.stagePath(), func(path string, d os.DirEntry, err error) error {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				info, err := d.Info()
+				if err != nil {
+					return err
+				}
+				if info.Mode().Perm()&0700 != 0700 {
+					rel, err := filepath.Rel(filepath.Dir(w.Path), path)
+					if err != nil {
+						return err
+					}
+					return root.Chmod(rel, 0700)
+				}
+			}
+			return nil
+		}); err != nil {
+			root.Close()
+			return err
+		}
 		err = root.RemoveAll(w.Stage)
+		if err == nil {
+			err = syncGapDir(root, ".")
+		}
 		root.Close()
 		if err != nil {
 			return err

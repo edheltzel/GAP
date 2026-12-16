@@ -159,11 +159,6 @@ func (o directoryOptions) run() error {
 			}
 		}
 	}
-	root, err := os.OpenRoot(base)
-	if err != nil {
-		return err
-	}
-	defer root.Close()
 	if o.strict && !o.discover {
 		fmt.Println("Warning: no version locks. Lock-only holds are invisible. Stale records can let sync or restore undo these updates.")
 	}
@@ -174,6 +169,11 @@ func (o directoryOptions) run() error {
 		}
 		defer release()
 	}
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	rows, err := directoryInventory(root)
 	if err != nil {
 		return err
