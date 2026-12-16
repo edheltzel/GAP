@@ -294,7 +294,7 @@ func TestDirectoryOriginURL(t *testing.T) {
 	t.Setenv("GH_HOST", "enterprise.example")
 	for _, ref := range []string{"release", "v1.0.1", strings.Repeat("a", 40)} {
 		o := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: "owner/repo", SourceURL: "https://github.com/owner/repo/tree/" + ref + "/skills/demo"}}}
-		if err := o.githubRecord(); err != nil || o.treeTail != ref+"/skills/demo" || o.remote != "github.com/owner/repo" {
+		if err := o.githubRecord(); err != nil || len(o.treeTails) != 1 || o.treeTails[0] != ref+"/skills/demo" || o.remote != "github.com/owner/repo" {
 			t.Fatalf("%+v %v", o, err)
 		}
 		o.ref = "other"
@@ -394,7 +394,7 @@ func TestDirectoryOriginTreeSelector(t *testing.T) {
 	e := newUtilityEnv(t, "")
 	dirGit(t, e.remote, "branch", "release")
 	dirGit(t, e.remote, "tag", "release/v1")
-	o := skillOrigin{treeTail: "release/v1/skills/demo"}
+	o := skillOrigin{treeTails: []string{"release/v1/skills/demo"}}
 	if err := o.resolveTreeURL(e.home, e.remote); err == nil {
 		t.Fatal("ambiguous branch and tag accepted")
 	}
@@ -403,7 +403,7 @@ func TestDirectoryOriginTreeSelector(t *testing.T) {
 		t.Fatal("fixed tag accepted")
 	}
 	dirGit(t, e.remote, "branch", "topic/new")
-	o.treeTail = "topic/new/skills/demo"
+	o.treeTails = []string{"topic/new/skills/demo"}
 	if err := o.resolveTreeURL(e.home, e.remote); err != nil || o.ref != "topic/new" || o.sub != "skills/demo" {
 		t.Fatal(o, err)
 	}
@@ -568,5 +568,39 @@ func TestDirectoryAdoptQualifiedBranch(t *testing.T) {
 	}
 	if out := directoryCLI(t, e, 0, "--global"); readString(t, filepath.Join(base, "util-skill", "more")) != "v2" || !strings.Contains(out, "1 updated") {
 		t.Fatal(out)
+	}
+}
+
+func TestDirectoryOriginTreeConstraints(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	const prefix = "https://github.com/owner/repo/tree/"
+	fixed := strings.Repeat("a", 40)
+	for _, branch := range []string{"release", "other", fixed + "/skills/demo"} {
+		dirGit(t, e.remote, "branch", branch)
+	}
+	for _, tc := range []struct{ source, url, path, want, sub string }{
+		{"owner/repo", prefix + fixed + "/skills/demo", "skills/demo/SKILL.md", "", ""},
+		{"owner/repo/skills/tree/demo#refs/heads/release", "https://github.com/owner/repo.git", "", "refs/heads/release", "skills/tree/demo"},
+		{prefix + "release", prefix + "release/skills/demo", "", "release", "skills/demo"},
+		{prefix + "release/skills/demo", prefix + "release", "", "release", "skills/demo"},
+		{prefix + "release", prefix + "other/skills/demo", "", "", ""},
+		{prefix + "release/skills/one", prefix + "release/skills/two", "", "", ""},
+		{"owner/repo", prefix + "release/skills//demo", "skills/demo/SKILL.md", "release", "skills/demo"},
+		{"owner/repo", prefix + "release/skills/../demo", "", "", ""},
+	} {
+		o := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: tc.source, SourceURL: tc.url, SkillPath: tc.path}}}
+		err := o.githubRecord()
+		if err == nil && len(o.treeTails) > 0 {
+			err = o.resolveTreeURL(e.home, e.remote)
+		}
+		if tc.want == "" {
+			if err == nil {
+				t.Errorf("accepted %s %s", tc.source, tc.url)
+			}
+			continue
+		}
+		if err != nil || o.ref != tc.want || o.sub != tc.sub {
+			t.Errorf("%s %s: got %q %q %v; want %q %q", tc.source, tc.url, o.ref, o.sub, err, tc.want, tc.sub)
+		}
 	}
 }
