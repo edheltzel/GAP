@@ -123,6 +123,14 @@ func gapFingerprints(ctx context.Context, path string, skipExcluded, exactModes 
 }
 
 func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes bool, maxEntries int, maxBytes int64) (string, string, error) {
+	return fingerprintTree(ctx, path, skipExcluded, exactModes, maxEntries, maxBytes, treeCheck{})
+}
+
+type treeCheck struct {
+	complete, worktree, noLocks bool
+}
+
+func fingerprintTree(ctx context.Context, path string, skipExcluded, exactModes bool, maxEntries int, maxBytes int64, check treeCheck) (string, string, error) {
 	_, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return "absent", "absent", nil
@@ -144,6 +152,15 @@ func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes
 		rel, err := filepath.Rel(path, f)
 		if err != nil {
 			return err
+		}
+		if check.worktree && rel == ".git" {
+			if ent.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if check.noLocks && rel != "." && versionRecordName(ent.Name()) {
+			return errors.New("version record inside skill")
 		}
 		ignore := rel != "." && skillCopyExcluded(ent.Name(), ent.IsDir())
 		if ignore && skipExcluded {
@@ -170,6 +187,9 @@ func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes
 		mode := info.Mode() & (os.ModeType | 0111)
 		if exactModes && info.Mode().IsRegular() {
 			mode = info.Mode().Perm()
+		}
+		if check.complete {
+			mode = info.Mode()
 		}
 		fmt.Fprintf(h, "%q:%d:", rel, mode)
 		switch {

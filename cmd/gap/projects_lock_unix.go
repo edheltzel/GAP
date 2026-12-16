@@ -23,7 +23,7 @@ func giveTUILock(ctx context.Context, cmd *exec.Cmd, home string) (func(), error
 	if err != nil {
 		return nil, err
 	}
-	if err := recoverRefSave(home); err != nil {
+	if err := recoverLocalChanges(home, false); err != nil {
 		p.Close()
 		return nil, err
 	}

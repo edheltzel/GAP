@@ -33,6 +33,8 @@ TUI Stop interrupts the job's process group and skips queued jobs. A stopped ste
 
 When `gap add` leaves an edited skills.sh copy in place, the same run does not offer to take the source or change that home skill during later install and drift steps. It still installs and reviews other skills. `gap restore <id>` remains the explicit replacement command.
 
+Directory updates (`skill_directory.go`) are distinct from package updates. Preserve the [directory update contract](../../README.md#update-installed-skills-in-one-directory). A shared version covers all its destinations, not just the current project. Compare every file replacement could discard. Keep version-file access separate from writer serialization, including recovery and agent output. A pending skill transaction blocks new MCP mutations, not receipt replay. Test with temporary homes and local remotes only.
+
 User-facing text (help, reports, errors, TUI) names four things: policy, command, skill, and package. A recorded commit is a lock or locked version. "Component", "utility", and "pin" stay in code, config keys (`[components]`, `pin = true`), the `gap-utility.toml` file name, and the `gap pin` command. `TestHelpUsesUserTerms` fails on either word in command help.
 
 Installation, source checkout selection, and update requirements: [Install `gap`](../../README.md#install-gap).
