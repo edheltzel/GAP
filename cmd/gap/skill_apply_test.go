@@ -291,6 +291,7 @@ func TestDirectoryApplyTrackingMapping(t *testing.T) {
 }
 
 func TestDirectoryOriginURL(t *testing.T) {
+	t.Setenv("GH_HOST", "enterprise.example")
 	for _, ref := range []string{"release", "v1.0.1", strings.Repeat("a", 40)} {
 		o := skillOrigin{record: directoryRecord{lockEntry: lockEntry{Source: "owner/repo", SourceURL: "https://github.com/owner/repo/tree/" + ref + "/skills/demo"}}}
 		if err := o.githubRecord(); err != nil || o.ref != ref || o.sub != "skills/demo" || o.remote != "github.com/owner/repo" {
@@ -307,7 +308,7 @@ func TestDirectoryApplyPermissions(t *testing.T) {
 	e := newUtilityEnv(t, "")
 	base, _, _ := addExternalExample(t, e, false)
 	dir := filepath.Join(base, "util-skill")
-	if err := os.Chmod(dir, 0555); err != nil {
+	if err := os.Chmod(dir, os.ModeSticky|0555); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(dir, 0755) })
@@ -316,7 +317,7 @@ func TestDirectoryApplyPermissions(t *testing.T) {
 	b.apply(rows)
 	c := assertAction(t, rows, "util-skill", "updated")
 	st, err := os.Stat(c.backup)
-	if err != nil || st.Mode().Perm() != 0555 {
+	if err != nil || st.Mode()&(os.ModePerm|os.ModeSticky) != os.ModeSticky|0555 {
 		t.Fatalf("backup permissions %v %v", st, err)
 	}
 	if err := os.Chmod(c.backup, 0755); err != nil {
@@ -377,5 +378,60 @@ skills = []
 	out := directoryCLI(t, e, 1, "--global", "--adopt", "util-skill")
 	if !strings.Contains(out, "lifecycle") || readString(t, path) != raw {
 		t.Fatal(out)
+	}
+}
+
+func TestDirectoryOriginTreeSelector(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	dirGit(t, e.remote, "branch", "release")
+	dirGit(t, e.remote, "tag", "release/v1")
+	o := skillOrigin{ref: "release", sub: "v1/skills/demo"}
+	if err := o.resolveTreeURL(e.home, e.remote); err == nil {
+		t.Fatal("ambiguous branch and tag accepted")
+	}
+	o.record.SkillPath = "skills/demo/SKILL.md"
+	if err := o.resolveTreeURL(e.home, e.remote); err == nil {
+		t.Fatal("fixed tag accepted")
+	}
+	dirGit(t, e.remote, "branch", "topic/new")
+	o.ref = "topic"
+	o.sub = "new/skills/demo"
+	if err := o.resolveTreeURL(e.home, e.remote); err != nil || o.ref != "topic/new" || o.sub != "skills/demo" {
+		t.Fatal(o, err)
+	}
+}
+
+func TestDirectoryOriginClaimAndSymref(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base := filepath.Join(e.home, ".agents", "skills")
+	if err := os.MkdirAll(base, 0755); err != nil {
+		t.Fatal(err)
+	}
+	trackedExample(t, base)
+	write(t, skillLockPath(e.home), `{"version":5,"skills":{"local":{}}}`)
+	if out := directoryCLI(t, e, 1, "--global"); !strings.Contains(out, "unsupported") {
+		t.Fatal(out)
+	}
+	dir := filepath.Join(base, "local")
+	dirGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	dirGit(t, dir, "symbolic-ref", "refs/remotes/origin/release", "refs/remotes/origin/main")
+	if out := directoryCLI(t, e, 1, "--global", "--no-lock"); !strings.Contains(out, "symbolic") {
+		t.Fatal(out)
+	}
+}
+
+func TestDirectoryApplyEveLink(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	base, _, _ := addExternalExample(t, e, true)
+	link := filepath.Join(e.project, "agent", "skills", "util-skill")
+	if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(base, "util-skill"), link); err != nil {
+		t.Fatal(err)
+	}
+	directoryCLI(t, e, 0, "--project")
+	if readString(t, filepath.Join(link, "more")) != "v2" {
+		t.Fatal("alias not preserved")
 	}
 }

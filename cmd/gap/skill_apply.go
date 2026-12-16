@@ -171,7 +171,7 @@ func (b *skillBatch) stageCheckout(c *skillChange) (string, error) {
 	if err = run("update-ref", "HEAD", c.target.commit, c.current); err != nil {
 		return "", err
 	}
-	if err = run("update-ref", c.upstream, c.target.commit); err != nil {
+	if err = run("update-ref", "--no-deref", c.upstream, c.target.commit); err != nil {
 		return "", err
 	}
 	if err = run("read-tree", c.target.commit); err != nil {

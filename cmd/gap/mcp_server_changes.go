@@ -434,7 +434,7 @@ func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
 		}
 		switch {
 		case st.IsDir():
-			dirs = append(dirs, folder{dst, st.Mode().Perm()})
+			dirs = append(dirs, folder{dst, st.Mode() & (os.ModePerm | os.ModeSticky | os.ModeSetgid | os.ModeSetuid)})
 			return r.Mkdir(dst, st.Mode().Perm()|0700)
 		case st.Mode()&os.ModeSymlink != 0:
 			link, e := os.Readlink(path)

@@ -129,21 +129,21 @@ func readDirectoryRecord(raw []byte, name string, project bool) (directoryRecord
 	}
 	skills, err := recordField(raw, "skills")
 	if err != nil {
-		return rec, false, err
+		return rec, true, err
 	}
 	entry, err := recordField(skills, name)
 	if err != nil || entry == nil {
-		return rec, false, err
+		return rec, err != nil, err
 	}
 	if _, err = recordField(entry, "source"); err != nil {
-		return rec, false, err
+		return rec, true, err
 	}
 	version, _ := recordField(raw, "version")
 	if project && string(version) != "2" || !project && string(version) != "3" {
-		return rec, false, errors.New("unsupported skills.sh lock version")
+		return rec, true, errors.New("unsupported skills.sh lock version")
 	}
 	if err = json.Unmarshal(entry, &rec); err != nil {
-		return rec, false, err
+		return rec, true, err
 	}
 	return rec, true, nil
 }
@@ -284,7 +284,7 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 			if err == nil {
 				rec, found, err = readDirectoryRecord(raw, name, project && !global)
 			}
-			if err != nil && !standalone {
+			if err != nil && (found || !standalone) {
 				return err
 			}
 			if found {
@@ -305,6 +305,15 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 				if rec.SourceType == "github" {
 					if err := o.githubRecord(); err != nil {
 						return err
+					}
+					if o.sub != "" {
+						url, err := cloneURL(o.remote)
+						if err != nil {
+							return err
+						}
+						if err := o.resolveTreeURL(b.scratch, url); err != nil {
+							return err
+						}
 					}
 				}
 				if rec.SkillPath != "" {
@@ -368,6 +377,9 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 			return errors.New("missing or ambiguous tracked branch")
 		}
 		o.ref, o.upstream = fields[2], fields[3]
+		if _, err := skillGit(o.dest, "symbolic-ref", "-q", o.upstream); err == nil {
+			return errors.New("symbolic tracking destination")
+		}
 		merge, err := skillGit(o.dest, "config", "--get-all", "branch."+strings.TrimPrefix(head, "refs/heads/")+".merge")
 		if err != nil || merge != o.ref {
 			return errors.New("ambiguous tracked branch")
@@ -442,11 +454,7 @@ func (b *skillBatch) identify(o *skillOrigin) error {
 				if !item.IsDir() || !isHexLen(item.Name(), 40) {
 					continue
 				}
-				sub := filepath.ToSlash(o.sub)
-				if sub == "." {
-					sub = ""
-				}
-				if tree, err := skillGit(o.target.dir, "rev-parse", item.Name()+":"+sub); err == nil && tree == want {
+				if b.historyMatches(o, item.Name(), want, "") {
 					o.current = item.Name()
 					break
 				}
@@ -513,41 +521,85 @@ func (b *skillBatch) matchHistory(o *skillOrigin) string {
 	if !isHexLen(want, 40) && !isHexLen(want, 64) {
 		return ""
 	}
-	if digest, err := o.digest(o.target.commit, o.newDir); err == nil && digest == want {
+	live, err := (treeCheck{}).sum(o.dest)
+	if err != nil {
+		return ""
+	}
+	if b.historyMatches(o, o.target.commit, want, live) {
 		return o.target.commit
 	}
-	log, err := skillGit(o.target.dir, "log", "--format=%H", "--", o.sub)
+	paths := []string{"log", "--format=%H", "--", o.sub}
+	for dir := filepath.Dir(o.sub); ; dir = filepath.Dir(dir) {
+		paths = append(paths, filepath.Join(dir, ".gitattributes"))
+		if dir == "." {
+			break
+		}
+	}
+	log, err := skillGit(o.target.dir, paths...)
 	if err != nil {
 		return ""
 	}
 	for commit := range strings.SplitSeq(log, "\n") {
-		dir := o.newDir
-		if len(want) == 64 && commit != o.target.commit {
-			tmp, err := os.MkdirTemp(b.scratch, "history-")
-			if err != nil {
-				return ""
-			}
-			if _, err := skillGit(o.target.dir, "worktree", "add", "--quiet", "--detach", tmp, commit); err != nil {
-				return ""
-			}
-			dir = filepath.Join(tmp, o.sub)
-			if !insideCheckout(tmp, dir) {
-				return ""
-			}
-			hash, err := o.digest(commit, dir)
-			if _, removeErr := skillGit(o.target.dir, "worktree", "remove", "--force", tmp); removeErr != nil {
-				return ""
-			}
-			if err == nil && hash == want {
-				return commit
-			}
-			continue
-		}
-		if digest, err := o.digest(commit, dir); err == nil && digest == want {
+		if commit != o.target.commit && isHexLen(commit, 40) && b.historyMatches(o, commit, want, live) {
 			return commit
 		}
 	}
+	if digest, err := o.digest(o.target.commit, o.newDir); err == nil && digest == want {
+		return o.target.commit
+	}
 	return ""
+}
+
+func (b *skillBatch) historyMatches(o *skillOrigin, commit, want, live string) bool {
+	if o.manager == "skills.sh" && len(want) == 40 {
+		if hash, err := o.digest(commit, ""); err != nil || hash != want {
+			return false
+		}
+	}
+	tmp, err := os.MkdirTemp(b.scratch, "history-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(tmp)
+	dir := o.newDir
+	if commit != o.target.commit {
+		root := filepath.Join(tmp, "source")
+		if _, err := skillGit(o.target.dir, "worktree", "add", "--quiet", "--detach", root, commit); err != nil {
+			return false
+		}
+		defer skillGit(o.target.dir, "worktree", "remove", "--force", root)
+		dir = filepath.Join(root, o.sub)
+		if !insideCheckout(root, dir) {
+			return false
+		}
+	}
+	check := treeCheck{noLocks: b.strict}
+	if b.strict {
+		if _, err := check.sum(dir); err != nil {
+			return false
+		}
+	}
+	rendered := filepath.Join(tmp, "copy")
+	opts := renderOpts{Quiet: true}
+	name := filepath.Base(o.dest)
+	if o.record.SourceName != "" || o.pkg.SkillSet[name].From != "" {
+		opts.Rename = name
+	}
+	if err := renderSkill(dir, rendered, opts); err != nil {
+		return false
+	}
+	if o.manager == "gap" {
+		hash, err := treeHash(rendered)
+		return err == nil && hash == want
+	}
+	if len(want) == 64 {
+		hash, err := o.digest(commit, dir)
+		if err != nil || hash != want {
+			return false
+		}
+	}
+	hash, err := check.sum(rendered)
+	return err == nil && hash == live
 }
 
 func (b *skillBatch) externalIsolation(o *skillOrigin) error {
@@ -576,7 +628,7 @@ func (b *skillBatch) externalIsolation(o *skillOrigin) error {
 		if err != nil || realOr(dir) != o.dest {
 			return fmt.Errorf("shared skills.sh version may control another copy: %s", dir)
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if len(b.adopt) > 0 && info.Mode()&os.ModeSymlink != 0 {
 			if agent.ID == "eve" || !o.projectCopy && readsCanonicalGlobally(agent.ID) {
 				return errors.New("unrepresentable skills.sh alias")
 			}
@@ -595,6 +647,8 @@ func (o *skillOrigin) githubRecord() error {
 		}
 		if strings.HasPrefix(raw, "github.com/") {
 			raw = "https://" + raw
+		} else if !strings.Contains(raw, ":") && strings.Count(raw, "/") == 1 && !strings.Contains(raw, "@") {
+			raw = "https://github.com/" + raw
 		}
 		source, err := parseSkillSource(raw, "")
 		if err != nil {
@@ -607,9 +661,17 @@ func (o *skillOrigin) githubRecord() error {
 		owner = id
 		if source.Ref != "" {
 			if o.ref != "" && o.ref != source.Ref {
-				return errors.New("conflicting source refs")
+				tail := source.Ref + "/" + source.Subpath
+				if tail == o.ref {
+					source.Subpath = ""
+				} else if strings.HasPrefix(tail, o.ref+"/") {
+					source.Subpath = strings.TrimPrefix(tail, o.ref+"/")
+				} else {
+					return errors.New("conflicting source refs")
+				}
+			} else {
+				o.ref = source.Ref
 			}
-			o.ref = source.Ref
 		}
 		if source.Subpath != "" {
 			sub := filepath.Clean(source.Subpath)
@@ -623,5 +685,49 @@ func (o *skillOrigin) githubRecord() error {
 		return errors.New("missing GitHub owner")
 	}
 	o.remote = "github.com/" + owner
+	return nil
+}
+
+func (o *skillOrigin) resolveTreeURL(tmp, url string) error {
+	tail := o.ref + "/" + filepath.ToSlash(o.sub)
+	args := []string{"ls-remote", "--refs", "--", url}
+	for p := tail; ; {
+		args = append(args, "refs/heads/"+p, "refs/tags/"+p)
+		i := strings.LastIndexByte(p, '/')
+		if i < 0 {
+			break
+		}
+		p = p[:i]
+	}
+	lines, err := skillGit(tmp, args...)
+	if err != nil {
+		return err
+	}
+	ref, sub := "", ""
+	for line := range strings.SplitSeq(lines, "\n") {
+		_, full, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		name := strings.TrimPrefix(strings.TrimPrefix(full, "refs/heads/"), "refs/tags/")
+		if name != tail && !strings.HasPrefix(tail, name+"/") {
+			continue
+		}
+		if o.record.Ref != "" && o.record.Ref != name {
+			continue
+		}
+		path := strings.TrimPrefix(strings.TrimPrefix(tail, name), "/")
+		if path != "" && o.record.SkillPath != "" && !withinRoot(filepath.FromSlash(path), filepath.Dir(o.record.SkillPath)) {
+			continue
+		}
+		if ref != "" || strings.HasPrefix(full, "refs/tags/") {
+			return errors.New("fixed tag or ambiguous GitHub tree selector")
+		}
+		ref, sub = name, path
+	}
+	if ref == "" {
+		return errors.New("unresolved or fixed GitHub tree selector")
+	}
+	o.ref, o.sub = ref, sub
 	return nil
 }
