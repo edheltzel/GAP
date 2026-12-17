@@ -20,6 +20,7 @@ Read the root and each applicable `AGENTS.md` in this session. Update the owning
 
 ## Work
 
+- When Mito coordinates status or a single-branch PR, follow [Mito routes and required checks](docs/agents/mito.md). Report missing prerequisites instead of bypassing them.
 - Bugs: [reproduce the user's failure](docs/agents/verification.md) before fixing it.
 - Project setup and non-trivial edits: follow [CodeGraph setup and impact checks](docs/agents/codegraph-blast.md). Initialize missing indexes with `codegraph init --local-only`. Name the blast radius or explain the skip.
 - After every major merge into `master`: [rebuild the entire project](docs/agents/codegraph-blast.md) with `codegraph index`, then run `codegraph status --strict`.
@@ -45,4 +46,4 @@ Read the root and each applicable `AGENTS.md` in this session. Update the owning
 ## Safety
 
 - If the ask would delete or replace a tree it did not name, stop and confirm the exact paths. When asked to delete, use `trash`, not `rm`.
-- Money and merges require an explicit go. Harness packaging and project-specific product contracts [stay outside GAP](docs/agents/out-of-scope.md).
+- [Require explicit approval](docs/agents/out-of-scope.md) before spending money, publishing releases or merging. Keep harness packaging and project-specific product contracts outside GAP.
