@@ -4,7 +4,7 @@
 
 Run `codegraph status` from the project root at setup or before the first non-trivial edit. If the CLI is unavailable, report setup as blocked. With permission, install it using `npm install -g @colbymchenry/codegraph`.
 
-- Not initialized: run `codegraph init --local-only`. This builds the initial index and keeps `.codegraph/` out of Git.
+- Before reusing or syncing an index, compare the reported `Project` with the current checkout's root using canonical paths. A nested worktree can report its parent's index as current. If uninitialized or mismatched, run `codegraph init --local-only` at the intended root. This builds a local index outside Git tracking. Run `codegraph status` again and stop if the root still differs.
 - Initialized but missing a usable index: run `codegraph index` to rebuild it.
 - Pending changes during ordinary work: run `codegraph sync` before relying on the graph. If the index is current, reuse it.
 
@@ -12,8 +12,8 @@ Run `codegraph status` from the project root at setup or before the first non-tr
 
 Treat a feature, a substantial refactor, a change to shared interfaces or dependencies, or a change spanning packages as major. Count squash merges and fast-forwards too. If unsure, rebuild.
 
-1. Confirm the main checkout is on `master`, contains the merge, and has no staged, unstaged or untracked changes to files CodeGraph will index. A remote merge alone does not update local files. If the checkout is behind or local edits prevent an accurate build, preserve them and report the rebuild as pending. Do not index the feature worktree instead.
-2. At that checkout's root, run `codegraph init --local-only` if necessary, then **always run `codegraph index`**. This rebuilds the whole project from scratch, even if the watcher or an incremental sync reports no pending changes.
+1. Confirm the main checkout is on `master` and contains the merge. If it is behind, fast-forward a clean checkout when authorized (`git pull --ff-only`), then continue. If blocked, record the pending rebuild with the merge revision and resume at this step on the next safe local update. Never discard local changes or substitute the feature worktree.
+2. Check that no staged, unstaged or untracked edits affect the files to index. If they do, defer as in step 1. Check the reported project and initialize as above, then **always run `codegraph index`** from the updated root. A watcher or incremental sync never replaces this full rebuild.
 3. Wait for completion, including on large repositories. Run `codegraph status --strict`. Confirm the project, revision and source files still match the checkout you verified. Report the indexed revision only if those checks pass. Otherwise report the blocker.
 
 ## Before editing
