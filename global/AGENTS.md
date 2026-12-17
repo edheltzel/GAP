@@ -36,7 +36,8 @@ Read the root `AGENTS.md`, then every `AGENTS.md` on the path to the files you t
 ## Work
 
 - Reproduce a bug the way an end user hits it before fixing it. A claim is not proof. Details: [verification.md](docs/agents/verification.md).
-- Before a non-trivial edit, use codegraph when the project has an index, and name the blast radius or why you skipped it. Details: [codegraph-blast.md](docs/agents/codegraph-blast.md).
+- At project setup or before the first non-trivial edit, check `codegraph status` at the project root. Run `codegraph init --local-only` if uninitialized. Before non-trivial edits, use CodeGraph and name the blast radius or explain why you skipped it. Details: [codegraph-blast.md](docs/agents/codegraph-blast.md).
+- After every major merge into `master`, run `codegraph index` from the updated `master` checkout's root, then verify with `codegraph status --strict`. Rebuild the whole project even on large codebases. `codegraph sync` is not a substitute.
 - Investigation is not permission to change code. Details: [scout.md](docs/agents/scout.md).
 - Write no code comments. Keep only those about something you cannot change, and turn a "do not remove" constraint into a check. Details: [comments.md](docs/agents/comments.md).
 - Read a folder's FOLDER.md before you edit it, and keep it matching the code after a real change. Details: [folder-docs.md](docs/agents/folder-docs.md).
