@@ -20,7 +20,6 @@ Read the root and each applicable `AGENTS.md` in this session. Update the owning
 
 ## Work
 
-- When Mito coordinates status or a single-branch PR, follow [Mito routes and required checks](docs/agents/mito.md). Report missing prerequisites instead of bypassing them.
 - Bugs: [reproduce the user's failure](docs/agents/verification.md) before fixing it.
 - Project setup and non-trivial edits: follow [CodeGraph setup and impact checks](docs/agents/codegraph-blast.md). Initialize missing indexes with `codegraph init --local-only`. Name the blast radius or explain the skip.
 - After every major merge into `master`: [rebuild the entire project](docs/agents/codegraph-blast.md) with `codegraph index`, then run `codegraph status --strict`.
