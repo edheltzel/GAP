@@ -147,6 +147,9 @@ func executeGapMutation(ctx context.Context, req gapMutationRequest, preflight f
 	pending := !os.IsNotExist(markerErr)
 	if pending {
 		r.Message = "Cannot start a mutation until the local ref save is checked. Reopen gap tui before retrying."
+	} else if pendingSkills(req.Home) {
+		pending = true
+		r.Message = "An interrupted skill update needs local recovery before another change."
 	}
 	dir, err := gapJournal(req.Home, false)
 	if err != nil && !os.IsNotExist(err) {

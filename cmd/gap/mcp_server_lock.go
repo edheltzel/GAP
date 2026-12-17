@@ -40,15 +40,32 @@ func waitMutationLock[T any](ctx context.Context, try func() (T, error)) (T, err
 }
 
 func lockGapMutations(home string) (func(), error) {
+	return lockSkillWriter(home, false)
+}
+
+func lockSkillWriter(home string, strict bool) (func(), error) {
 	release, err := waitMutationLock(context.Background(), func() (func(), error) { return tryLockGapMutations(home) })
 	if err != nil {
 		return nil, err
 	}
-	if err := recoverRefSave(home); err != nil {
+	if err := recoverLocalChanges(home, strict); err != nil {
 		release()
 		return nil, err
 	}
 	return release, nil
+}
+
+func recoverLocalChanges(home string, strict bool) error {
+	if err := recoverSkillTransaction(home, strict); err != nil {
+		return err
+	}
+	if strict {
+		if _, err := os.Lstat(refSavePath(home)); !os.IsNotExist(err) {
+			return errors.New("pending ref save requires normal recovery")
+		}
+		return nil
+	}
+	return recoverRefSave(home)
 }
 
 func lockLocalMutation(home string) (func(), error) {
@@ -62,7 +79,7 @@ func lockLocalMutation(home string) (func(), error) {
 func guardLocalMutation(cmd *cobra.Command) {
 	run := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if cmd.Name() == "add" && addWantsHelp(args) {
+		if cmd.Name() == "add" && addWantsHelp(args) || cmd.Name() == "update" && directoryFlags(cmd) {
 			return run(cmd, args)
 		}
 		home, err := os.UserHomeDir()

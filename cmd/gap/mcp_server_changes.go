@@ -123,6 +123,14 @@ func gapFingerprints(ctx context.Context, path string, skipExcluded, exactModes 
 }
 
 func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes bool, maxEntries int, maxBytes int64) (string, string, error) {
+	return fingerprintTree(ctx, path, skipExcluded, exactModes, maxEntries, maxBytes, treeCheck{})
+}
+
+type treeCheck struct {
+	complete, worktree, noLocks bool
+}
+
+func fingerprintTree(ctx context.Context, path string, skipExcluded, exactModes bool, maxEntries int, maxBytes int64, check treeCheck) (string, string, error) {
 	_, err := os.Lstat(path)
 	if os.IsNotExist(err) {
 		return "absent", "absent", nil
@@ -144,6 +152,15 @@ func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes
 		rel, err := filepath.Rel(path, f)
 		if err != nil {
 			return err
+		}
+		if check.worktree && rel == ".git" {
+			if ent.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if check.noLocks && rel != "." && versionRecordName(ent.Name()) {
+			return errors.New("version record inside skill")
 		}
 		ignore := rel != "." && skillCopyExcluded(ent.Name(), ent.IsDir())
 		if ignore && skipExcluded {
@@ -170,6 +187,9 @@ func treeFingerprints(ctx context.Context, path string, skipExcluded, exactModes
 		mode := info.Mode() & (os.ModeType | 0111)
 		if exactModes && info.Mode().IsRegular() {
 			mode = info.Mode().Perm()
+		}
+		if check.complete {
+			mode = info.Mode()
 		}
 		fmt.Fprintf(h, "%q:%d:", rel, mode)
 		switch {
@@ -391,7 +411,11 @@ func syncGapDir(root *os.Root, path string) error {
 }
 
 func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
-	var dirs []string
+	type folder struct {
+		path string
+		mode os.FileMode
+	}
+	var dirs []folder
 	err := filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -410,7 +434,7 @@ func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
 		}
 		switch {
 		case st.IsDir():
-			dirs = append(dirs, dst)
+			dirs = append(dirs, folder{dst, st.Mode() & (os.ModePerm | os.ModeSticky | os.ModeSetgid | os.ModeSetuid)})
 			return r.Mkdir(dst, st.Mode().Perm()|0700)
 		case st.Mode()&os.ModeSymlink != 0:
 			link, e := os.Readlink(path)
@@ -451,7 +475,10 @@ func gapCopyInto(ctx context.Context, r *os.Root, rel, src string) error {
 		return err
 	}
 	for i := len(dirs) - 1; i >= 0; i-- {
-		if err := syncGapDir(r, dirs[i]); err != nil {
+		if err := r.Chmod(dirs[i].path, dirs[i].mode); err != nil {
+			return err
+		}
+		if err := syncGapDir(r, dirs[i].path); err != nil {
 			return err
 		}
 	}

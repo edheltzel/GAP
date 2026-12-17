@@ -50,7 +50,7 @@ var safetyTable = map[string]commandSafety{
 	"tldr":        {Note: "prints the page; --install writes it where tealdeer reads it"},
 	"tui":         {MayPrompt: true, Note: "needs a person at a terminal; agent mode refuses it with INTERACTION_REQUIRED"},
 	"uninstall":   {MutatesLock: true, MayPrompt: true, MayRunHooks: true, NonInteractiveFlags: []string{"yes", "dry-run"}},
-	"update":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted hook is UNTRUSTED_HOOK in agent mode"},
+	"update":      {MutatesLock: true, MayPrompt: true, MayRunHooks: true, Note: "an untrusted hook is UNTRUSTED_HOOK in agent mode; directory updates never run hooks, --discover and --dry-run only report, --no-lock bypasses version locks"},
 }
 
 var errorCodes = []string{codeInteraction, codeValidation, codeUntrusted, codeDrift, codeChanged, codeCrew, codeDisabled, codeNotFound, codeIO, codeIncomplete, codeFailed}
@@ -379,7 +379,7 @@ func dashboard(root *cobra.Command) (*dashboardData, []nextStep) {
 }
 
 func crewProject(home, repoRoot, projectRoot string) bool {
-	d, _, err := readPins(repoRoot)
+	d, err := readDistro(repoRoot)
 	if err != nil || projectRoot == "" {
 		return false
 	}

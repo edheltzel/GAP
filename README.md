@@ -82,6 +82,7 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap doctor` | Run configured package doctors and report which harness commands are on `PATH` |
 | `gap add <source> [options]` (aliases `install`, `i`, `a`) | Add skills from any git repository or local folder, with the flags of `npx skills add`: per project by default, `-g` for every project. See [Add a package](#add-a-package) and [Global vs project](#global-vs-project) |
 | `gap update [id]` | Move one package, or every package without `pin = true` when the id is omitted, to the newest commit on its ref. A default package's new locked version goes to `gap.lock` for a PR; a package you added installs right away. Does not update `gap` itself. See [Update packages](#update-packages) |
+| `gap update --global`, `--project` or `--path <directory>` | [Update installed skills in one directory](#update-installed-skills-in-one-directory) without importing packages first. Add `--dry-run` to preview. |
 | `gap remove <id>` | Remove a package you added and its recorded installations. Default packages cannot be removed; `enabled = false` leaves one out. See [Add a package](#add-a-package) |
 | `gap uninstall [--yes] [--dry-run]` | Preview and remove recorded installations. See [Install `gap`](#install-gap) for removal rules and retained files |
 | `gap search [query]` | Search skills.sh and print a `gap add` line for each skill. With no query, or with `--packages`, search `catalog.toml`, the list of known packages, by id, tag, or description. Default packages show `included with GAP; gap sync installs it`; other matches show a `gap add` command. `gap search --local <query>` searches installed skills through the local index, the same way `gap find` does. A missing or unreadable index is rebuilt with `gap reindex --keywords`, which never uses the network |
@@ -348,6 +349,27 @@ A project's `.gap/gap.toml` and a profile only override a package; they never de
 Example: `~/.config/gap/gap.toml (+ ./.gap/gap.toml)` is a package you added that this project overrides.
 
 Piped output ends with a `CONFIG` column holding the full path of the declaring file, without overrides. A script that splits each row into a fixed list of fields now gets that path in its last field, so read `--format json` instead. A file is listed as an override only when it changes a setting, so a project file that repeats the values already in effect is not listed. A `ref` is compared with the layer below it: the lock, then the user file, then the project file. A file that repeats the ref below it is not listed, even when a later file changes the ref. Agent output (`--format json`) adds `config`, the full declaring path, and `overrides`, a list of full paths that is empty when nothing overrides the package.
+
+### Update installed skills in one directory
+
+```sh
+gap update --global --discover
+gap update --project --dry-run
+gap update --path ./my-skills --dry-run
+```
+
+Choose one folder: `--global` scans `~/.agents/skills`, `--project` scans the current project's `.agents/skills`, and `--path` scans a folder you name. `--discover` lists installations without contacting their sources. `--dry-run` checks upstream and shows what would change. Omit both to apply. A failed change or skipped installation makes an apply exit nonzero. Other independent skills can still update.
+
+GAP checks its own records, skills.sh records and standalone Git skills with a tracked branch. A name alone cannot identify a source. GAP reports why it skipped a skill rather than guessing. It leaves external links and separately owned nested skills alone. If a shared version would affect another copy, the whole group stays put. Directory updates do not run package hooks.
+
+| Option | Effect |
+| --- | --- |
+| `--no-lock` | Neither read nor write version locks. Only skills with independent source evidence qualify. Holds recorded only in a lock are invisible. A later sync or restore can undo the update. |
+| `--override-holds` | Ignore update holds once. Stay on the selected branch and leave tags and fixed commits alone. |
+| `--force` | Back up local edits before replacing them. Does not override holds, unknown sources or shared version conflicts. |
+| `--adopt <relative-path>` | Transfer a verified skills.sh installation into GAP instead of updating it. Repeat for more paths. Preview with `--dry-run`. Do not combine with the three overrides above. |
+
+Updates keep the original manager unless you ask to adopt. If interrupted, the next normal local change checks recovery before writing. If a later edit prevents safe recovery, GAP names the files to inspect. Preview does not repair anything.
 
 <a id="update-components"></a>
 

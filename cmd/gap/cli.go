@@ -572,19 +572,32 @@ check. A package with pin = true is skipped unless it is named.`,
 
 func updateCmd() *cobra.Command {
 	var from, to string
+	var opts directoryOptions
 	cmd := &cobra.Command{
 		Use:     "update [id]",
-		Example: "  gap update\n  gap update do-skills",
+		Example: "  gap update\n  gap update do-skills\n  gap update --global --dry-run\n  gap update --project --discover\n  gap update --path ./skills --no-lock",
 		Short:   "Move packages to their newest commits (does not update gap itself)",
 		Long: `update moves each package to the newest commit on its ref, like lazy.nvim's :Lazy update.
 It never touches the gap program; gap self-update does that.
 A default package's new locked version is written to gap.lock in the GAP checkout with the
 commits it brings in; commit and merge gap.lock, then gap sync installs it. A package added
 with gap add moves in ~/.config/gap/gap.lock and installs right away. A package with
-pin = true is skipped unless it is named.`,
-		Args:              cobra.MaximumNArgs(1),
+pin = true is skipped unless it is named.
+
+With one directory selector, update only verified installed skills under that root.
+Keep the original manager. Skip unknown sources, fixed versions and unsafe shared changes.
+Use --dry-run first. A directory update never runs package hooks.`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if directoryFlags(cmd) {
+				return opts.validate(cmd, args)
+			}
+			return cobra.MaximumNArgs(1)(cmd, args)
+		},
 		ValidArgsFunction: completeIDs(false, ""),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if directoryFlags(cmd) {
+				return finish(opts.run())
+			}
 			id := ""
 			if len(args) == 1 {
 				id = args[0]
@@ -595,6 +608,17 @@ pin = true is skipped unless it is named.`,
 			return finish(updateUtilities(id))
 		},
 	}
+	f := cmd.Flags()
+	f.BoolVar(&opts.global, "global", false, "update skills in ~/.agents/skills")
+	f.BoolVar(&opts.project, "project", false, "update skills in the current project's .agents/skills")
+	f.StringVar(&opts.path, "path", "", "update installed skills under this directory")
+	f.BoolVar(&opts.discover, "discover", false, "list installations without checking upstream")
+	f.BoolVar(&opts.dryRun, "dry-run", false, "preview directory changes without applying them")
+	f.BoolVar(&opts.strict, "no-lock", false, "never read or write version locks; later sync or restore can undo changes")
+	f.BoolVar(&opts.override, "override-holds", false, "ignore update holds for this run, keeping the selected branches")
+	f.BoolVar(&opts.force, "force", false, "back up and replace local edits in otherwise eligible skills")
+	f.StringArrayVar(&opts.adopt, "adopt", nil, "transfer an installed skills.sh relative path to GAP instead of updating (repeatable)")
+	cmd.MarkFlagsMutuallyExclusive("global", "project", "path")
 	cmd.Flags().StringVar(&from, "tui-from-ref", "", "previous TUI ref")
 	cmd.Flags().StringVar(&to, "tui-to-ref", "", "selected TUI ref")
 	cmd.Flags().MarkHidden("tui-from-ref")
