@@ -46,7 +46,7 @@ func TestInstallScriptNamesAdd(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
 	stub := filepath.Join(dir, "stub.go")
-	write(t, stub, "package main\nimport \"fmt\"\nimport \"os\"\nfunc main() {\nswitch {\ncase len(os.Args) > 2 && os.Args[1] == \"env\" && os.Args[2] == \"GOBIN\":\nfmt.Println("+fmt.Sprintf("%q", bin)+")\ncase len(os.Args) > 2 && os.Args[1] == \"env\" && os.Args[2] == \"GOPATH\":\nfmt.Println("+fmt.Sprintf("%q", dir)+")\n}\n}\n")
+	write(t, stub, "package main\nimport \"fmt\"\nimport \"os\"\nfunc main() {\nswitch {\ncase len(os.Args) > 1 && os.Args[1] == \"version\":\nfmt.Println(\"go version go1.26.7 test/test\")\ncase len(os.Args) > 2 && os.Args[1] == \"env\" && os.Args[2] == \"GOBIN\":\nfmt.Println("+fmt.Sprintf("%q", bin)+")\ncase len(os.Args) > 2 && os.Args[1] == \"env\" && os.Args[2] == \"GOPATH\":\nfmt.Println("+fmt.Sprintf("%q", dir)+")\n}\n}\n")
 	if out, err := exec.Command("go", "build", "-o", filepath.Join(bin, "stub"), stub).CombinedOutput(); err != nil {
 		t.Fatalf("stub: %v\n%s", err, out)
 	}
@@ -60,7 +60,7 @@ func TestInstallScriptNamesAdd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("sh", script)
+	cmd := exec.Command("sh", script, "--source")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "HOME="+home, "GOBIN="+bin, "GOENV=off", "SHELL=/bin/sh")
 	out, err := cmd.CombinedOutput()

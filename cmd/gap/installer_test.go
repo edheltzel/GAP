@@ -37,7 +37,10 @@ func TestInstallerRetainsSourcesAndHonorsLocalInvocation(t *testing.T) {
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy\n")
 	const config = "schema = \"2\"\n[components.%s]\nrepo = \"github.com/example/component\"\nref = \"master\"\nnames = []\n"
 	write(t, filepath.Join(repo, "gap.toml"), strings.Replace(config, "%s", "remote", 1))
-	gitFixture(t, repo, "skill\n")
+	commit, _ := gitFixture(t, repo, "skill\n")
+	if _, err := git(repo, "tag", "v0.11.0-rc.1"); err != nil {
+		t.Fatal(err)
+	}
 	write(t, filepath.Join(repo, "gap.toml"), strings.Replace(config, "%s", "local", 1))
 	remoteURL := (&url.URL{Scheme: "file", Path: repo}).String()
 	binDir := filepath.Join(home, "bin")
@@ -52,19 +55,33 @@ func TestInstallerRetainsSourcesAndHonorsLocalInvocation(t *testing.T) {
 	var retained []string
 	for _, mode := range []string{"local", "piped", "piped-again"} {
 		t.Run(mode, func(t *testing.T) {
-			cmd := exec.Command("sh", installer)
+			cmd := exec.Command("sh", installer, "--source")
 			want := "local"
 			if mode != "local" {
 				cmd = exec.Command("/bin/sh")
 				cmd.Stdin = strings.NewReader(readString(t, installer))
 				want = "remote"
 			}
-			cmd.Dir, cmd.Env = elsewhere, env
+			cmd.Dir = elsewhere
+			cmd.Env = env
+			if mode != "local" {
+				cmd.Env = append(append([]string{}, env...), "GAP_FROM_SOURCE=1")
+			}
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("installer: %v\n%s", err, out)
 			}
 			if got := readString(t, filepath.Join(home, ".config", "fish", "completions", "gap.fish")); !strings.Contains(got, "complete -c gap") {
 				t.Fatalf("installer did not install fish completions for $SHELL:\n%s", got)
+			}
+			versionCmd := exec.Command(filepath.Join(binDir, "gap"), "--version")
+			versionCmd.Dir, versionCmd.Env = elsewhere, env
+			suffix := ""
+			if mode == "local" {
+				suffix = "-dirty"
+			}
+			wantVersion := "gap v0.11.0-rc.1 (devel+" + commit[:7] + suffix + ")\n"
+			if out, err := versionCmd.CombinedOutput(); err != nil || string(out) != wantVersion {
+				t.Fatalf("installed version: got %q (%v), want %q", out, err, wantVersion)
 			}
 			status := exec.Command(filepath.Join(binDir, "gap"), "status")
 			status.Dir, status.Env = elsewhere, env

@@ -12,15 +12,18 @@ need() {
 }
 
 path_hint() {
-	case ":$PATH:" in
-	*":$1:"*)
+	found="$(command -v gap 2>/dev/null || true)"
+	if [ -n "$found" ] && [ "$found" -ef "$1/gap" ]; then
 		echo "Your shell can find it. Next: gap search, then gap add"
-		;;
-	*)
-		echo "Your shell cannot find it yet. Add this line to your shell config, then open a new terminal:"
-		echo "  export PATH=\"$1:\$PATH\""
-		;;
-	esac
+		return
+	fi
+	if [ -n "$found" ]; then
+		echo "Warning: gap resolves to $found instead of $1/gap." >&2
+	else
+		echo "Your shell cannot find it yet."
+	fi
+	echo "Add this line to your shell config, then open a new terminal:"
+	printf '  export PATH=%s:"$PATH"\n' "$(squote "$1")"
 }
 
 install_completions() {
@@ -80,7 +83,7 @@ install_release() {
 	Darwin) os=darwin ;;
 	Linux) os=linux ;;
 	*)
-		echo "No gap release for $(uname -s). Install Go 1.25 or newer, then run this again." >&2
+		echo "No gap release for $(uname -s). Releases cover macOS and Linux only." >&2
 		exit 1
 		;;
 	esac
@@ -88,7 +91,7 @@ install_release() {
 	x86_64|amd64) arch=amd64 ;;
 	arm64|aarch64) arch=arm64 ;;
 	*)
-		echo "No gap release for $(uname -m). Install Go 1.25 or newer, then run this again." >&2
+		echo "No gap release for $(uname -m). Releases cover amd64 and arm64 only." >&2
 		exit 1
 		;;
 	esac
@@ -133,7 +136,7 @@ install_release() {
 		mkdir -p "$gap_home"
 		git clone --quiet --branch master "$repo" "$checkout"
 	fi
-	git -C "$checkout" remote set-head origin master >/dev/null
+	ensure_origin_head_for_gap_sync "$checkout"
 
 	bin="$HOME/.local/bin"
 	mkdir -p "$bin"
@@ -149,39 +152,90 @@ install_release() {
 	path_hint "$bin"
 }
 
-if ! command -v go >/dev/null 2>&1; then
-	install_release
-	exit 0
-fi
+go_version() {
+	set -- $(go version 2>/dev/null)
+	case "$3" in
+	go*) printf '%s\n' "${3#go}" ;;
+	esac
+}
 
-case "$0" in
-*/install.sh|install.sh)
-	cd "$(dirname "$0")/.." || exit 1
-	;;
-*)
-	if ! command -v git >/dev/null 2>&1; then
-		echo "git is not installed. Install git, then run this again." >&2
+go_new_enough() {
+	have="$(go_version)"
+	need="$1"
+	[ -n "$have" ] || return 1
+	old="$IFS"
+	IFS=.
+	set -- $need
+	n1=$1 n2=$2 n3=$3
+	set -- $have
+	h1=$1 h2=$2 h3=$3
+	IFS="$old"
+	[ "${h1:-0}" -gt "${n1:-0}" ] && return 0
+	[ "${h1:-0}" -lt "${n1:-0}" ] && return 1
+	[ "${h2:-0}" -gt "${n2:-0}" ] && return 0
+	[ "${h2:-0}" -lt "${n2:-0}" ] && return 1
+	[ "${h3:-0}" -ge "${n3:-0}" ]
+}
+
+ensure_origin_head_for_gap_sync() {
+	git -C "$1" remote set-head origin master >/dev/null
+}
+
+install_source() {
+	if ! command -v go >/dev/null 2>&1; then
+		echo "Go is not installed. A source build needs Go 1.26.7 or newer (see go.mod), plus git. Install Go, then run this again with --source." >&2
 		exit 1
 	fi
-	mkdir -p "$HOME/.gap/checkouts"
-	dir="$(mktemp -d "$HOME/.gap/checkouts/gap.XXXXXX")"
-	git clone --depth 1 --branch master "$repo" "$dir" >/dev/null
-	# A single-branch clone leaves origin/HEAD unset, and gap sync refuses to publish without it.
-	git -C "$dir" remote set-head origin master >/dev/null
-	cd "$dir" || exit 1
-	;;
-esac
+	if ! go_new_enough 1.26.7; then
+		echo "Go $(go_version) is older than go 1.26.7, the version go.mod requires. Install Go 1.26.7 or newer, then run this again with --source." >&2
+		exit 1
+	fi
+	need git
+	local_copy=0
+	case "$0" in
+	*/install.sh|install.sh) local_copy=1 ;;
+	esac
+	if [ "$local_copy" = 1 ]; then
+		cd "$(dirname "$0")/.." || exit 1
+	else
+		mkdir -p "$HOME/.gap/checkouts"
+		dir="$(mktemp -d "$HOME/.gap/checkouts/gap.XXXXXX")"
+		git clone --single-branch --branch master "$repo" "$dir" >/dev/null
+		ensure_origin_head_for_gap_sync "$dir"
+		cd "$dir" || exit 1
+	fi
 
-go install ./cmd/gap
+	go install ./cmd/gap
 
-bin="$(go env GOBIN)"
-if [ -z "$bin" ]; then
-	bin="$(go env GOPATH)/bin"
+	bin="$(go env GOBIN)"
+	if [ -z "$bin" ]; then
+		bin="$(go env GOPATH)/bin"
+	fi
+
+	echo "Installed $bin/gap"
+	echo "Keep the source checkout at $PWD; gap reads it when it runs."
+	install_completions "$bin/gap"
+	install_man "$bin/gap"
+	install_tldr "$bin/gap"
+	path_hint "$bin"
+}
+
+from_source=0
+if [ "${GAP_FROM_SOURCE:-}" = 1 ]; then
+	from_source=1
 fi
+for arg in "$@"; do
+	case "$arg" in
+	--source) from_source=1 ;;
+	*)
+		echo "Unknown option $arg. The installer takes only --source, or GAP_FROM_SOURCE=1, to build from source." >&2
+		exit 1
+		;;
+	esac
+done
 
-echo "Installed $bin/gap"
-echo "Keep the source checkout at $PWD; gap reads it when it runs."
-install_completions "$bin/gap"
-install_man "$bin/gap"
-install_tldr "$bin/gap"
-path_hint "$bin"
+if [ "$from_source" = 1 ]; then
+	install_source
+else
+	install_release
+fi
