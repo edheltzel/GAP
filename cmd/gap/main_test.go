@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -186,6 +187,38 @@ func TestAdapt(t *testing.T) {
 	wrapped := adapt(source, true)
 	if wrapped != "---\nalwaysApply: true\n---\n\n"+payload {
 		t.Fatalf("cursor wrap drifted: %q", wrapped)
+	}
+}
+
+func TestPublishedPolicyLinksFollowDocsDir(t *testing.T) {
+	old := docsDir
+	docsDir = "/repo/global/docs/agents"
+	t.Cleanup(func() { docsDir = old })
+	raw := readString(t, filepath.Join("..", "..", "global", "AGENTS.md"))
+	link := regexp.MustCompile(`\]\(\s*([^)\s]+)`)
+	sourceLinks := link.FindAllStringSubmatch(raw, -1)
+	if len(sourceLinks) == 0 {
+		t.Fatal("no policy routes found")
+	}
+	for _, cursor := range []bool{false, true} {
+		published := link.FindAllStringSubmatch(adapt(raw, cursor), -1)
+		if len(published) != len(sourceLinks) {
+			t.Fatalf("cursor=%v: published %d of %d links", cursor, len(published), len(sourceLinks))
+		}
+		for i, m := range sourceLinks {
+			if strings.HasPrefix(m[1], "https://") || strings.HasPrefix(m[1], "#") {
+				continue
+			}
+			rel, ok := strings.CutPrefix(m[1], "docs/agents/")
+			path, _, _ := strings.Cut(rel, "#")
+			if !ok || !filepath.IsLocal(path) || filepath.Clean(path) != path || published[i][1] != docsDir+"/"+rel {
+				t.Errorf("cursor=%v: nonportable link %q published as %q", cursor, m[1], published[i][1])
+				continue
+			}
+			if info, err := os.Stat(filepath.Join("..", "..", "global", "docs", "agents", path)); err != nil || !info.Mode().IsRegular() {
+				t.Errorf("missing policy document %q", path)
+			}
+		}
 	}
 }
 

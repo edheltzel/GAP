@@ -1,5 +1,9 @@
 # Git workflow, project wins
 
+## New repositories
+
+Use `master` as the default branch for every new repository, including templates and GitHub UI or CLI creation. Locally run `git init -b master`. If GitHub creates `main`, rename it to `master` before other work. Confirm the GitHub default after the first push.
+
 ## Rules
 
 - Default: plain git. Branches, commits, pushes, and undo go through `git`.
