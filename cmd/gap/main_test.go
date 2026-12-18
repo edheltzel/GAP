@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -186,6 +187,21 @@ func TestAdapt(t *testing.T) {
 	wrapped := adapt(source, true)
 	if wrapped != "---\nalwaysApply: true\n---\n\n"+payload {
 		t.Fatalf("cursor wrap drifted: %q", wrapped)
+	}
+}
+
+func TestPublishedPolicyLinksFollowDocsDir(t *testing.T) {
+	old := docsDir
+	docsDir = "/repo/global/docs/agents"
+	t.Cleanup(func() { docsDir = old })
+	raw := readString(t, filepath.Join("..", "..", "global", "AGENTS.md"))
+	link := regexp.MustCompile(`\]\((/[^)\s]+)\)`)
+	for _, cursor := range []bool{false, true} {
+		for _, m := range link.FindAllStringSubmatch(adapt(raw, cursor), -1) {
+			if !strings.HasPrefix(m[1], docsDir+"/") {
+				t.Errorf("cursor=%v: published link %s does not resolve through docsDir", cursor, m[1])
+			}
+		}
 	}
 }
 
