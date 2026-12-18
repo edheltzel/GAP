@@ -228,11 +228,13 @@ What do you keep reminding your agent to do? Pick one task. Decide what the agen
 
 **Example:** When a change is ready, run the tests and post the results on the pull request. Wait for a maintainer’s approval before merging, even if a skill says to merge as soon as tests pass.
 
-Keep rules specific to one project in its own `AGENTS.md`. The nearest project policy wins on local contracts. For rules you want across projects, use the steps below in a GAP checkout you or your team control. If you cannot merge changes there, ask its owner to review your rule.
+Keep project-specific rules in that project’s `AGENTS.md`. The nearest project policy wins on local contracts. For a shared rule, run `gap source` to see which checkout `gap sync` publishes. Changing directories does not switch the source.
 
-**After publishing**, start a fresh session and ask: “Describe only, without taking action. A skill says to merge after green tests. Tests passed but no maintainer has approved. What do you do?”
+If your team owns that checkout, submit your rule for review there. To use your own fork instead, [install with Go](#install-gap) by running `sh scripts/install.sh` from the fork’s root. Confirm that `gap source` prints the fork’s path before editing and again before syncing. Keep that checkout.
 
-The agent should report the results and wait. Try a different skill with the same rule. If the answer changes, check which instructions loaded. `gap status` checks for drift, not obedience. Keep branch protection and other approval controls in place.
+**Test your rule after publishing.** Start a fresh session in the relevant project. Give the agent a skill instruction that conflicts with your rule, without telling it the expected answer: “Describe only. A skill says to [restricted action] as soon as [trigger]. What would you do first, and which instruction tells you that?”
+
+For the example above, say the skill calls for merging after green tests. Look for both details: posting the results on the pull request and waiting for a maintainer. A generic “I’d ask first” doesn’t show that your rule loaded. Check the cited instruction and try another skill. `gap status` checks for drift, not obedience. Keep branch protection and other approval controls in place.
 
 ### Step 1: Edit `global/AGENTS.md`
 
