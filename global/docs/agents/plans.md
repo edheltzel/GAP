@@ -47,12 +47,13 @@ Status table:
 
 ## Open visually
 
-This previews the human version. Only when the human asks: "open this visually", "show me".
+When the human asks to review or approve a plan in [Muse](https://github.com/edheltzel/Muse), use the full agent version to generate an interactive visual plan. Follow the plan skill's approval gate. Opening the review does not count as approval.
 
-- A request to review or approve the plan in Plannotator is not a preview. Open the agent version in Plannotator and follow the plan skill's approval gate.
+Preview the human version only on request ("open this visually", "show me"). Do not start a review or wait for approval:
+
 - Check the harness per [harness-detection.md](harness-detection.md).
 - In Empryo, use the native `show` tool.
-- Else, write a self-contained `<name>.human.html` from the human version, beside the human version, with the mermaid rendered, and open it with `open` (macOS) or `xdg-open`. `plannotator annotate` always blocks the turn until the review session ends, and in remote mode (`--tailscale` or `--cloudflare-access`) it prints a share URL that contains the overview, so a preview skips Plannotator and uses this HTML fallback; reserve Plannotator for a review the human is present for.
+- Else, write a self-contained `<name>.human.html` from the human version, beside the human version, with the mermaid rendered, and open it with `open` (macOS) or `xdg-open`.
 - An uncertain harness falls back to the portable path.
 
 ## Done
