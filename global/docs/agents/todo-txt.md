@@ -5,7 +5,7 @@ Two kinds of list. A project's tasks live in `<repo root>/todo.txt`, with histor
 ## Rules
 
 - Use `tuxedo` only. Never `todo.sh` (its numbering differs), never the TUI, never hand-edit the file.
-- Since tuxedo 2026.12.1, an existing `./todo.txt` wins over `TODO_FILE` and `TODO_DIR`. Run each command in the target folder with both absolute paths: `(cd "<dir>" && TODO_FILE="<dir>/todo.txt" DONE_FILE="<dir>/done.txt" tuxedo --json ls)`. Use the [main checkout](vcs-project-wins.md) root for project tasks, never a linked worktree, and `$HOME` for personal or cross-project tasks.
+- Since tuxedo 2026.12.1, an existing `./todo.txt` wins over `TODO_FILE` and `TODO_DIR`. Set the command runner's working directory to the target folder, then run `env TODO_FILE="<dir>/todo.txt" DONE_FILE="<dir>/done.txt" tuxedo --json ls` with both paths absolute. Use the [main checkout](vcs-project-wins.md) root for project tasks, never a linked worktree, and `$HOME` for personal or cross-project tasks.
 - Do not enable `--search-up` or `search_parent_dirs`: a parent list can win if the target list is missing. Never pass only `TODO_DIR`. An exported `TODO_FILE` can override it, and `archive` can write to the wrong `done.txt`.
 - Pass `--json` before the command (`tuxedo --json ls`). Find a task by its `raw` text in `tuxedo --json ls`, mutate it by its `n`, and re-list before the next mutation. Numbers shift after `del`, `do`, and `archive`. Pass `-f` to `del`.
 - `<project>` is the lowercased basename of the repo root. Tag every task `+<project>` in both kinds of list.

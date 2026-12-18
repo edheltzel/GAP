@@ -195,7 +195,7 @@ func TestPublishedPolicyLinksFollowDocsDir(t *testing.T) {
 	docsDir = "/repo/global/docs/agents"
 	t.Cleanup(func() { docsDir = old })
 	raw := readString(t, filepath.Join("..", "..", "global", "AGENTS.md"))
-	link := regexp.MustCompile(`\]\(([^)\s]+)\)`)
+	link := regexp.MustCompile(`\]\(\s*<?([^)\s>]+)`)
 	sourceLinks := link.FindAllStringSubmatch(raw, -1)
 	if len(sourceLinks) == 0 {
 		t.Fatal("no policy routes found")
