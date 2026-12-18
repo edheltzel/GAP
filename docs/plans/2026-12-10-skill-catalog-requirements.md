@@ -45,7 +45,7 @@ A user can see which skills every package ships and installs, from the CLI and t
 - `gap update` that moves a pin prints the added and removed skills for that package.
 - A cache whose commit or tree no longer matches the lock reads as stale ("run gap sync"), never as current.
 - Opening the TUI calls no drift check; time from launch to a full Items view on BigMac (15 packages, 5 runs, median) is lower than before.
-- The Drift view runs only on demand; after a run, Items and `gap status` show its time and count. Proposed: `gap status` exits 1 on drift, stale or never-checked results and preserves other failures.
+- The Drift view runs only on demand; after a run, Items and `gap status` show its time and count. Proposed: where drift applies, `gap status` exits 1 on drift, stale or never-checked results and preserves other failures. A crew run without applicable checks still succeeds.
 - `gap dr` behaves exactly like `gap doctor`.
 
 ## Constraints

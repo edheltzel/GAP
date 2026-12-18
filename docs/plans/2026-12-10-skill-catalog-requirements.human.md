@@ -13,7 +13,7 @@
 
 **Next:** Add the doctor shortcut, refresh the catalog after state changes and connect the lists and TUI. All work is proposed.
 
-**Risks:** Flag incomplete updates and changed project markers. Missing or stale drift results fail status. Previews must not write the cache.
+**Risks:** Flag incomplete updates and changed project markers. Missing or stale drift results fail status only where drift applies. Previews must not write the cache.
 
 [Full requirements](2026-12-10-skill-catalog-requirements.md) | [Plan](2026-12-10-skill-catalog-plan.human.md)
 

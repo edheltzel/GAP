@@ -32,7 +32,7 @@ Build Items from registered rows plus the catalog. Load Projects from the same c
 
 Add a fourth tab after Projects. Only an explicit run starts the existing inventory checks with store caching and progress. Show drifted skills per package. Persist the last completed result with scope, snapshot identity, time and count. Show it in Items, Status and `gap status` without a new drift pass. Distinguish never checked, stale and zero drift. Test restart, cancellation and failure without losing the last good result. Keep live repair checks independent.
 
-Proposed status contract: test read-only `gap status` and AXI/JSON for `never_checked`, `stale` and `completed` with timestamp and count (null when absent). Exit 1 for unknown, stale or positive drift. Exit 0 only for a matching completed zero count and no other failures. Preserve unrelated status errors. Update the independent status claims in `site/src/pages/index.astro` alongside the command.
+Proposed status contract for profiles and selections where drift applies: test read-only `gap status` and AXI/JSON for `never_checked`, `stale` and `completed` with timestamp and count (null when absent). Exit 1 for unknown, stale or positive drift. Exit 0 only for a matching completed zero count and no other failures. When no drift checks apply, report `not_applicable` and preserve the existing exit status. Keep `TestCrewStatusSkipsRecall` passing (exit 0 without a drift result or Recall invocation). Preserve unrelated status errors. Update the independent status claims in `site/src/pages/index.astro` alongside the command.
 
 Compare median launch-to-populated-Items time before and after on BigMac with the same 15 packages and five runs per version. Require a lower median and no background drift.
 

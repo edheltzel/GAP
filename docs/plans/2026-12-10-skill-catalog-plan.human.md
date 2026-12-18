@@ -14,7 +14,7 @@
 
 **Next:** Start with the alias. Test first and ship each phase separately. Compare five launches per version on BigMac with 15 packages.
 
-**Risks:** Pins can move before installation. Recheck project markers. Treat stale or absent drift results as status failures.
+**Risks:** Pins can move before installation. Recheck project markers. Only require saved results where drift applies, not for crew with no checks.
 
 [Full plan](2026-12-10-skill-catalog-plan.md) | [Requirements](2026-12-10-skill-catalog-requirements.md)
 
