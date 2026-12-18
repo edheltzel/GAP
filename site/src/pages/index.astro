@@ -25,7 +25,7 @@ const screens = [
   { id: 'remove', image: removal, label: 'Remove', detail: 'Confirm before files move to backups.' },
 ];
 const nav = [
-  { href: '#how', label: 'How it works' },
+  { href: '#how', label: 'Policy vs. skills' },
   { href: '#packages', label: 'Packages' },
   { href: '#terminal', label: 'Terminal' },
   { href: '#safe', label: 'Guarantees' },
@@ -64,10 +64,10 @@ const around = (i: number) => ({
       <div class="hero__field dots dots-fade" aria-hidden="true"></div>
       <div class="copy">
         <p class="eyebrow">Global Agent Policies</p>
-        <h1 class="display-1">One set of rules.<br /><span class="l2">Every coding</span><br /><span class="l3">agent.</span></h1>
+        <h1 class="display-1">Teach your<br /><span class="l2">agent how</span><br /><span class="l3">you work.</span></h1>
         <p class="lede">
-          Write your policy once. <code>gap sync</code> copies it into the file each agent already reads, then
-          installs skills from locked packages and registers MCP servers.
+          A skill can teach an agent to send a client update. You decide who needs to review it first.
+          GAP shares those rules across your coding agents.
         </p>
       </div>
       <PolicyPress />
@@ -81,38 +81,66 @@ const around = (i: number) => ({
           Installs a checksum-verified release binary for macOS or Linux. No Go needed. See the <a href="/docs/#install-gap">installation requirements</a>.
         </p>
         <div class="hero__cta">
-          <a class="btn-primary" href="/docs/#install-gap">Read the docs</a>
-          <a class="btn" href="#how">How it works</a>
+          <a class="btn-primary" href="/docs/#write-your-first-rule">Write your first rule</a>
+          <a class="btn" href="/docs/#install-gap">Install GAP</a>
         </div>
       </div>
     </div>
 
-    <Section n="" id="how" title="Write it once. Every agent reads it." lede="One rules file, global/AGENTS.md. gap sync copies it into the file each agent already reads, copies skills from each package's locked commit, and registers the MCP servers its packages declare.">
+    <Section n="" id="how" title="When a skill conflicts with policy, policy wins." lede="A skill teaches the agent how to do a task. Policy tells it which steps matter to you and your company. Take the same skill: draft and send a client update.">
+      <ol class="cells cells--4">
+        <li class="cell">
+          <div class="cell__top"><span>01</span><span>Personal policy</span></div>
+          <h3>“Show me the draft first.”</h3>
+          <p>The agent drafts the update and asks for your approval. It waits before sending.</p>
+        </li>
+        <li class="cell">
+          <div class="cell__top"><span>02</span><span>Company policy</span></div>
+          <h3>“The account lead signs off.”</h3>
+          <p>The agent prepares the same draft for the account lead. Your own sign-off won’t do unless you’re the lead.</p>
+        </li>
+        <li class="cell">
+          <div class="cell__top"><span>03</span><span>Coding example</span></div>
+          <h3>“A maintainer must approve.”</h3>
+          <p>A skill says to merge when tests pass. The agent reports the green tests and leaves the pull request open for review.</p>
+        </li>
+        <li class="cell">
+          <div class="cell__top"><span>04</span><span>Your turn</span></div>
+          <h3>Where should your agent stop?</h3>
+          <p>Think of the last reminder you gave an agent. Write down what it can do alone, what it should show you and when it needs permission.</p>
+        </li>
+      </ol>
+      <div class="hero__cta">
+        <a class="btn" href="/docs/#write-your-first-rule">Try the rule template</a>
+      </div>
+    </Section>
+
+    <Section n="" id="setup" title="Give each agent the same rule." lede="GAP puts your policy in the files your coding agents already read. Keep approval controls such as branch protection in place. GAP shares instructions, but it can’t enforce them.">
       <ol class="cells cells--4">
         <li class="cell">
           <div class="cell__top"><span>01</span><span>Write</span></div>
-          <h3>Write the rules</h3>
-          <p>Edit <code>global/AGENTS.md</code>, merge it to <code>master</code>, and pull. <code>gap sync</code> only publishes merged rules.</p>
+          <h3>Choose the scope</h3>
+          <p>Put shared rules in <code>global/AGENTS.md</code>. Keep rules for a single project in that project’s <code>AGENTS.md</code>.</p>
         </li>
         <li class="cell">
-          <div class="cell__top"><span>02</span><span>Sync</span></div>
+          <div class="cell__top"><span>02</span><span>Review</span></div>
+          <h3>Merge the policy</h3>
+          <p>Have the owner of your GAP checkout merge the shared change to the primary branch. Pull the merged version.</p>
+        </li>
+        <li class="cell">
+          <div class="cell__top"><span>03</span><span>Sync</span></div>
           <h3>Run gap sync</h3>
-          <p>Copies your rules into every agent's file, copies skills from locked packages straight from git with no Node, and registers MCP servers through the Claude, Codex, and Pi CLIs.</p>
+          <p>Review the preview and choose what to publish. The press above shows where each agent gets its copy.</p>
         </li>
         <li class="cell">
-          <div class="cell__top"><span>03</span><span>Check</span></div>
-          <h3>Check status</h3>
-          <p><code>gap status</code> reports each package's locked version and any skill drift. It writes nothing and exits 1 on drift. <code>gap check</code> lists commits waiting on each ref. <code>gap doctor</code> checks the install.</p>
-        </li>
-        <li class="cell">
-          <div class="cell__top"><span>04</span><span>Update</span></div>
-          <h3>Update when you choose</h3>
-          <p><code>gap update</code> moves each package to its newest commit and keeps any skill you edited. <code>gap sync</code> never moves a lock.</p>
+          <div class="cell__top"><span>04</span><span>Test</span></div>
+          <h3>Ask what happens next</h3>
+          <p>In a fresh session, ask what the agent would do if tests passed but approval was missing. It should wait.</p>
         </li>
       </ol>
     </Section>
 
-    <Section n="" id="packages" title="Add any skill repo. Straight from git." lede="Any git repo with skill folders is a package; a gap-utility.toml adds commands, hooks, and MCP servers. Add it the way you add a lazy.nvim plugin.">
+    <Section n="" id="packages" title="Add skills when you need them." lede="A new skill can change how your agent prepares a pull request. Your review rule still applies. Install skills from Git and choose when to update them.">
       <span slot="aliases" id="utilities"><span id="utilities-title"></span></span>
       <ol class="cells cells--4">
         <li class="cell">
@@ -245,8 +273,8 @@ const around = (i: number) => ({
     </Section>
 
     <div class="column section">
-      <Closing line="One set of rules. Every coding agent.">
-        <a class="btn-primary btn-lg" href="/docs/">Read the docs</a>
+      <Closing line="What should your agent ask before doing?">
+        <a class="btn-primary btn-lg" href="/docs/#write-your-first-rule">Write your first rule</a>
       </Closing>
     </div>
   </main>
