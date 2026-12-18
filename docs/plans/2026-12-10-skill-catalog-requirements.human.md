@@ -13,14 +13,14 @@
 
 **Next:** Add the doctor shortcut, refresh the catalog after state changes and connect the lists and TUI. All work is proposed.
 
-**Risks:** Flag incomplete updates. Previews must not write the cache.
+**Risks:** Flag incomplete updates and changed project markers. Missing or stale drift results fail status. Previews must not write the cache.
 
 [Full requirements](2026-12-10-skill-catalog-requirements.md) | [Plan](2026-12-10-skill-catalog-plan.human.md)
 
 ## Todo
 
 (B) 2026-12-10 Alias gap doctor as gap dr +gap id:gap-doctor-alias note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
-(B) 2026-12-10 Cache scoped package skills after state changes +gap id:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
+(B) 2026-12-10 Cache scoped package skills after state changes +gap id:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md due:2026-12-10
 (B) 2026-12-10 Mark excluded skills available +gap id:gap-catalog-available dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
 (B) 2026-12-10 Show pin skill diffs on update and sync +gap id:gap-catalog-diff dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
 (B) 2026-12-10 List global packages and skills with -g and -s +gap id:gap-list-scope-skills dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md

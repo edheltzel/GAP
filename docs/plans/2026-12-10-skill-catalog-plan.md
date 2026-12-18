@@ -15,7 +15,7 @@ Add `dr` to `doctorCmd` in [cli.go](../../cmd/gap/cli.go). Test identical output
 Write a versioned `~/.gap/state/catalog.json` atomically under a writer lock. In a new catalog module, key entries by scope (global or canonical project root) and package ID. Record source, ref, commit, tree, effective selection fingerprint, timestamp and skills. Keep the shipped set separate from recorded installs:
 
 - Enumerate the full locked manifest or discovered skill set before filtering. Compare with [applyManifest and selectedEntries](../../cmd/gap/components.go) and installation records. Keep source name, renamed destination, paths, load scope, category when present and installed revision. Mark excluded skills `available`, not selected-but-missing skills. Preserve packages without skills.
-- Validate against current configuration and lock metadata only. Never fetch, verify stores or count drift on read. With no usable snapshot, show “not cached, run gap sync”. Label old rows stale with the same remedy. Do not substitute another project's rows.
+- Validate against configuration, lock metadata and current `when.files` match outcomes at the project root. Fingerprint those outcomes separately from installation records. Test creating and removing `astro.config.*` matches without changing config or lock: invalidate selection but retain recorded copies. Never fetch, verify stores or count drift on read. With no usable snapshot, show “not cached, run gap sync”. Label old rows stale with the same remedy. Do not substitute another project's rows.
 - Refresh after sync, update, self-update, add, remove, restore, pin and any other config, lock or installation mutation, including TUI edits. Reuse locally resolved data. Remove obsolete entries. Invalidate other affected scopes if they cannot be rebuilt. Preserve untouched scopes on partial sync. A pin without a local manifest leaves stale data, not invented installs.
 - For #255 directory apply, use actual managed outcomes, including adoption. Do not register external skills from their names. Discovery and dry runs leave bytes unchanged. With `--no-lock`, invalidate affected managed entries without touching locks. On partial failure keep the previous snapshot and flag affected entries stale separately. Test mixed success with a nonzero exit, failure before writes and interrupted publication.
 - Compare old and new shipped sets per package when update or sync observes a moved pin. Print additions and removals once, even when update calls sync. Keep the prior comparison baseline across pin-only refreshes until reported. Test a configuration-only change (no diff) and missing baseline (unknown, not all added).
@@ -32,6 +32,8 @@ Build Items from registered rows plus the catalog. Load Projects from the same c
 
 Add a fourth tab after Projects. Only an explicit run starts the existing inventory checks with store caching and progress. Show drifted skills per package. Persist the last completed result with scope, snapshot identity, time and count. Show it in Items, Status and `gap status` without a new drift pass. Distinguish never checked, stale and zero drift. Test restart, cancellation and failure without losing the last good result. Keep live repair checks independent.
 
+Proposed status contract: test read-only `gap status` and AXI/JSON for `never_checked`, `stale` and `completed` with timestamp and count (null when absent). Exit 1 for unknown, stale or positive drift. Exit 0 only for a matching completed zero count and no other failures. Preserve unrelated status errors. Update the independent status claims in `site/src/pages/index.astro` alongside the command.
+
 Compare median launch-to-populated-Items time before and after on BigMac with the same 15 packages and five runs per version. Require a lower median and no background drift.
 
 ## 5. Documentation and acceptance
@@ -41,7 +43,7 @@ Cross-check [README](../../README.md), [CLI guidance](../../cmd/gap/AGENTS.md), 
 ## Todo
 
 (B) 2026-12-10 Alias gap doctor as gap dr +gap id:gap-doctor-alias note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
-(B) 2026-12-10 Cache scoped package skills after state changes +gap id:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
+(B) 2026-12-10 Cache scoped package skills after state changes +gap id:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md due:2026-12-10
 (B) 2026-12-10 Mark excluded skills available +gap id:gap-catalog-available dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
 (B) 2026-12-10 Show pin skill diffs on update and sync +gap id:gap-catalog-diff dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
 (B) 2026-12-10 List global packages and skills with -g and -s +gap id:gap-list-scope-skills dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md

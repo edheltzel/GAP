@@ -45,12 +45,12 @@ A user can see which skills every package ships and installs, from the CLI and t
 - `gap update` that moves a pin prints the added and removed skills for that package.
 - A cache whose commit or tree no longer matches the lock reads as stale ("run gap sync"), never as current.
 - Opening the TUI calls no drift check; time from launch to a full Items view on BigMac (15 packages, 5 runs, median) is lower than before.
-- The Drift view runs only on demand; after a run, Items and `gap status` show its time and count.
+- The Drift view runs only on demand; after a run, Items and `gap status` show its time and count. Proposed: `gap status` exits 1 on drift, stale or never-checked results and preserves other failures.
 - `gap dr` behaves exactly like `gap doctor`.
 
 ## Constraints
 
-- Cache validity is tied to the package source, lock commit and tree, effective configuration and scope, including the project root.
+- Cache validity is tied to the package source, lock commit and tree, effective configuration and scope, including the project root and current `when.files` matches. A changed match affects eligibility, not recorded ownership.
 - Each phase is built test first and ships as its own PR.
 
 ## Decisions
@@ -62,7 +62,7 @@ A user can see which skills every package ships and installs, from the CLI and t
 ## Todo
 
 (B) 2026-12-10 Alias gap doctor as gap dr +gap id:gap-doctor-alias note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
-(B) 2026-12-10 Cache scoped package skills after state changes +gap id:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
+(B) 2026-12-10 Cache scoped package skills after state changes +gap id:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md due:2026-12-10
 (B) 2026-12-10 Mark excluded skills available +gap id:gap-catalog-available dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
 (B) 2026-12-10 Show pin skill diffs on update and sync +gap id:gap-catalog-diff dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
 (B) 2026-12-10 List global packages and skills with -g and -s +gap id:gap-list-scope-skills dep:gap-skill-catalog note:/Users/ed/Developer/Atlas/GAP/docs/plans/2026-12-10-skill-catalog-plan.md
