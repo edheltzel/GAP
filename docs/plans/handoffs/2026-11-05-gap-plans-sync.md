@@ -29,7 +29,6 @@ Add `--list-installed` to Echo's `scripts/install.sh` and tag a release. Then ru
 
 - `docs/plans/2026-10-20-gap-env-provisioner-plan.md`: status line, section 9, and its `## Todo`
 - `docs/plans/2026-10-22-gap-breadcrumb-ledger-plan.md`: status line, U2, and its `## Todo`
-- `regroup/2026-11-05-regroup-gap.md`: the snapshot this sync closes out
 - `todo.txt`: the project list
 
 ## Todo
