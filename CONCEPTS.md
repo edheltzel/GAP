@@ -1,6 +1,6 @@
 # Concepts
 
-Shared domain vocabulary for this project — entities, named processes, and status concepts with project-specific meaning. Seeded with core domain vocabulary, then accretes as ce-compound and ce-compound-refresh process learnings; direct edits are fine. Glossary only, not a spec or catch-all.
+A skill teaches an agent how to do a task. Policy sets the rules it must follow. **When a skill conflicts with policy, policy wins.** For example, a release skill can prepare a build, but it cannot grant permission to publish it.
 
 ## Environment
 
@@ -14,7 +14,7 @@ Agentic Development Environment. The whole working setup: harnesses, the skills 
 The app you work in, the way a text editor is the app. It loads skills, commands, and a model. It is not the model, and it is not the provider.
 
 ### Skill
-A folder with a `SKILL.md` that a harness can load, the way a plugin extends a text editor. A skill that is not installed does not exist. A skill is not a command.
+Reusable instructions for a task, such as preparing a release. A harness loads them from a folder containing `SKILL.md`. A skill is not a command and does not override policy.
 
 ### Command
 A slash-command file: a short saved invocation in a harness, the way a snippet is a saved edit. GAP copies each one into the command folder of every harness that loads them. It is not a skill.
@@ -28,7 +28,7 @@ Who serves a model, and who holds the account, quota, and auth for that call. On
 ## Policy
 
 ### Policy
-The rules GAP publishes into each harness's rules file (`AGENTS.md`, `CLAUDE.md`-style files), written once in `global/AGENTS.md`. It is one of the four things GAP manages, beside commands, skills, and packages.
+Rules you or your organization set for the work, such as who must approve a release. GAP publishes the shared rules from `global/AGENTS.md` into each supported harness’s instructions. Publishing a rule does not enforce it.
 
 ### GAP
 Global Agent Policies: the shared agent policy for coding agents. A nearer project policy wins on that project's local contracts. GAP is edited in one place and published outward. It is not a Stow package, and it is not a second full copy pasted into the home directory.

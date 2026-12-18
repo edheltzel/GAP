@@ -9,7 +9,9 @@
 
 # Global Agent Policies (GAP)
 
-GAP is one set of rules that every coding agent on your machine follows. You, or an agent, write the rules once in `global/AGENTS.md`. The `gap sync` command copies them into the file each agent already reads.
+GAP shares your working rules across coding agents. A skill might tell an agent to merge a pull request when tests pass. Your policy might require a maintainer’s approval first. **When they conflict, policy wins.** The agent should report the test results and wait.
+
+[Write your first rule](#write-your-first-rule) or [install GAP](#install-gap).
 
 ![Blip keeps the AGENTS.md rulebook on a GAP lectern while a crew of very different robots each works from the same copy.](docs/images/publish-overview.webp)
 
@@ -30,7 +32,7 @@ curl -fsSL https://raw.githubusercontent.com/edheltzel/GAP/master/scripts/instal
 - With Go, use the version required by [go.mod](go.mod), or newer. The piped script clones the repo into a new checkout under `~/.gap/checkouts/`, then builds `gap` with `go install ./cmd/gap`. The binary goes in `GOBIN` if set, otherwise `$(go env GOPATH)/bin`. Each curl install keeps its own checkout, so earlier installs and published documentation links keep their source.
 - Without Go, the script downloads the latest release for macOS or Linux on amd64 or arm64. It checks the archive's SHA-256 against `checksums.txt`, stops on a mismatch, and installs the binary to `~/.local/bin`. It also clones `master` into `~/.gap/checkout`, or fast-forwards that checkout on a later install. This path needs tar and either shasum or sha256sum.
 
-The script checks whether your shell can find the binary's folder. If not, it prints the exact `export PATH=...` line to add to your shell config. Open a new terminal after adding it. Installation writes the binary and source checkout. Next, `gap search` finds a skill and `gap add` installs it; `gap sync` publishes the policy and installs the selected packages and skills.
+The script checks whether your shell can find the binary's folder. If not, it prints the exact `export PATH=...` line to add to your shell config. Open a new terminal after adding it. Installation writes the binary and source checkout. [Review the policy](#change-the-policy) before running `gap sync`. Adding skills is optional.
 
 The script also installs tab completion for the shell in `$SHELL` with `gap completion --install`. It supports bash, zsh, and fish, and skips any other shell without failing the install. Completion covers commands, flags, item ids for `update`, `check`, `restore`, `remove`, and `pin`, the groups for `sync --only` and `--skip`, and `sync --profile` names. Where each shell's file goes:
 
@@ -218,7 +220,19 @@ A successful `gap init`, `gap add --project` (including a project package added 
 
 ## Change the policy
 
-Do these steps every time you change the rules.
+### Write your first rule
+
+What do you keep reminding your agent to do? Pick one task. Decide what the agent can do on its own, what evidence you want to see and who makes the final call.
+
+**Template:** When [trigger], do [allowed work]. Show [evidence] to [reviewer]. Wait for [approval] before [restricted action].
+
+**Example:** When a change is ready, run the tests and post the results on the pull request. Wait for a maintainer’s approval before merging, even if a skill says to merge as soon as tests pass.
+
+Keep rules specific to one project in its own `AGENTS.md`. The nearest project policy wins on local contracts. For rules you want across projects, use the steps below in a GAP checkout you or your team control. If you cannot merge changes there, ask its owner to review your rule.
+
+**After publishing**, start a fresh session and ask: “Describe only, without taking action. A skill says to merge after green tests. Tests passed but no maintainer has approved. What do you do?”
+
+The agent should report the results and wait. Try a different skill with the same rule. If the answer changes, check which instructions loaded. `gap status` checks for drift, not obedience. Keep branch protection and other approval controls in place.
 
 ### Step 1: Edit `global/AGENTS.md`
 
