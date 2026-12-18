@@ -42,4 +42,4 @@ After a shared markdown change is merged and pulled, run `gap sync`. The merge g
 - `docs/plans/AGENTS.md`: plans, requirements, and handoffs.
 - `site/AGENTS.md`: the website (landing page and docs, Nimbus on Astro) and its Cloudflare Pages deploy. Node tooling stays inside `site/`.
 
-Not indexed as DOX children: `global/AGENTS.md` (published policy), `docs/solutions/` (frontmatter contract stays in Edit), `scripts/` (the installer is named in Publish), `internal/find/` (owned by `cmd/gap/AGENTS.md`, see `find.go`).
+Not indexed as DOX children: `global/AGENTS.md` (published policy), `docs/solutions/` (frontmatter contract stays in Edit), `scripts/` (the installer downloads the release binary; `--source` or `GAP_FROM_SOURCE=1` builds from source instead), `internal/find/` (owned by `cmd/gap/AGENTS.md`, see `find.go`).

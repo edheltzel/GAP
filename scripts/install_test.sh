@@ -26,6 +26,7 @@ echo "package main" > "$src/cmd/gap/main.go"
 g init --quiet "$src"
 g -C "$src" add -A
 g -C "$src" commit --quiet -m one
+g -C "$src" tag v0.10.0
 
 rel="$work/release"
 mkdir -p "$rel/stage"
@@ -58,7 +59,7 @@ fi
 
 tools="$work/tools"
 mkdir -p "$tools"
-for tool in awk chmod cp git gzip mkdir mktemp mv rm sh tar uname; do
+for tool in awk chmod cp dirname git gzip mkdir mktemp mv rm sh tar uname; do
 	ln -s "$(command -v "$tool")" "$tools/$tool"
 done
 if command -v shasum >/dev/null 2>&1; then
@@ -82,8 +83,8 @@ run_install() {
 	env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh \
 		XDG_DATA_HOME="$work/home/.local/share" XDG_CONFIG_HOME="$work/home/.config" \
 		GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$src.insteadOf" \
-		GIT_CONFIG_VALUE_0="$release_repo" PATH="$tools" \
-		sh "$installer" > "$work/out" 2>&1
+		GIT_CONFIG_VALUE_0="$release_repo" PATH="${install_path:-$tools}" \
+		sh "$installer" "$@" > "$work/out" 2>&1
 }
 
 mkdir -p "$work/home"
@@ -109,6 +110,23 @@ if [ -f "$work/home/.gap/checkout/global/AGENTS.md" ] && [ "$(git -C "$work/home
 if git -C "$work/home/.gap/checkout" rev-parse --verify --quiet refs/remotes/origin/HEAD >/dev/null; then pass "origin/HEAD set"; else fail "origin/HEAD set"; fi
 if grep -q 'export PATH=' "$work/out"; then pass "PATH hint printed"; else fail "PATH hint printed"; cat "$work/out"; fi
 
+old="$work/home/go/bin"
+new="$work/home/.local/bin"
+mkdir -p "$old"
+printf '#!/bin/sh\necho old\n' > "$old/gap"
+chmod 755 "$old/gap"
+if install_path="$tools:$old:$new" run_install && grep -Fq "$old/gap" "$work/out" && grep -q 'export PATH=' "$work/out" && [ "$("$old/gap")" = old ]; then
+	pass "warns about an earlier Go binary without replacing it"
+else
+	fail "shadowed release"; cat "$work/out"
+fi
+if install_path="$tools:$new:$old" run_install && grep -q 'Your shell can find it' "$work/out"; then
+	pass "release first on PATH"
+else
+	fail "release first on PATH"; cat "$work/out"
+fi
+
+unset install_path
 echo two > "$src/global/AGENTS.md"
 g -C "$src" commit --quiet -am two
 if run_install && [ "$(cat "$work/home/.gap/checkout/global/AGENTS.md")" = two ]; then pass "rerun fast-forwards checkout"; else fail "rerun fast-forwards checkout"; cat "$work/out"; fi
@@ -169,6 +187,94 @@ TLDR
 	if run_install && [ "$(cat "$page")" = "# my gap notes" ] && grep -q "could not be verified as written by gap; kept it" "$work/out"; then pass "real gap keeps a hand-edited tldr page and says so"; else fail "real gap keeps a hand-edited tldr page and says so"; cat "$work/out"; fi
 	if [ "$(head -n 1 "$work/home/.local/share/man/man1/gap.1" | cut -c1-10)" = ".TH GAP 1 " ]; then pass "real gap installs its manual"; else fail "real gap installs its manual"; cat "$work/out"; fi
 	rm -f "$tools/tldr"
+fi
+
+rm -rf "$work/home" "$work/go"
+mkdir -p "$work/home" "$work/go/bin"
+cat > "$work/go/bin/go" <<'GO'
+#!/bin/sh
+echo "$*" >> "$HOME/go.log"
+case "$1" in
+env) echo "$GO_ENV_OUT" ;;
+version) echo "$GO_VERSION_OUT" ;;
+*) exit 0 ;;
+esac
+GO
+chmod 755 "$work/go/bin/go"
+tools_go="$work/tools-go"
+rm -rf "$tools_go"
+mkdir -p "$tools_go"
+for tool in "$tools"/*; do ln -s "$tool" "$tools_go/$(basename "$tool")"; done
+ln -sf "$work/go/bin/go" "$tools_go/go"
+
+touch "$work/home/go.log"
+if env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh PATH="$tools_go" \
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$src.insteadOf" GIT_CONFIG_VALUE_0="$release_repo" \
+	sh "$installer" > "$work/out" 2>&1 && ! grep -q '^install ' "$work/home/go.log" && [ -x "$work/home/.local/bin/gap" ]; then
+	pass "go present still installs the release"
+else
+	fail "go present still installs the release"; cat "$work/out"; cat "$work/home/go.log" 2>/dev/null
+fi
+
+rm -rf "$work/home"
+mkdir -p "$work/home"
+if env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh PATH="$tools_go" \
+	GO_ENV_OUT="$work/home/gopath/bin" GO_VERSION_OUT="go version go1.26.7 darwin/arm64" \
+	sh "$installer" --source > "$work/out" 2>&1 && grep -q '^install ./cmd/gap$' "$work/home/go.log"; then
+	pass "--source builds from source"
+else
+	fail "--source builds from source"; cat "$work/out"; cat "$work/home/go.log" 2>/dev/null
+fi
+
+rm -rf "$work/home"
+mkdir -p "$work/home"
+if env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh PATH="$tools_go" \
+	GAP_FROM_SOURCE=1 GO_ENV_OUT="$work/home/gopath/bin" GO_VERSION_OUT="go version go1.26.7 darwin/arm64" \
+	sh "$installer" > "$work/out" 2>&1 && grep -q '^install ./cmd/gap$' "$work/home/go.log"; then
+	pass "GAP_FROM_SOURCE=1 builds from source"
+else
+	fail "GAP_FROM_SOURCE=1 builds from source"; cat "$work/out"; cat "$work/home/go.log" 2>/dev/null
+fi
+
+rm -rf "$work/home"
+mkdir -p "$work/home"
+if env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh PATH="$tools_go" \
+	GO_ENV_OUT="$work/home/gopath/bin" GO_VERSION_OUT="go version go1.26.7 darwin/arm64" \
+	GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$src.insteadOf" GIT_CONFIG_VALUE_0="$release_repo" \
+	sh -s -- --source < "$installer" > "$work/out" 2>&1 && grep -q '^install ./cmd/gap$' "$work/home/go.log"; then
+	pass "sh -s -- --source builds from source"
+else
+	fail "sh -s -- --source builds from source"; cat "$work/out"; cat "$work/home/go.log" 2>/dev/null
+fi
+
+if git -C "$work"/home/.gap/checkouts/gap.* describe --tags --match v0.10.0 >/dev/null; then
+	pass "source checkout retains the previous release"
+else
+	fail "source checkout lacks release history"
+fi
+
+if git -C "$(ls -d "$work"/home/.gap/checkouts/gap.* | head -n 1)" rev-parse --verify --quiet refs/remotes/origin/HEAD >/dev/null; then pass "source checkout has origin/HEAD set"; else fail "source checkout has origin/HEAD set"; fi
+
+rm -rf "$work/home"
+mkdir -p "$work/home"
+if env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh PATH="$tools" \
+	sh "$installer" --source > "$work/out" 2>&1; then
+	fail "source without go refuses"
+elif grep -q "Go is not installed" "$work/out" && [ ! -e "$work/home/.local/bin/gap" ] && [ ! -d "$work/home/.gap/checkouts" ]; then
+	pass "source without go refuses"
+else
+	fail "source without go refuses"; cat "$work/out"
+fi
+
+rm -rf "$work/home"
+mkdir -p "$work/home"
+if env HOME="$work/home" RELEASE_FIXTURE="$rel" TMPDIR="$work/tmp" SHELL=/bin/zsh PATH="$tools_go" \
+	GO_VERSION_OUT="go version go1.25.0 darwin/arm64" sh "$installer" --source > "$work/out" 2>&1; then
+	fail "source with old go refuses"
+elif grep -q "go 1.26.7" "$work/out" && [ ! -e "$work/home/.local/bin/gap" ]; then
+	pass "source with old go refuses"
+else
+	fail "source with old go refuses"; cat "$work/out"
 fi
 
 if [ "$fails" -ne 0 ]; then

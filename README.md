@@ -16,7 +16,7 @@ GAP is one set of rules that every coding agent on your machine follows. You, or
 ## Before you start
 
 - macOS or Linux. `gap` builds on Windows, but its harness paths and tests are not checked there.
-- git and curl on your `PATH`. Go is optional; the installer can download a release binary.
+- git, curl, and tar on your `PATH`, plus shasum or sha256sum to check the download. The installer downloads a release binary; Go is only needed to build from source.
 - On macOS and Linux, package and configuration changes from the CLI, TUI, and MCP server share one lock per home. A change that reaches a busy home lock waits up to three seconds, then stops without writing if the lock is still held. The MCP server rejects a second mutation immediately if its own mutation slot is occupied. In either case, retry after the first change finishes.
 
 ## Install `gap`
@@ -25,10 +25,7 @@ GAP is one set of rules that every coding agent on your machine follows. You, or
 curl -fsSL https://raw.githubusercontent.com/edheltzel/GAP/master/scripts/install.sh | sh
 ```
 
-`curl` downloads `scripts/install.sh` from the `master` branch of `github.com/edheltzel/GAP`. The script chooses an installation path based on whether `go` is on your `PATH`:
-
-- With Go, use the version required by [go.mod](go.mod), or newer. The piped script clones the repo into a new checkout under `~/.gap/checkouts/`, then builds `gap` with `go install ./cmd/gap`. The binary goes in `GOBIN` if set, otherwise `$(go env GOPATH)/bin`. Each curl install keeps its own checkout, so earlier installs and published documentation links keep their source.
-- Without Go, the script downloads the latest release for macOS or Linux on amd64 or arm64. It checks the archive's SHA-256 against `checksums.txt`, stops on a mismatch, and installs the binary to `~/.local/bin`. It also clones `master` into `~/.gap/checkout`, or fast-forwards that checkout on a later install. This path needs tar and either shasum or sha256sum.
+`curl` downloads `scripts/install.sh` from the `master` branch of `github.com/edheltzel/GAP`. Everyone gets the same thing: the latest release binary for macOS or Linux on amd64 or arm64, whether or not Go is installed. The script checks the archive's SHA-256 against `checksums.txt`, stops on a mismatch, and installs the binary to `~/.local/bin`. It also clones `master` into `~/.gap/checkout`, or fast-forwards that checkout on a later install. `sh scripts/install.sh` from a clone installs the same release binary.
 
 The script checks whether your shell can find the binary's folder. If not, it prints the exact `export PATH=...` line to add to your shell config. Open a new terminal after adding it. Installation writes the binary and source checkout. Next, `gap search` finds a skill and `gap add` installs it; `gap sync` publishes the policy and installs the selected packages and skills.
 
@@ -44,7 +41,15 @@ The script also installs tab completion for the shell in `$SHELL` with `gap comp
 
 The script also installs the manual to `share/man/man1/gap.1` next to the binary's folder, so `man gap` works. If `man` cannot find it, the script prints the `export MANPATH=...` line to add. When tealdeer is installed, it also writes [docs/tldr/gap.md](docs/tldr/gap.md) to tealdeer's custom pages folder (`gap.page` before tealdeer 1.7, `gap.page.md` after), so `tldr gap` works; a tealdeer that never downloaded its cache needs `tldr --update` once first, and gap says so. Other tldr clients get no page until it is in tldr-pages; `gap tldr` prints it. `gap self-update` installs or refreshes both; after a plain `go install`, run `gap man --install` and `gap tldr --install`. `gap help concepts` explains the terms gap uses, and `gap <command> --help` shows each command's flags and examples.
 
-Already have the repo checked out? With Go available, `sh scripts/install.sh` from its root builds that copy instead of cloning, including when stdin is redirected. Keep that checkout too.
+If an older `gap` comes first on `PATH`, the installer names it and leaves it alone. Put `~/.local/bin` first to use the release, then check `gap --version` in a new terminal.
+
+Building from source is for contributors. It needs Go 1.26.7 or newer (the version [go.mod](go.mod) declares), git, and macOS or Linux. Pass `--source`, which also works through the pipe as `sh -s -- --source`, or set `GAP_FROM_SOURCE=1`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/edheltzel/GAP/master/scripts/install.sh | sh -s -- --source
+```
+
+The piped script clones the repo into a new checkout under `~/.gap/checkouts/`, then builds `gap` with `go install ./cmd/gap`. The binary goes in `GOBIN` if set, otherwise `$(go env GOPATH)/bin`. Each source install keeps its own checkout, so earlier installs and published documentation links keep their source. `sh scripts/install.sh --source` from a checkout builds that copy instead of cloning. Without Go, or with a Go older than 1.26.7, the script stops and says what to install.
 
 Then publish:
 
@@ -95,7 +100,7 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap init [--adopt] [dir]` | Create project configuration and a policy pointer; `--adopt` reports and preserves existing project files |
 | `gap self-update` | Update the `gap` program itself: rebuild from its clone (source builds) or download the latest release (release builds). Moves no package. See [Update vs self-update](#update-vs-self-update) |
 | `gap completion [bash\|zsh\|fish] [--install]` | Print the shell's completion script, or with `--install` write it where that shell loads it. The shell defaults to `$SHELL`. See [Install `gap`](#install-gap) |
-| `gap --version` | Show the CLI version; release binaries report the tagged release version |
+| `gap --version` | Show the CLI version as `gap v0.10.0`. A source build adds the commit it was built from, as `gap v0.10.0 (devel+3c7875f)`, with `-dirty` when the checkout had uncommitted changes |
 | `go test ./...` | Run the self-test against throwaway folders |
 
 Use `gap --help` or `gap <command> --help` for usage and flags. Help and terminal reports use GAP's light or dark palette; status, list, and search show framed tables with totals. Git ref lookups and store fetching show spinners on terminal stderr. On a terminal, `gap sync` and `gap update` render a live inline Bubble Tea v2 progress view on stderr: a step checklist (completed steps with durations such as `✓ do-skills  1.3s`, the active step with a MiniDot spinner, current item such as `42/156 do-commit`, and live git/fetch detail, plus upcoming planned steps) above a gradient progress bar showing percent, steps done, ticking elapsed time, and estimated time left. Terminal report lines print above the live view, interactive prompts and package hooks pause and resume the view cleanly, and nothing is drawn when output is redirected or `TERM=dumb`; long lines truncate to the terminal width. Set `NO_COLOR=1` or `TERM=dumb` to suppress report colors and spinners while keeping terminal layouts. Redirected reports use plain text. Add, update, restore, pin, remove, and uninstall outcome lines also appear when redirected.
@@ -139,8 +144,8 @@ They are different commands that update different things.
 
 `gap self-update` works one of two ways, depending on how `gap` was installed:
 
-- **Source build**: you cloned this repo and built `gap` from that clone, with the installer and Go or with `go install ./cmd/gap`. Self-update fetches `origin`'s primary branch (`master`), builds that commit with `go build` from a clean copy so local files never reach the binary, then fast-forwards the clone and replaces the running binary. The rebuilt binary records that clone's path and keeps using it, so keep the clone; once recorded, that clone must stay usable. A binary with no recorded clone uses the folder it was built from only when it knows that folder's absolute path and finds `global/AGENTS.md` there; otherwise it falls back to `~/.gap/checkout`.
-- **Release build**: installed from a GitHub release by the installer without Go. Self-update downloads the latest release for this OS and architecture, checks it against `checksums.txt`, fast-forwards `~/.gap/checkout`, and replaces the running binary. It never moves to an older release.
+- **Source build**: you built `gap` from a clone, with `scripts/install.sh --source` or `go install ./cmd/gap`. Self-update fetches `origin`'s primary branch (`master`), builds that commit with `go build` from a clean copy so local files never reach the binary, then fast-forwards the clone and replaces the running binary. The rebuilt binary records that clone's path and keeps using it, so keep the clone; once recorded, that clone must stay usable. A binary with no recorded clone uses the folder it was built from only when it knows that folder's absolute path and finds `global/AGENTS.md` there; otherwise it falls back to `~/.gap/checkout`.
+- **Release build**: installed from a GitHub release, which is what the installer does unless you ask for `--source`. Self-update downloads the latest release for this OS and architecture, checks it against `checksums.txt`, fast-forwards `~/.gap/checkout`, and replaces the running binary. It never moves to an older release.
 
 Either way the clone must stay clean and on the primary branch that `origin/HEAD` names (`master` here). Self-update refuses, before the checked-out commit or the binary changes, when the clone is on another branch, has uncommitted changes to tracked files, has commits that are not on `origin`, or has no `origin/HEAD`; its fetch may already have written fetch metadata such as `FETCH_HEAD`, but the primary tracking ref advances only after the clone fast-forwards. A failed build, download, or fast-forward (for example, one that would overwrite an ignored local file) leaves the clone and the binary as they were. Run `gap sync` afterwards to publish what the clone brought in.
 

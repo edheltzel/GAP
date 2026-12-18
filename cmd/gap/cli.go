@@ -17,9 +17,10 @@ import (
 
 	"charm.land/fang/v2"
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/module"
+	"golang.org/x/mod/semver"
 )
 
-// version is set by the release build (-X main.version). Empty means a source build, where fang reads the module version.
 var version string
 
 func main() {
@@ -68,11 +69,15 @@ func fangOptions(root *cobra.Command) []fang.Option {
 }
 
 func displayVersion() string {
-	if version != "" {
-		return version
+	info, _ := debug.ReadBuildInfo()
+	return versionFrom(version, info)
+}
+
+func versionFrom(release string, info *debug.BuildInfo) string {
+	if release != "" {
+		return canonicalVersion(release)
 	}
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
+	if info == nil {
 		return ""
 	}
 	revision, dirty := "", false
@@ -84,14 +89,32 @@ func displayVersion() string {
 			dirty = s.Value == "true"
 		}
 	}
-	if revision == "" {
-		return ""
+	marker := ""
+	if revision != "" {
+		marker = "devel+" + revision[:min(7, len(revision))]
+		if dirty {
+			marker += "-dirty"
+		}
 	}
-	v := "devel+" + revision[:min(7, len(revision))]
-	if dirty {
-		v += "-dirty"
+	if base := baseRelease(info.Main.Version); base != "" {
+		if marker == "" {
+			return base
+		}
+		return base + " (" + marker + ")"
 	}
-	return v
+	return marker
+}
+
+func baseRelease(v string) string {
+	v = strings.TrimSuffix(v, "+dirty")
+	if module.IsPseudoVersion(v) {
+		base, err := module.PseudoVersionBase(v)
+		if err != nil {
+			return ""
+		}
+		return base
+	}
+	return semver.Canonical(v)
 }
 
 type argError struct {
@@ -229,6 +252,7 @@ gap reindex rebuilds the local index that gap find searches.`,
 			}
 		}
 	}
+	root.SetVersionTemplate("{{.Name}} {{.Version}}\n")
 	return root
 }
 
