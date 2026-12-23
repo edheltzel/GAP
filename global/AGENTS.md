@@ -32,6 +32,7 @@ Read the root and each applicable `AGENTS.md` in this session. Update the owning
 ## Git and reviews
 
 - Use [plain Git and worktrees](docs/agents/vcs-project-wins.md) unless the project specifies otherwise. New repositories always default to `master`.
+- Before any PR or MR is raised, whatever the size, get an [adversarial review from a different model family or provider](docs/agents/verification.md). No qualifying reviewer: stop and ask the human.
 - Every PR or MR body follows [the GAP template and checks](docs/agents/pr-bodies.md) via `do-pr-description`, overriding other skills' formats.
 
 ## Project records
