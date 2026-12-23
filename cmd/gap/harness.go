@@ -125,11 +125,11 @@ func gapHarnessReport(ctx context.Context, home, repoRoot string) []harnessState
 }
 
 func harnessReportWith(home, repoRoot string, read func(string) ([]byte, error)) []harnessState {
-	raw, err := read(filepath.Join(repoRoot, "global", "AGENTS.md"))
+	policy, err := effectivePolicy(func(rel string) ([]byte, error) { return read(filepath.Join(repoRoot, filepath.FromSlash(rel))) }, filepath.Join(repoRoot, "global", "docs", "agents"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	payload := adaptDocs(string(raw), filepath.Join(repoRoot, "global", "docs", "agents"), false)
+	payload := policy.body
 	states := make([]harnessState, 0, len(harnesses))
 	for _, h := range harnesses {
 		s := harnessState{name: h.name}

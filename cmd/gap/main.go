@@ -103,7 +103,7 @@ func syncAll(opts syncOptions) error {
 		return errors.New(refusal)
 	}
 
-	raw, err := os.ReadFile(filepath.Join(repoRoot, "global", "AGENTS.md"))
+	policy, err := effectivePolicy(repoReader(repoRoot), docsDir)
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ func syncAll(opts syncOptions) error {
 		codexWrote := false
 		for i, c := range dests {
 			bar.item(i+1, policyTotal, tildePath(c.dest))
-			wrote, err := publishPolicy(string(raw), c.dest, c.cursor, ledger, ledgerPath, true, home)
+			wrote, err := publishPolicy(policy.body, c.dest, c.cursor, ledger, ledgerPath, true, home)
 			if err != nil {
 				return err
 			}
@@ -207,7 +207,7 @@ func syncAll(opts syncOptions) error {
 			policyOK = false
 		}
 
-		payload := adapt(string(raw), false)
+		payload := policy.body
 		// Cleanup runs before this run's hook install, so a hook added just now (not yet trusted in /hooks) never counts.
 		if opts.RemoveLegacy {
 			if !codexWrote {
@@ -694,21 +694,6 @@ const (
 	gapEnd      = "<!-- gap:end -->"
 	cursorFront = "---\nalwaysApply: true\n---\n\n"
 )
-
-func adapt(source string, cursor bool) string {
-	return adaptDocs(source, docsDir, cursor)
-}
-
-func adaptDocs(source, docs string, cursor bool) string {
-	text := strings.ReplaceAll(source, "](docs/agents/", "]("+docs+"/")
-	if !strings.HasSuffix(text, "\n") {
-		text += "\n"
-	}
-	if cursor {
-		return cursorFront + text
-	}
-	return text
-}
 
 func digest(text string) string {
 	sum := sha256.Sum256([]byte(text))
@@ -1715,10 +1700,10 @@ func publish(payload, dest string, ledger map[string]string, ledgerFile string, 
 	return true, nil
 }
 
-func publishPolicy(source, dest string, cursor bool, ledger map[string]string, ledgerFile string, allowPrompt bool, backupRoot string) (bool, error) {
+// publishPolicy writes body, built by effectivePolicy, into one harness file.
+func publishPolicy(body, dest string, cursor bool, ledger map[string]string, ledgerFile string, allowPrompt bool, backupRoot string) (bool, error) {
 	removeLegacyRecovery(dest, backupRoot)
-	body := adapt(source, false)
-	unmarked := adapt(source, cursor)
+	unmarked := policyFor(body, cursor)
 	var existing, linkTarget string
 	exists, symlink := false, false
 	info, err := os.Lstat(dest)
