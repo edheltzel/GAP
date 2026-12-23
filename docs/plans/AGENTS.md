@@ -7,7 +7,7 @@ Implementation plans, requirements, and handoffs for this repo. One plan file is
 ## Ownership
 
 - Plans and requirements live in `docs/plans/` as dated Markdown.
-- Handoffs live in `docs/plans/handoffs/`. That is the handoff location for this repo.
+- Handoffs live in `docs/plans/handoffs/`. That is the handoff location for this repo. The folder is git-ignored: handoffs are local, never committed.
 - `docs/solutions/` is not a plan. Its frontmatter contract stays in the root `AGENTS.md`.
 
 ## Local Contracts
