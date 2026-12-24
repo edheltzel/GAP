@@ -127,6 +127,8 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/ad.md.example":   "name = mark\n",
 		"policy/docs/ai.md.example":   "see `$()/Users/owner`\n",
 		"policy/docs/al.md.example":   "Edit `~/.config/gap/policy;/Users/root/private`.\n",
+		"policy/docs/ap.md.example":   "see _/root/private_ now\n",
+		"policy/docs/aq.md.example":   "see __/root/private__ now\n",
 		"policy/docs/am.md.example":   "Edit `$(git rev-parse --git-common-dir)/info/exclude;/Users/root/private`.\n",
 		"policy/docs/an.md.example":   "Edit `$(git rev-parse --git-common-dir)/../../../../Users/root/private`.\n",
 		"policy/docs/ao.md.example":   "Edit `<repo>/todo.txt;/Users/root/private`.\n",
