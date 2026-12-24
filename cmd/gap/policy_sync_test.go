@@ -287,3 +287,91 @@ func TestPolicyOptOutRemovesPublishedPersonalCommands(t *testing.T) {
 		})
 	}
 }
+
+func optOutFixture(t *testing.T) (home, personal string) {
+	t.Helper()
+	home, _ = policySyncFixture(t)
+	personal = filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(personal, "commands", "mine.md"), "my command\n")
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("personal sync exit %d", code)
+	}
+	return home, personal
+}
+
+// Opting out never deletes through a redirected parent: the user's own command behind it survives.
+func TestPolicyOptOutKeepsFilesBehindASymlinkedParent(t *testing.T) {
+	home, personal := optOutFixture(t)
+	dir := filepath.Join(home, ".claude", "commands")
+	if err := os.Rename(dir, dir+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(personal, "commands"), dir); err != nil {
+		t.Fatal(err)
+	}
+	if code := syncPolicy(t, "--no-overlay"); code != 0 {
+		t.Fatalf("opt-out exit %d", code)
+	}
+	if got := readString(t, filepath.Join(personal, "commands", "mine.md")); got != "my command\n" {
+		t.Fatalf("the user's own command was deleted through a linked parent: %q", got)
+	}
+}
+
+// Opting out never deletes a link the user put where GAP's copy was.
+func TestPolicyOptOutKeepsAReplacementLink(t *testing.T) {
+	home, personal := optOutFixture(t)
+	dest := filepath.Join(home, ".claude", "commands", "mine.md")
+	if err := os.Remove(dest); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(personal, "commands", "mine.md"), dest); err != nil {
+		t.Fatal(err)
+	}
+	if code := syncPolicy(t, "--no-overlay"); code != 0 {
+		t.Fatalf("opt-out exit %d", code)
+	}
+	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the user's link was removed: %v", err)
+	}
+}
+
+// A case-only rename of a personal command keeps the renamed copies published. On a case-insensitive volume
+// the old spelling is the same file, so nothing is deleted; on a case-sensitive one the old copies go.
+func TestPolicyCaseOnlyRenameKeepsPublishedCopies(t *testing.T) {
+	home, personal := optOutFixture(t)
+	old := filepath.Join(personal, "commands", "mine.md")
+	a, errA := os.Stat(old)
+	b, errB := os.Stat(filepath.Join(personal, "commands", "MINE.md"))
+	insensitive := errA == nil && errB == nil && os.SameFile(a, b)
+	if err := os.Rename(old, filepath.Join(personal, "commands", "Mine.md")); err != nil {
+		t.Fatal(err)
+	}
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("sync after the rename exit %d", code)
+	}
+	ledger, err := readLedger(filepath.Join(home, ".gap", "published.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dest := range commandDests(home, "Mine.md") {
+		if got, err := os.ReadFile(dest); err != nil || string(got) != "my command\n" {
+			t.Errorf("published copy %s is gone after a case-only rename: %v", dest, err)
+		}
+		if _, ok := ledger[dest]; !ok {
+			t.Errorf("published.json lost %s", dest)
+		}
+	}
+	for _, dest := range commandDests(home, "mine.md") {
+		if _, ok := ledger[ledgerPersonalCommand+dest]; ok {
+			t.Errorf("published.json still records the old spelling %s", dest)
+		}
+		if insensitive {
+			continue
+		}
+		if _, err := os.Lstat(dest); !os.IsNotExist(err) {
+			t.Errorf("the old spelling %s is still published on a case-sensitive volume", dest)
+		}
+	}
+	t.Logf("case-insensitive volume: %v", insensitive)
+}

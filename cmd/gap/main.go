@@ -455,14 +455,21 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 		personalOnly := !slices.Contains(global, c.name)
 		for _, dest := range commandDests(home, c.name) {
 			keep[dest] = true
-			if personalOnly {
-				ledger[ledgerPersonalCommand+dest] = digest(string(c.body))
-			}
 			wrote, err := publish(string(c.body), dest, ledger, ledgerPath, true, home)
 			if err != nil {
 				return false, err
 			}
-			if !wrote {
+			switch {
+			case wrote && personalOnly:
+				record, err := personalCopyRecord(dest, string(c.body))
+				if err != nil {
+					return false, err
+				}
+				ledger[ledgerPersonalCommand+dest] = record
+				if err := writeLedger(ledgerPath, ledger); err != nil {
+					return false, err
+				}
+			case !wrote:
 				ok = false
 				if personalOnly && ledger[dest] != digest(string(c.body)) {
 					delete(ledger, ledgerPersonalCommand+dest)
@@ -470,7 +477,7 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 			}
 		}
 	}
-	return ok, retirePersonalCommands(ledger, ledgerPath, keep)
+	return ok, retirePersonalCommands(ledger, ledgerPath, keep, filepath.Join(personal.dir, "commands"))
 }
 
 func globalCommandNames(repoRoot string) ([]string, error) {
