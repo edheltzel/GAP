@@ -738,3 +738,33 @@ func TestLocalCommandKeyAsksTheFilesystem(t *testing.T) {
 		t.Fatalf("the probe left files behind: %v %v", entries, err)
 	}
 }
+
+// A folder the probe cannot write keeps exact names: publishing cannot write there either, so no two names can
+// collide in it.
+func TestLocalCommandKeyKeepsExactNamesInUnwritableFolders(t *testing.T) {
+	home := t.TempDir()
+	var dirs []string
+	for _, dest := range commandDests(home, "x.md") {
+		dir := filepath.Dir(dest)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		dirs = append(dirs, dir)
+	}
+	for _, d := range dirs {
+		if err := os.Chmod(d, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, d := range dirs {
+			os.Chmod(d, 0o755)
+		}
+	})
+	if _, ok := probeCaseInsensitive(dirs[0]); ok {
+		t.Skip("this user can write a read-only folder")
+	}
+	if key := localCommandNameKey(home); key("Guide.md") == key("guide.md") {
+		t.Fatal("an unwritable command folder folded distinct names")
+	}
+}

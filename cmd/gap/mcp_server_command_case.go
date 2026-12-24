@@ -95,7 +95,8 @@ func commandNameKey(home string) func(string) string {
 // localCommandNameKey is the case rule for the local owner check. It resolves each command folder through
 // links, since a local publish writes through linked folders, and asks the filesystem directly: it creates a
 // lowercase temp file there, looks it up in upper case, and removes it. Names fold only when a folder confirms
-// the alias, or when it cannot be probed. It never folds on Unicode normalization alone.
+// the alias. A folder that cannot be probed cannot be written either, so no two names can collide in it, and
+// names stay exact. It never folds on Unicode normalization alone.
 func localCommandNameKey(home string) func(string) string {
 	for _, dest := range commandDests(home, "command.md") {
 		dir := filepath.Dir(dest)
@@ -107,9 +108,9 @@ func localCommandNameKey(home string) func(string) string {
 		}
 		resolved, err := filepath.EvalSymlinks(dir)
 		if err != nil {
-			return foldedCommandName
+			continue
 		}
-		if insensitive, ok := probeCaseInsensitive(resolved); !ok || insensitive {
+		if insensitive, _ := probeCaseInsensitive(resolved); insensitive {
 			return foldedCommandName
 		}
 	}
