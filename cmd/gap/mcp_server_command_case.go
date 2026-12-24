@@ -92,10 +92,11 @@ func commandNameKey(home string) func(string) string {
 	return func(name string) string { return name }
 }
 
-// localCommandNameKey is commandNameKey for local commands: it resolves each command folder through links
-// before probing its case rules, since a local publish writes through linked folders.
+// localCommandNameKey is the case rule for the local owner check: it resolves each command folder through
+// links before probing it, since a local publish writes through linked folders, and folds names only when a
+// folder is case-insensitive. It never folds by Unicode normalization alone: that probe cannot tell an
+// unknown filesystem from a normalization-insensitive one, and a false merge would refuse distinct names.
 func localCommandNameKey(home string) func(string) string {
-	normalizationSensitive := true
 	for _, dest := range commandDests(home, "command.md") {
 		dir := filepath.Dir(dest)
 		for {
@@ -113,16 +114,10 @@ func localCommandNameKey(home string) func(string) string {
 			return foldedCommandName
 		}
 		sensitive := commandDirCaseSensitive(r)
-		if sensitive && normalizationSensitive {
-			normalizationSensitive = commandDirNormalizationSensitive(r)
-		}
 		r.Close()
 		if !sensitive {
 			return foldedCommandName
 		}
-	}
-	if !normalizationSensitive {
-		return norm.NFD.String
 	}
 	return func(name string) string { return name }
 }

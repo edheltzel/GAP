@@ -695,3 +695,21 @@ func TestLocalCommandKeyFollowsLinkedFolders(t *testing.T) {
 		t.Fatal("a linked command folder on a case-sensitive volume folded command names")
 	}
 }
+
+// The local owner check never merges names on normalization alone, so Café.md in NFC and NFD stay distinct
+// where folders are case-sensitive but the normalization probe cannot tell.
+func TestLocalCommandKeyNeverFoldsOnNormalizationAlone(t *testing.T) {
+	oldCase, oldNorm := commandDirCaseSensitive, commandDirNormalizationSensitive
+	commandDirCaseSensitive = func(*os.Root) bool { return true }
+	commandDirNormalizationSensitive = func(*os.Root) bool { return false }
+	t.Cleanup(func() { commandDirCaseSensitive, commandDirNormalizationSensitive = oldCase, oldNorm })
+	home := t.TempDir()
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if key := localCommandNameKey(home); key("Caf\u00e9.md") == key("Cafe\u0301.md") {
+		t.Fatal("distinct NFC and NFD names were merged on an unconfirmed normalization probe")
+	}
+}
