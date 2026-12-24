@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/edheltzel/gap/internal/tomlsubset"
 )
 
 //go:embed words.txt
@@ -351,12 +353,12 @@ func placeholderProblems(name, text string) []string {
 var (
 	tomlKeys   = []string{"overlay", "repo", "description", "tags"}
 	tomlTables = []string{"[policy]", "[utilities.<id>]"}
-	tomlKey    = regexp.MustCompile(`^\s*(?:#\s*)?([^\s=#]+)\s*=`)
-	tomlTable  = regexp.MustCompile(`^\s*(?:#\s*)?(\[[^\]]*\]?\]?)`)
 )
 
-// structureProblems lists braces anywhere, any = outside a TOML file, and in a TOML file every key or table
-// header, commented or not, that is not in tomlKeys or tomlTables.
+// structureProblems lists braces anywhere and any = outside a TOML file. In a TOML file each line, with a
+// leading # removed so commented examples count, is parsed with the same TOML reader gap uses: an
+// assignment must set one bare key from tomlKeys, a table header must be one of tomlTables, and a line that
+// does not parse may not hold =, open a table or start with a quote.
 func structureProblems(name, text string) []string {
 	var out []string
 	if strings.ContainsAny(text, "{}") {
@@ -364,17 +366,31 @@ func structureProblems(name, text string) []string {
 	}
 	toml := strings.Contains(strings.TrimPrefix(name, "history "), ".toml")
 	for _, line := range strings.Split(text, "\n") {
+		short := line[:min(len(line), 24)]
 		if !toml {
 			if strings.Contains(line, "=") {
-				out = append(out, "= outside a TOML file: "+line[:min(len(line), 24)])
+				out = append(out, "= outside a TOML file: "+short)
 			}
 			continue
 		}
-		if k := tomlKey.FindStringSubmatch(line); k != nil && !slices.Contains(tomlKeys, k[1]) {
-			out = append(out, "TOML key "+k[1])
+		body := strings.TrimSpace(line)
+		if rest, ok := strings.CutPrefix(body, "#"); ok {
+			body = strings.TrimSpace(rest)
 		}
-		if h := tomlTable.FindStringSubmatch(line); h != nil && !slices.Contains(tomlTables, h[1]) {
-			out = append(out, "TOML table "+h[1])
+		if body == "" || slices.Contains(tomlTables, body) {
+			continue
+		}
+		doc, err := tomlsubset.Parse(body)
+		if err != nil || len(doc) == 0 {
+			if strings.Contains(body, "=") || strings.HasPrefix(body, "[") || strings.HasPrefix(body, "\"") || strings.HasPrefix(body, "'") {
+				out = append(out, "TOML line the starter does not use: "+short)
+			}
+			continue
+		}
+		for key, value := range doc {
+			if _, table := value.(map[string]any); table || !slices.Contains(tomlKeys, key) {
+				out = append(out, "TOML key or table the starter does not use: "+short)
+			}
 		}
 	}
 	return out
