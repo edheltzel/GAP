@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -53,12 +55,23 @@ func publishedPath(home string) string { return filepath.Join(home, ".gap", "pub
 
 // rememberedPersonal is the personal folder published.json records, or "" when none was published.
 func rememberedPersonal(home string) (string, error) {
-	ledger, err := readLedger(publishedPath(home))
+	path := publishedPath(home)
+	b, err := readRegularBounded(context.Background(), path, personalReadLimit)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("%s: %w", path, err)
+	}
+	ledger := map[string]string{}
+	if err := json.Unmarshal(b, &ledger); err != nil {
+		return "", fmt.Errorf("%s: %w", path, err)
 	}
 	return ledger[ledgerPersonalSource], nil
 }
+
+// personalReadLimit is the largest personal file or ledger GAP reads, the same limit MCP apply uses.
+const personalReadLimit = 2 << 20
 
 // recordPersonalSource notes the personal folder in published.json before any destination takes its
 // fragment, so a later run refuses when the folder is gone even if this run stops part way.
@@ -270,7 +283,11 @@ func readPersonalFile(path, repoRoot string) ([]byte, error) {
 	if sameDirOrBelow(canon, repoRoot) || inTemplates(canon) {
 		return nil, fmt.Errorf("personal file %s resolves inside the GAP checkout or a templates folder %s; personal files must be your own copies", path, repoRoot)
 	}
-	return readRegular(path)
+	b, err := readRegularBounded(context.Background(), path, personalReadLimit)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("personal file %s: %w (the limit is 2 MiB)", path, err)
+	}
+	return b, err
 }
 
 func homeLabel(home, path string) string {

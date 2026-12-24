@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 type personalFixture struct {
@@ -259,4 +261,38 @@ func TestPersonalIsolationIgnoresCase(t *testing.T) {
 	if _, err := policyCommands(f.repo, p); err == nil {
 		t.Fatal("a personal command linked into the checkout under another spelling was read")
 	}
+}
+
+// Personal resolution never blocks on a special file and never reads past the policy size limit.
+func TestPersonalReadsAreBoundedAndNonblocking(t *testing.T) {
+	t.Run("oversized entry", func(t *testing.T) {
+		f := newPersonalFixture(t)
+		write(t, filepath.Join(f.personalDir(), "AGENTS.md"), strings.Repeat("x", 2<<20+1))
+		if _, err := resolvePersonal(f.home, f.repo, false); err == nil {
+			t.Fatal("a personal entry over 2 MiB was read")
+		}
+	})
+	t.Run("fifo ledger", func(t *testing.T) {
+		f := newPersonalFixture(t)
+		path := publishedPath(f.home)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(path, 0o644); err != nil {
+			t.Skip(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := resolvePersonal(f.home, f.repo, false)
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatal("a FIFO at published.json was read as a ledger")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("resolvePersonal blocked on a FIFO at published.json")
+		}
+	})
 }
