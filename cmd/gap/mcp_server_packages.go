@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -305,12 +306,12 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 					return e
 				}
 				if personalNames == nil {
-					if personalNames, e = activePersonalCommands(p.Home, p.Source); e != nil {
+					if personalNames, e = personalCommandKeys(p.Home, p.Source, ledger, changes.commandNames(p.Home)); e != nil {
 						return e
 					}
 				}
 				for j, path := range commandDests(p.Home, filepath.Base(rel)) {
-					if ledger[ledgerPersonalCommand+path] != "" || personalNames[filepath.Base(rel)] {
+					if personalNames[changes.commandNames(p.Home)(filepath.Base(rel))] {
 						return &axiError{Code: codeInteraction, Message: "A package command has the same name as a personal command; resolve it with a local gap sync."}
 					}
 					if e = changes.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("%s:command:%d:%d", id, i, j)); e != nil {
@@ -474,23 +475,33 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	return candidate, c.file(ctx, id+":project config", p.Root, projectConfigFile(p.Root), project, true)
 }
 
-// activePersonalCommands names the personal commands the configured personal layer would publish.
-func activePersonalCommands(home, source string) (map[string]bool, error) {
-	names := map[string]bool{}
+// personalCommandKeys is the destination key of every personal command name: the active personal layer's
+// commands/*.md entries and the basename of each recorded personal copy. It reads names only, never file
+// contents, so no core or personal file can block it.
+func personalCommandKeys(home, source string, ledger map[string]string, key func(string) string) (map[string]bool, error) {
+	keys := map[string]bool{}
+	for k := range ledger {
+		if dest, ok := strings.CutPrefix(k, ledgerPersonalCommand); ok {
+			keys[key(filepath.Base(dest))] = true
+		}
+	}
 	personal, err := resolvePersonal(home, source, false)
 	if err != nil {
 		return nil, &axiError{Code: codeInteraction, Message: "The personal policy needs local approval: " + err.Error()}
 	}
-	cmds, err := policyCommands(source, personal)
-	if err != nil {
+	if !personal.enabled() {
+		return keys, nil
+	}
+	entries, err := os.ReadDir(filepath.Join(personal.dir, "commands"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
-	for _, c := range cmds {
-		if c.owner == "personal" {
-			names[c.name] = true
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			keys[key(e.Name())] = true
 		}
 	}
-	return names, nil
+	return keys, nil
 }
 
 func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[string]string, path, text, label string) error {

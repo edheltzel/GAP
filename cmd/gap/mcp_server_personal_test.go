@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestMCPServerPolicyIncludesPersonalFragment(t *testing.T) {
@@ -114,5 +116,78 @@ func TestMCPServerPackageCommandRefusesPersonalName(t *testing.T) {
 				t.Fatalf("a package command over a %s personal command: %v", kind, err)
 			}
 		})
+	}
+}
+
+// mcpPackageCommandFixture registers a package shipping commands/util-cmd.md and returns the app and plan input.
+func mcpPackageCommandFixture(t *testing.T) (*gapReadApp, gapManageInput) {
+	t.Helper()
+	a, base := mcpReadFixture(t)
+	p := a.Project
+	write(t, filepath.Join(p.Source, "gap.toml"), "schema = \"2\"\n[components.demo]\nrepo = \"example/demo\"\nref = \"master\"\n")
+	remote := filepath.Join(base, "remote")
+	writeUtilityRepo(t, remote, "schema = \"1\"\nname = \"demo\"\ncommands = [\"commands/util-cmd.md\"]\n")
+	commit, tree := commitAll(t, remote)
+	pin := lockEntryM1{Ref: "master", Commit: commit, Tree: tree}
+	if err := writeLock(p.Source, lockFile{Components: map[string]lockEntryM1{"demo": pin}}); err != nil {
+		t.Fatal(err)
+	}
+	head, _ := commitAll(t, p.Source)
+	for _, args := range [][]string{{"update-ref", "refs/remotes/origin/master", head}, {"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"}} {
+		if _, err := gapGit(t.Context(), p.Source, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.fetch = func(ctx context.Context, dir string, _ component, _ lockEntryM1, _ bool) (lockEntryM1, error) {
+		return pin, os.CopyFS(dir, os.DirFS(remote))
+	}
+	return a, gapManageInput{Operation: "sync", Only: []string{"demo"}}
+}
+
+// The personal-name check compares names the way command destinations do, so Util-cmd.md and util-cmd.md
+// collide where the destination folders ignore case.
+func TestMCPServerPackageCommandRefusesPersonalNameByDestinationKey(t *testing.T) {
+	a, in := mcpPackageCommandFixture(t)
+	p := a.Project
+	if commandNameKey(p.Home)("Util-cmd.md") != commandNameKey(p.Home)("util-cmd.md") {
+		t.Skip("command destinations here are case-sensitive")
+	}
+	write(t, filepath.Join(userConfigDir(p.Home), "policy", "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(userConfigDir(p.Home), "policy", "commands", "Util-cmd.md"), "mine\n")
+	plan, err := a.manage(t.Context(), in, false)
+	if plan.Cleanup != nil {
+		defer plan.Cleanup()
+	}
+	if err == nil || !strings.Contains(err.Error(), "personal command") {
+		t.Fatalf("a package command over a personal command in another case: %v", err)
+	}
+}
+
+// The package preflight reads only command names, so a special file among the core commands cannot hang it.
+func TestMCPServerPackagePreflightReadsNoCoreCommand(t *testing.T) {
+	a, _ := mcpPackageCommandFixture(t)
+	in := gapManageInput{Operation: "update", PackageID: "demo"}
+	fifo := filepath.Join(a.Project.Source, "global", "commands", "other.md")
+	if err := os.MkdirAll(filepath.Dir(fifo), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Skip(err)
+	}
+	done := make(chan struct{})
+	var err error
+	go func() {
+		var plan gapMutationPlan
+		plan, err = a.manage(t.Context(), in, false)
+		if plan.Cleanup != nil {
+			plan.Cleanup()
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Logf("plan error: %v", err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("the package preflight blocked reading a core command")
 	}
 }
