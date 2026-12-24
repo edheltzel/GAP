@@ -197,6 +197,11 @@ func syncAll(opts syncOptions) error {
 		policyTotal := len(dests) + len(cmds)
 		policyOK := true
 		codexWrote := false
+		if personal.enabled() {
+			if err := recordPersonalSource(ledger, ledgerPath, personal); err != nil {
+				return err
+			}
+		}
 		for i, c := range dests {
 			bar.item(i+1, policyTotal, tildePath(c.dest))
 			wrote, err := publishPolicy(policy.body, c.dest, c.cursor, ledger, ledgerPath, true, home)
@@ -238,8 +243,9 @@ func syncAll(opts syncOptions) error {
 		if ok, err = afterCodexPublish(codexWrote, codexPolicy, payload, codexHome, home); err != nil {
 			return err
 		}
-		if personal.enabled() && policyOK {
-			if err := rememberPersonal(home, personal.dir); err != nil {
+		if !personal.enabled() && policyOK && ledger[ledgerPersonalSource] != "" {
+			delete(ledger, ledgerPersonalSource)
+			if err := writeLedger(ledgerPath, ledger); err != nil {
 				return err
 			}
 		}
@@ -435,23 +441,36 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 	if err != nil {
 		return false, err
 	}
+	global, err := globalCommandNames(repoRoot)
+	if err != nil {
+		return false, err
+	}
 	if itemTotal == 0 {
 		itemTotal = len(cmds)
 	}
 	ok := true
+	keep := map[string]bool{}
 	for i, c := range cmds {
 		activeProgress.item(itemOffset+i+1, itemTotal, c.name)
+		personalOnly := !slices.Contains(global, c.name)
 		for _, dest := range commandDests(home, c.name) {
+			keep[dest] = true
+			if personalOnly {
+				ledger[ledgerPersonalCommand+dest] = digest(string(c.body))
+			}
 			wrote, err := publish(string(c.body), dest, ledger, ledgerPath, true, home)
 			if err != nil {
 				return false, err
 			}
 			if !wrote {
 				ok = false
+				if personalOnly && ledger[dest] != digest(string(c.body)) {
+					delete(ledger, ledgerPersonalCommand+dest)
+				}
 			}
 		}
 	}
-	return ok, nil
+	return ok, retirePersonalCommands(ledger, ledgerPath, keep)
 }
 
 func globalCommandNames(repoRoot string) ([]string, error) {

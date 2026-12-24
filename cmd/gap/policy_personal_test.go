@@ -86,7 +86,7 @@ func TestPersonalRefusals(t *testing.T) {
 			write(t, userConfigFile(f.home), "[policy]\noverlay = \"policy\"\n")
 		}, "absolute"},
 		{"remembered source gone", func(t *testing.T, f personalFixture) {
-			if err := rememberPersonal(f.home, f.personalDir()); err != nil {
+			if err := recordPersonalSource(map[string]string{}, publishedPath(f.home), personalPolicy{dir: f.personalDir()}); err != nil {
 				t.Fatal(err)
 			}
 		}, "no longer"},
@@ -139,7 +139,7 @@ func TestPersonalOffKeepsCoreOnly(t *testing.T) {
 		t.Run(off, func(t *testing.T) {
 			f := newPersonalFixture(t)
 			write(t, filepath.Join(f.personalDir(), "AGENTS.md"), "mine\n")
-			if err := rememberPersonal(f.home, f.personalDir()); err != nil {
+			if err := recordPersonalSource(map[string]string{}, publishedPath(f.home), personalPolicy{dir: f.personalDir()}); err != nil {
 				t.Fatal(err)
 			}
 			if off == "config" {

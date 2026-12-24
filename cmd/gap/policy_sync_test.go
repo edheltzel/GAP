@@ -191,3 +191,99 @@ func mapsEqual(a, b map[string]string) bool {
 	}
 	return true
 }
+
+func TestPolicySyncPartialRunRemembersPersonalSource(t *testing.T) {
+	home, _ := policySyncFixture(t)
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	dests, err := policyDests(home, filepath.Join(home, ".codex", "gap", "global-agent-policy.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreign := dests[len(dests)-1].dest
+	write(t, foreign, "foreign\n")
+	if code := syncPolicy(t); code == 0 {
+		t.Fatal("a sync with a foreign destination succeeded")
+	}
+	took := 0
+	for _, d := range dests {
+		b, _ := os.ReadFile(d.dest)
+		if strings.Contains(string(b), "gap:personal:begin") {
+			took++
+		}
+	}
+	if took == 0 {
+		t.Fatal("no destination took the personal fragment")
+	}
+	if err := os.Remove(foreign); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(personal, personal+".away"); err != nil {
+		t.Fatal(err)
+	}
+	before := policyFiles(t, home)
+	if code := syncPolicy(t); code == 0 {
+		t.Fatal("a sync after the published personal source vanished succeeded")
+	}
+	if after := policyFiles(t, home); !mapsEqual(before, after) {
+		t.Fatal("the refused sync wrote")
+	}
+}
+
+func TestPolicyOptOutRemovesPublishedPersonalCommands(t *testing.T) {
+	for _, optOut := range []string{"--no-overlay", "overlay = false"} {
+		t.Run(optOut, func(t *testing.T) {
+			home, _ := policySyncFixture(t)
+			personal := filepath.Join(home, ".config", "gap", "policy")
+			write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+			write(t, filepath.Join(personal, "commands", "mine.md"), "my command\n")
+			write(t, filepath.Join(personal, "commands", "core.md"), "core command\n")
+			if code := syncPolicy(t); code != 0 {
+				t.Fatalf("personal sync exit %d", code)
+			}
+			dests := commandDests(home, "mine.md")
+			if len(dests) < 2 {
+				t.Fatalf("command destinations = %v", dests)
+			}
+			edited := dests[0]
+			write(t, edited, "my command, edited by hand\n")
+			mine := filepath.Join(home, "notes", "mine.md")
+			write(t, mine, "the user's own file\n")
+			var code int
+			if optOut == "--no-overlay" {
+				code = syncPolicy(t, "--no-overlay")
+			} else {
+				write(t, userConfigFile(home), "[policy]\noverlay = false\n")
+				code = syncPolicy(t)
+			}
+			if code != 0 {
+				t.Fatalf("opt-out sync exit %d", code)
+			}
+			for _, d := range dests[1:] {
+				if _, err := os.Lstat(d); !os.IsNotExist(err) {
+					t.Errorf("personal command %s is still published after opt-out", d)
+				}
+			}
+			if readString(t, edited) != "my command, edited by hand\n" {
+				t.Error("opt-out removed a personal command the user edited")
+			}
+			if readString(t, mine) != "the user's own file\n" {
+				t.Error("opt-out touched a file GAP did not publish")
+			}
+			for _, d := range commandDests(home, "core.md") {
+				if readString(t, d) != "core command\n" {
+					t.Errorf("shared command %s changed on opt-out", d)
+				}
+			}
+			ledger, err := readLedger(filepath.Join(home, ".gap", "published.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, d := range dests[1:] {
+				if _, ok := ledger[d]; ok {
+					t.Errorf("published.json still records the removed command %s", d)
+				}
+			}
+		})
+	}
+}

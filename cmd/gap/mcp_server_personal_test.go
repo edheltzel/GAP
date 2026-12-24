@@ -47,4 +47,19 @@ func TestMCPServerPolicyIncludesPersonalFragment(t *testing.T) {
 	if r := run(); r.Mutated || r.Code != codeInteraction || !reflect.DeepEqual(before, mcpFixtureTree(t, base)) {
 		t.Fatalf("personal command through MCP: %+v", r)
 	}
+	write(t, userConfigFile(a.Project.Home), "[policy]\noverlay = false\n")
+	ledger, err := readLedger(publishedPath(a.Project.Home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dest := commandDests(a.Project.Home, "mine.md")[0]
+	ledger[ledgerPersonalCommand+dest] = digest("mine\n")
+	if err := writeLedger(publishedPath(a.Project.Home), ledger); err != nil {
+		t.Fatal(err)
+	}
+	req.ID = "policy-2234567892"
+	before = mcpFixtureTree(t, base)
+	if r := run(); r.Mutated || r.Code != codeInteraction || !reflect.DeepEqual(before, mcpFixtureTree(t, base)) {
+		t.Fatalf("an opt-out with published personal commands through MCP: %+v", r)
+	}
 }

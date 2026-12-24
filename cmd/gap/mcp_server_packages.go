@@ -486,6 +486,9 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 	if cmds, err := policyCommands(p.Source, personal); err != nil || slices.ContainsFunc(cmds, func(c policyCommand) bool { return c.owner == "personal" }) {
 		return &axiError{Code: codeInteraction, Message: "Personal commands publish only through a local gap sync."}
 	}
+	if slices.ContainsFunc(slices.Collect(maps.Keys(ledger)), func(key string) bool { return strings.HasPrefix(key, ledgerPersonalCommand) }) {
+		return &axiError{Code: codeInteraction, Message: "Published personal commands are retired only through a local gap sync."}
+	}
 	policy, err := effectivePolicy(policyInput{read: func(rel string) ([]byte, error) {
 		raw, ok := publication[rel]
 		if !ok {
@@ -497,17 +500,9 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 		return err
 	}
 	if personal.enabled() {
-		path := personalMemoryPath(p.Home)
-		old, e := gapLocalBytes(p.Home, path)
-		if e != nil && !os.IsNotExist(e) {
-			return e
-		}
-		if err := c.rememberFile(path, old, e == nil); err != nil {
-			return err
-		}
-		if err := c.file(ctx, "policy:sources", p.Home, path, personalMemoryText(personal.dir), true); err != nil {
-			return err
-		}
+		ledger[ledgerPersonalSource] = personal.dir
+	} else {
+		delete(ledger, ledgerPersonalSource)
 	}
 	body := policy.body
 	for _, h := range harnesses {

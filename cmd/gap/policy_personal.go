@@ -1,10 +1,10 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,40 +42,68 @@ func (p personalPolicy) state() string {
 
 func defaultPersonalDir(home string) string { return filepath.Join(userConfigDir(home), "policy") }
 
-func personalMemoryPath(home string) string {
-	return filepath.Join(home, ".gap", "policy-sources.json")
-}
+// Keys in published.json beside the destination paths: the personal folder this machine published from, and
+// each personal-only command copy with the digest GAP wrote there.
+const (
+	ledgerPersonalSource  = "personal:source"
+	ledgerPersonalCommand = "personal:command:"
+)
 
-type personalMemory struct {
-	Personal string `json:"personal"`
-}
+func publishedPath(home string) string { return filepath.Join(home, ".gap", "published.json") }
 
+// rememberedPersonal is the personal folder published.json records, or "" when none was published.
 func rememberedPersonal(home string) (string, error) {
-	b, err := os.ReadFile(personalMemoryPath(home))
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+	ledger, err := readLedger(publishedPath(home))
 	if err != nil {
 		return "", err
 	}
-	var m personalMemory
-	if err := json.Unmarshal(b, &m); err != nil {
-		return "", fmt.Errorf("%s: %w", personalMemoryPath(home), err)
-	}
-	return m.Personal, nil
+	return ledger[ledgerPersonalSource], nil
 }
 
-// rememberPersonal records the personal folder a publish used, so a later run refuses when it is gone.
-func rememberPersonal(home, dir string) error {
-	if err := os.MkdirAll(filepath.Dir(personalMemoryPath(home)), 0o755); err != nil {
-		return err
+// recordPersonalSource notes the personal folder in published.json before any destination takes its
+// fragment, so a later run refuses when the folder is gone even if this run stops part way.
+func recordPersonalSource(ledger map[string]string, path string, p personalPolicy) error {
+	if ledger[ledgerPersonalSource] == p.dir {
+		return nil
 	}
-	return writeAtomic(personalMemoryPath(home), personalMemoryText(dir))
+	ledger[ledgerPersonalSource] = p.dir
+	return writeLedger(path, ledger)
 }
 
-func personalMemoryText(dir string) string {
-	b, _ := json.MarshalIndent(personalMemory{Personal: dir}, "", "  ")
-	return string(b) + "\n"
+// retirePersonalCommands removes the personal-only command copies published.json records that this run does
+// not publish. A copy still holding the bytes GAP wrote is deleted; an edited one is kept and left to the
+// user. Files GAP did not publish are never touched.
+func retirePersonalCommands(ledger map[string]string, path string, keep map[string]bool) error {
+	changed := false
+	for _, key := range slices.Sorted(maps.Keys(ledger)) {
+		dest, ok := strings.CutPrefix(key, ledgerPersonalCommand)
+		if !ok || keep[dest] {
+			continue
+		}
+		b, err := os.ReadFile(dest)
+		switch {
+		case err == nil && digest(string(b)) == ledger[key] && ledger[dest] == ledger[key]:
+			if err := os.Remove(dest); err != nil {
+				return err
+			}
+			markMutated()
+			fmt.Printf("Removed personal command %s\n", dest)
+			delete(ledger, dest)
+		case err == nil:
+			fmt.Printf("Kept personal command %s: it was edited after GAP published it, so it is yours now\n", dest)
+			delete(ledger, dest)
+		case errors.Is(err, fs.ErrNotExist):
+			delete(ledger, dest)
+		default:
+			return err
+		}
+		delete(ledger, key)
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	return writeLedger(path, ledger)
 }
 
 // policyOverlay reads [policy] overlay from ~/.config/gap/gap.toml: a folder path, false, or unset.
