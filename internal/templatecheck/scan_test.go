@@ -88,6 +88,7 @@ func TestReviewEscapesFail(t *testing.T) {
 		"gap.toml.example ":        "\"username\" = \"fixtureperson\"\n",
 		"policy/docs/b.md.example": "hostname = private-team.sh\n",
 		"policy/docs/c.md.example": "address = fd00::\n",
+		"policy/docs/y.md.example": "ask Morgan before you start\n",
 		"policy/docs/d.md.example": "mail \"ops\"@example.sh\n",
 		"policy/docs/e.md.example": "edit ~fixtureperson/work\n",
 		"policy/docs/f.md.example": "ask `@fixtureperson`\n",
@@ -104,6 +105,13 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/q.md.example": "account2 = \"fixtureperson\"\n",
 		"policy/docs/r.md.example": "see `<name>private.md`\n",
 		"policy/docs/s.md.example": "mail \"ops\"@waiting\n",
+		"policy/docs/t.md.example": "see about:!\n",
+		"gap.toml.example   ":      "password = \"\"\"shortpass\"\"\"\n",
+		"gap.toml.example    ":     "username = \"\"\"fixtureperson\"\"\"\n",
+		"policy/docs/u.md.example": ">/Users/fixtureperson/private\n",
+		"policy/docs/v.md.example": "edit $HOME/private-config\n",
+		"policy/docs/w.md.example": "``<demo-widget>`\n",
+		"policy/docs/x.md.example": "ssh privatebox\n",
 	} {
 		if p := Scan(name, text); len(p) == 0 {
 			t.Errorf("%s: %q passed", name, text)

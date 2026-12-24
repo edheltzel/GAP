@@ -5,6 +5,7 @@ package templatecheck
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -17,6 +18,15 @@ import (
 	"slices"
 	"strings"
 )
+
+//go:embed words.txt
+var wordList string
+
+// vocabulary is every word the starter may use, lowercased. A word outside it fails, so a name, host or value
+// that no pattern recognises still cannot pass unless a reviewer approved it into words.txt.
+var vocabulary = strings.Fields(wordList)
+
+var wordToken = regexp.MustCompile(`[A-Za-z0-9]+`)
 
 // Dir is the starter folder, relative to the repo root.
 const Dir = "templates/personal-config"
@@ -258,7 +268,7 @@ func ScanManifest(m *Manifest) []string {
 			if p := provenanceV.FindStringSubmatch(value); col == "provenance" && p != nil {
 				value = p[1]
 			}
-			out = append(out, Scan(fmt.Sprintf("MANIFEST.tsv:%d %s", row.Line, col), value)...)
+			out = append(out, scan(fmt.Sprintf("MANIFEST.tsv:%d %s", row.Line, col), value, row.Kind != "review")...)
 		}
 	}
 	return out
@@ -383,18 +393,24 @@ func urlTokens(text string) []string {
 }
 
 // uriSchemes are schemes that make a token a URL even with nothing after the colon, as in <https:>.
-var uriSchemes = strings.Fields("data file ftp ftps git http https irc javascript mailto news sftp sms ssh tel telnet vbscript ws wss")
+var uriSchemes = strings.Fields("about blob chrome data file ftp ftps git http https irc javascript mailto news sftp sms ssh tel telnet vbscript ws wss")
 
 // starterNames are the only dotted names the starter may hold: its own files and the files it names. Any other
 // dotted name could be a hostname, so it fails.
 var starterNames = strings.Fields(`AGENTS.md CHANGELOG.md MANIFEST.tsv README.md catalog.toml gap.toml todo.txt done.txt
 template-privacy.sh codegraph.md comments.md dry.md language-and-stack.md naming.md plans.md pr-bodies.md replies.md
-review.md tasks-todo-txt.md vcs.md codegraph-blast.md todo-txt.md vcs-project-wins.md human.md`)
+review.md tasks-todo-txt.md vcs.md codegraph-blast.md todo-txt.md vcs-project-wins.md human.md words.txt`)
 
 // starterName reports whether a dotted name is a starter file name, alone or with .example.
 func starterName(name string) bool {
 	return slices.Contains(starterNames, strings.TrimSuffix(name, ".example"))
 }
+
+func isDigits(s string) bool {
+	return strings.Trim(s, "0123456789") == ""
+}
+
+var homeVar = regexp.MustCompile(`\$\{?(HOME|USER|USERPROFILE|LOGNAME)\b`)
 
 func isWordByte(b byte) bool {
 	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
@@ -433,13 +449,30 @@ func entropy(s string) float64 {
 	return e
 }
 
-// Scan returns one problem per finding in text. The starter is plain printable ASCII with no URL, no raw HTML,
+// Scan returns one problem per finding in text. Every word must be in words.txt. The starter is plain printable ASCII with no URL, no raw HTML,
 // no Markdown reference definition and no encoding a renderer would decode, and it holds no private value:
 // email, hostname, IP address, absolute or home path, secret assignment, account or handle, long
 // high-entropy string, or long hex string. Placeholders such as <owner> stand in for values.
 func Scan(name, text string) []string {
+	return scan(name, text, true)
+}
+
+func scan(name, text string, closed bool) []string {
 	var out []string
 	add := func(kind, match string) { out = append(out, fmt.Sprintf("%s: %s %q", name, kind, match)) }
+	if closed {
+		for _, w := range wordToken.FindAllString(text, -1) {
+			if !isDigits(w) && !slices.Contains(vocabulary, strings.ToLower(w)) {
+				add("word not in internal/templatecheck/words.txt", w)
+			}
+		}
+	}
+	if isMarkdownName(name) && strings.Contains(text, "``") {
+		add("double backtick (only single-backtick code spans)", "``")
+	}
+	for _, h := range homeVar.FindAllString(text, -1) {
+		add("home variable (a home path?)", h)
+	}
 	if i := strings.IndexFunc(text, func(r rune) bool { return r != '\t' && r != '\n' && (r < ' ' || r > '~') }); i >= 0 {
 		add("byte outside printable ASCII", text[i:min(i+8, len(text))])
 	}

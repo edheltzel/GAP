@@ -1,8 +1,10 @@
 package templatecheck
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -182,5 +184,31 @@ func TestCheckScansTemplatesAgents(t *testing.T) {
 	r, err := Check(dir)
 	if err != nil || !strings.Contains(strings.Join(r.Problems, "\n"), "AGENTS.md") {
 		t.Fatalf("templates/AGENTS.md was not scanned: %v %+v", err, r)
+	}
+}
+
+// words.txt holds only words the starter uses, so a reviewer reads no approved word that is not in it.
+func TestWordListHasNoUnusedWord(t *testing.T) {
+	var all strings.Builder
+	err := filepath.WalkDir(filepath.Join("..", "..", "templates"), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			all.WriteString(strings.ToLower(readFile(t, path)) + " " + strings.ToLower(path) + "\n")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := map[string]bool{}
+	for _, w := range wordToken.FindAllString(all.String(), -1) {
+		used[w] = true
+	}
+	for _, w := range vocabulary {
+		if !used[w] {
+			t.Errorf("words.txt lists %q, which no template file uses", w)
+		}
+	}
+	if !slices.IsSorted(vocabulary) {
+		t.Error("words.txt is not sorted")
 	}
 }
