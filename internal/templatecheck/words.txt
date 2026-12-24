@@ -183,6 +183,7 @@ global
 go
 goal
 goes
+gpt
 greeting
 half
 hand
@@ -284,6 +285,7 @@ one
 ones
 only
 open
+openai
 optional
 or
 order

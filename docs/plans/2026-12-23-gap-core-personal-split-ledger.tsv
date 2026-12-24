@@ -387,7 +387,7 @@ row	gen.personal.begin	-	-	e8453b577e6bfde8d7981b0830bfcc4b2a649ffe2cea070268d93
 row	gen.personal.label	-	-	ca1a6ed0c7c3217be31962799edeb17264d91756021f1ae888219674861febb8	generated	public	effectivePolicy	B
 row	gen.personal.end	-	-	286c05ab2dc5545a163a48d19714fae222f3d650a0c866b47c07d4fd551870f9	generated	public	effectivePolicy	B
 row	tpl.AGENTS.md	-	-	ac6067b65497b301530975d9130a5cf3bfbd8fca3b608808598d2de663c74276	add	public	template-review	B
-row	tpl.personal-config.MANIFEST.tsv	-	-	2f42a691cd7b31acd8f4ced9a66ff2e5807f7fa09a3df83704ad95022a66cc5a	add	public	template-review	B
+row	tpl.personal-config.MANIFEST.tsv	-	-	ed518317da87843647186af40cb794eb19e2a81ce29908322488f6ef7b873065	add	public	template-review	B
 row	tpl.personal-config.README.md	-	-	d58ed9d7e6dca9aaad09e03f1ff79b0071edab2ee5bca0ef304b452110bd6cea	add	public	template-review	B
 row	tpl.personal-config.catalog.toml.example	-	-	4507365d0336f22addfddfccb2fb88e1f02455921a0eebf86b7aa9673fcab02c	add	public	template-review	B
 row	tpl.personal-config.gap.toml.example	-	-	fe99fd10e0865e8f19d12c0439e6b071393dd8091ad5a53dc1875dd9cfabaf41	add	public	template-review	B
@@ -791,7 +791,7 @@ instance	gen.personal.begin	generated	published	<block>		e8453b577e6bfde8d7981b0
 instance	gen.personal.label	generated	published	<block>		ca1a6ed0c7c3217be31962799edeb17264d91756021f1ae888219674861febb8	B		personal=on	keep
 instance	gen.personal.end	generated	published	<block>		286c05ab2dc5545a163a48d19714fae222f3d650a0c866b47c07d4fd551870f9	B		personal=on	keep
 instance	tpl.AGENTS.md	template	file	templates/AGENTS.md	<file>	ac6067b65497b301530975d9130a5cf3bfbd8fca3b608808598d2de663c74276	B		always	keep
-instance	tpl.personal-config.MANIFEST.tsv	template	file	templates/personal-config/MANIFEST.tsv	<file>	2f42a691cd7b31acd8f4ced9a66ff2e5807f7fa09a3df83704ad95022a66cc5a	B		always	keep
+instance	tpl.personal-config.MANIFEST.tsv	template	file	templates/personal-config/MANIFEST.tsv	<file>	ed518317da87843647186af40cb794eb19e2a81ce29908322488f6ef7b873065	B		always	keep
 instance	tpl.personal-config.README.md	template	file	templates/personal-config/README.md	<file>	d58ed9d7e6dca9aaad09e03f1ff79b0071edab2ee5bca0ef304b452110bd6cea	B		always	keep
 instance	tpl.personal-config.catalog.toml.example	template	file	templates/personal-config/catalog.toml.example	<file>	4507365d0336f22addfddfccb2fb88e1f02455921a0eebf86b7aa9673fcab02c	B		always	keep
 instance	tpl.personal-config.gap.toml.example	template	file	templates/personal-config/gap.toml.example	<file>	fe99fd10e0865e8f19d12c0439e6b071393dd8091ad5a53dc1875dd9cfabaf41	B		always	keep
