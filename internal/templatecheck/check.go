@@ -58,6 +58,7 @@ type Manifest struct {
 var (
 	hex64       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	ledgerID    = regexp.MustCompile(`^tpl\.[A-Za-z0-9._-]+$`)
+	nameToken   = regexp.MustCompile(`^[a-z0-9]+(?:[.-][a-z0-9]+)*$`)
 	commitRange = regexp.MustCompile(`^[0-9a-f]{7,40}\.\.[0-9a-f]{7,40}$`)
 	isoDate     = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 	provenanceV = regexp.MustCompile(`^[0-9a-f]{7,40}:([^:]+):[0-9]+(?:-[0-9]+)?$`)
@@ -92,6 +93,9 @@ func ParseManifest(text string) (*Manifest, error) {
 			if !hex64.MatchString(r.Fields["sha256"]) {
 				return nil, fmt.Errorf("MANIFEST.tsv:%d: sha256 must be 64 lowercase hex characters", n)
 			}
+			if !nameToken.MatchString(r.Fields["reviewed_by"]) {
+				return nil, fmt.Errorf("MANIFEST.tsv:%d: reviewed_by must be one lowercase name such as pending", n)
+			}
 			if !ledgerID.MatchString(r.Fields["ledger_id"]) {
 				return nil, fmt.Errorf("MANIFEST.tsv:%d: ledger_id must be tpl. followed by letters, digits, dots, dashes or underscores", n)
 			}
@@ -105,6 +109,9 @@ func ParseManifest(text string) (*Manifest, error) {
 		case "review":
 			if !hex64.MatchString(r.Fields["tree_sha256"]) {
 				return nil, fmt.Errorf("MANIFEST.tsv:%d: review tree_sha256 must be 64 lowercase hex characters", n)
+			}
+			if !nameToken.MatchString(r.Fields["reviewer"]) || !nameToken.MatchString(r.Fields["family"]) {
+				return nil, fmt.Errorf("MANIFEST.tsv:%d: review reviewer and family must each be one lowercase name", n)
 			}
 			if !commitRange.MatchString(r.Fields["commits"]) || !isoDate.MatchString(r.Fields["date"]) {
 				return nil, fmt.Errorf("MANIFEST.tsv:%d: review commits must be <rev>..<rev> in hex and date YYYY-MM-DD", n)
@@ -548,7 +555,7 @@ func Scan(name, text string) []string {
 	if isMarkdownName(name) && strings.Contains(text, "``") {
 		add("double backtick (only single-backtick code spans)", "``")
 	}
-	if !strings.Contains(name, "MANIFEST.tsv") && !strings.HasPrefix(name, "history path") && name != "history templates entry" {
+	if !strings.HasPrefix(name, "history path") && name != "history templates entry" {
 		for _, p := range structureProblems(name, text) {
 			add("structure the starter does not use", p)
 		}

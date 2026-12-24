@@ -111,10 +111,22 @@ func TestReviewRowValuesAreClosed(t *testing.T) {
 	}
 }
 
+func TestManifestFreeTextIsStructureChecked(t *testing.T) {
+	for _, who := range []string{"{mark}", "name=mark", "model family"} {
+		dir := starter(t, map[string]string{"policy/AGENTS.md.example": "review\n"}, "")
+		path := filepath.Join(dir, "MANIFEST.tsv")
+		writeFile(t, path, strings.Replace(readFile(t, path), "\tnew\treviewer-family", "\tnew\t"+who, 1))
+		r, err := Check(dir)
+		if err == nil && len(r.Problems) == 0 {
+			t.Errorf("reviewed_by %q passed", who)
+		}
+	}
+}
+
 func TestManifestValuesAreScanned(t *testing.T) {
 	dir := starter(t, map[string]string{"policy/AGENTS.md.example": "ok\n"}, "")
 	path := filepath.Join(dir, "MANIFEST.tsv")
-	writeFile(t, path, strings.Replace(readFile(t, path), "\tnew\treviewer-family", "\tnew\tasked a@b.co", 1))
+	writeFile(t, path, strings.Replace(readFile(t, path), "\ttpl.personal-config.policy.AGENTS.md.example\t", "\ttpl.buildbox.example-corp.net\t", 1))
 	r, err := Check(dir)
 	if err != nil || !strings.Contains(strings.Join(r.Problems, "\n"), "MANIFEST.tsv") {
 		t.Fatalf("a manifest value was not scanned: %v %+v", err, r)
