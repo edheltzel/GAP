@@ -1,0 +1,809 @@
+record	fields
+row	core.entry.1	0297479c	global/AGENTS.md:1	204aa1e75dc7abd78c37fb0bbf9d946d41ff6f0ce819c299be2b5f903665f8d3	source	public	baseline	A
+row	core.entry.3	0297479c	global/AGENTS.md:3	673c703d8b08c2dbdcbcaf058ea71d9fd5642b24660f50b6fc4aa6f93abf0aac	source	public	baseline	A
+row	core.entry.5	0297479c	global/AGENTS.md:5	c8690b515ed25e178fe1f01cef732a5622f2bfa3d50c4878d8161d888c63038a	source	public	baseline	A
+row	core.entry.7	0297479c	global/AGENTS.md:7	d79d15af997084b60dba897ceef1bbb0b2f7a7a3e54158eeee70ff0225c98702	source	public	baseline	A
+row	core.entry.9	0297479c	global/AGENTS.md:9	0fc45a8e77a8a2f384564074278a048e4f4b27859875b0519c6a3fce9c5a7af6	source	public	baseline	A
+row	core.entry.11	0297479c	global/AGENTS.md:11	f03d8497303c53d4240e98d8121c4b358078dbfffe3c97c4b4783985c273a74d	source	public	baseline	A
+row	core.entry.12	0297479c	global/AGENTS.md:12	163fa5d2fc230be7879b3d6272074284391f1fb6006a2bfc20364d1b1eddfad1	source	public	baseline	A
+row	core.entry.13	0297479c	global/AGENTS.md:13	9fcbc4cdde5483c98dcbf3d5df3aaf42040d7572b9cbbea6f0cfac4e2d17b0d9	source	public	baseline	A
+row	core.entry.14	0297479c	global/AGENTS.md:14	32aabbce7a2ff8387bdeeaeb17ff8a64ff8bb521703b3426a9816095d8b2f257	source	public	baseline	A
+row	core.entry.15	0297479c	global/AGENTS.md:15	b63ba9e562241b6f223b7534a5df57369c251f17ab4761fb88a2da3bffc98b4b	source	public	baseline	A
+row	core.entry.17	0297479c	global/AGENTS.md:17	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	source	public	baseline	A
+row	core.entry.19	0297479c	global/AGENTS.md:19	80275457a8c5f8d11fc77697e9998a4778daa5af1d715cd79843769d29226275	source	public	baseline	A
+row	core.entry.21	0297479c	global/AGENTS.md:21	b91ed08b52c668fadd3913a4ffc234977ae17df6ae413264c0d8b550ca871c79	source	public	baseline	A
+row	core.entry.23	0297479c	global/AGENTS.md:23	30738064138091479f295a278234df587f0c1f064db76493822e3a17dff51cd1	source	public	baseline	A
+row	core.entry.24	0297479c	global/AGENTS.md:24	0a865ec1f39fc9762318b26bea92371f1e61a197c9e04b524dd4acebc8f268d1	source	public	baseline	A
+row	core.entry.25	0297479c	global/AGENTS.md:25	6e012a804df8bb92d73cf56086de2fcf29e5263a2ea102170d35294541cd5a03	source	public	baseline	A
+row	core.entry.26	0297479c	global/AGENTS.md:26	d3366114734660c2989a9bf0c7273ccefa039a9a58a9cc67b65072994d87060e	source	public	baseline	A
+row	core.entry.27	0297479c	global/AGENTS.md:27	67b7d0030389ea7761023b4059d6ffd2d2147f0523ad47e00053cbb6782c3de2	source	public	baseline	A
+row	core.entry.28	0297479c	global/AGENTS.md:28	ba961984fa58f534807e9f7ea04fb41c29972c153a9c9f5e8aa47272a2eeaddf	source	public	baseline	A
+row	core.entry.29	0297479c	global/AGENTS.md:29	934bc6c37b881ecc148552a946fe0bd9b7b05a46d1d9cecc5fe3b21fd0d7ee0a	source	public	baseline	A
+row	core.entry.30	0297479c	global/AGENTS.md:30	795436ba7287cf03a8be6dfb6b97e160d6efc08cc955d25702a42ff64492ec8c	source	public	baseline	A
+row	core.entry.32	0297479c	global/AGENTS.md:32	a4a5837cd8594301b40acd41b7ecbab7853ccc6e7f9ea249416f23f340a87533	source	public	baseline	A
+row	core.entry.34	0297479c	global/AGENTS.md:34	676fc0190a4ca8f16b66fd88e7ef9c5c2fe8c13c5c0bf71039e468a2fb171d49	source	public	baseline	A
+row	core.entry.35	0297479c	global/AGENTS.md:35	40e5d6602987b6d1c6472dcaf1352c94d4a1177ff7d38a8d12d41a8d9a574a68	source	public	baseline	A
+row	core.entry.36	0297479c	global/AGENTS.md:36	392b225eb16141b16a5df17ce5cb67896438ce63cdf6a168bde70c4970a9015f	source	public	baseline	A
+row	core.entry.38	0297479c	global/AGENTS.md:38	af0a98e28135aeeb89e968df249f0d5598380cac746ea8f47661920f135ff811	source	public	baseline	A
+row	core.entry.40	0297479c	global/AGENTS.md:40	e4c763354d8b0b76c5367da4dbe43e600fa60c216b17584ef0c368c18aa5a45f	source	public	baseline	A
+row	core.entry.41	0297479c	global/AGENTS.md:41	3efc954663f6b9a39ede89b09f0495b24144094151fa20a21debebd8c547aa25	source	public	baseline	A
+row	core.entry.42	0297479c	global/AGENTS.md:42	b4ad9803e262ac3772b8a66643d2e98fce5f5b3a56a82adc2f9dcf3610b9ddf0	source	public	baseline	A
+row	core.entry.43	0297479c	global/AGENTS.md:43	0c41256a7d170ccf1f3b02d430ddba125fb6e15981f70a187647da5d82bd84be	source	public	baseline	A
+row	core.entry.44	0297479c	global/AGENTS.md:44	59cf495682e7ec2f6cbcfe1ea2fff332a84269960bc67037ed8037ae501426cd	source	public	baseline	A
+row	core.entry.46	0297479c	global/AGENTS.md:46	59fd7b0ca2475ef6df5fb9d72fcf01f764db081d90b7b5ba2c8ebf7d4b610eb8	source	public	baseline	A
+row	core.entry.48	0297479c	global/AGENTS.md:48	fca4dfcd4503fe298a1e56d6cb2da95913b1a8629dd2cce0f12ec3c08da0fc16	source	public	baseline	A
+row	core.entry.49	0297479c	global/AGENTS.md:49	8bae72f58689b78d4c9feec02b8c68c9a5aa4e1239ad0b2220f4fda03f7681dc	source	public	baseline	A
+row	core.commands.state-docs.1	0297479c	global/commands/state-docs.md:1	cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b	source	public	baseline	A
+row	core.commands.state-docs.2	0297479c	global/commands/state-docs.md:2	bc940bddef84b3ee76eb33e17307815534b774e0ab38a91b1a4d728864c38c12	source	public	baseline	A
+row	core.commands.state-docs.3	0297479c	global/commands/state-docs.md:3	27593113a45477e77649ae4b0c48a858485ae3101d1d88792003f25cb04332db	source	public	baseline	A
+row	core.commands.state-docs.4	0297479c	global/commands/state-docs.md:4	cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b	source	public	baseline	A
+row	core.commands.state-docs.5	0297479c	global/commands/state-docs.md:5	95abe38c0828f2b121ae54c711b89e9809fde2258fbaef708d17caf5876a8ebc	source	public	baseline	A
+row	core.commands.state-docs.7	0297479c	global/commands/state-docs.md:7	ae456c6133398fba4aeb97e2fe4de4817a493d7e96bc0e2aa31974069eae6453	source	public	baseline	A
+row	core.commands.state-docs.8	0297479c	global/commands/state-docs.md:8	541faf44651004fa73ac4a4e3f8d6588e900b4ea945e7bed19c40a5cb00dc8ac	source	public	baseline	A
+row	core.commands.state-docs.9	0297479c	global/commands/state-docs.md:9	300d3857b7bad7d47ae7bb6333179591260a5b758ab77e215f85b7f2ab4499ef	source	public	baseline	A
+row	core.commands.state-docs.11	0297479c	global/commands/state-docs.md:11	82490ae5bd0211f23baa7b3217b0f400fd5c13776a947ea6d7f0822c7ca6c28b	source	public	baseline	A
+row	core.commands.state-docs.13	0297479c	global/commands/state-docs.md:13	d014652a19fd600c2b06f01afa3043aaa850a0ea5fdb85c8979ae055e42cb9ea	source	public	baseline	A
+row	core.commands.state-docs.14	0297479c	global/commands/state-docs.md:14	199384837271aff455e831640cbfe2ca13a8a0bdff699c26bb63c597425e0744	source	public	baseline	A
+row	core.commands.state-docs.15	0297479c	global/commands/state-docs.md:15	dc2e3cb30a51136ae23593a551479f8126a9b3d9b6d135aa33f84a9a7430f568	source	public	baseline	A
+row	core.commands.state-docs.16	0297479c	global/commands/state-docs.md:16	bb5812aa5c7e30997630792c416ff1f37152b00bcf359c79b3c4d31271c67f9f	source	public	baseline	A
+row	core.commands.state-docs.17	0297479c	global/commands/state-docs.md:17	476787028fba22271939a43e01d350efcaf075047158e07713a5cc76a73f142f	source	public	baseline	A
+row	core.commands.state-docs.18	0297479c	global/commands/state-docs.md:18	725dde1afdc9316bd1b2503c8a319945656a840c37d974b8205ca06eb290638e	source	public	baseline	A
+row	core.commands.state-docs.19	0297479c	global/commands/state-docs.md:19	8481927424703c732adc3a4a9894b4ac333ca53511089f03de3655ef79a5cbb8	source	public	baseline	A
+row	core.commands.state-docs.20	0297479c	global/commands/state-docs.md:20	18fc4310d99dffb1eccca63844ebdc8a064135337dbd29168c39809a61166ce5	source	public	baseline	A
+row	core.docs.agents.README.1	0297479c	global/docs/agents/README.md:1	004fe6c0556362aa79924b7408612937faa983a74323ef4c8904e69742caaea5	source	public	baseline	A
+row	core.docs.agents.README.3	0297479c	global/docs/agents/README.md:3	aaab75ca459b63422e2f450440e6daf5454c0cf7da45ec1213e866a90d816806	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.1	0297479c	global/docs/agents/codegraph-blast.md:1	04321a64fa2cd57146878ef1ddb0341da1026ce0a37d85a0b0d6cd32156bcf97	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.3	0297479c	global/docs/agents/codegraph-blast.md:3	99a791f3522a435ef7ce29b7914dc2796b4a25fde0fcb7a73ed36a0dc44c8cfd	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.5	0297479c	global/docs/agents/codegraph-blast.md:5	177455a09c3c8a45a4c7a1ebd3ff8abb6521eb7215bc7de87dc16980f8be6f3c	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.7	0297479c	global/docs/agents/codegraph-blast.md:7	02692cd10e57994bae4630c47b14ab5311a10e9aecac7f42d51cc489cad85aa9	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.8	0297479c	global/docs/agents/codegraph-blast.md:8	72d3fdff2ba6a3bfa57a76bce57ab3a1ef9da4a64f501d1d8a7536a6a8bbb152	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.9	0297479c	global/docs/agents/codegraph-blast.md:9	654630d0a81353fabb07cd9b4c5948059f2834d94b42aabdeb39fbcc4822774f	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.11	0297479c	global/docs/agents/codegraph-blast.md:11	d4912119b9fa39cba24bdace6f3859359f766fbbc5c817291ff58fb91972c4b6	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.13	0297479c	global/docs/agents/codegraph-blast.md:13	be27b9a4cc4571509b62763916e0619d3262dfe17d305d3c557dda4658c71e85	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.15	0297479c	global/docs/agents/codegraph-blast.md:15	574b8f53e981ad0c734594cb700453884fab84eea6f2741a1e61ebd9eb0780a4	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.16	0297479c	global/docs/agents/codegraph-blast.md:16	e7c381e6298c7cdf3c1df4e8f5f3b8948065bac6509cec7ca14cd83d7f05b748	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.17	0297479c	global/docs/agents/codegraph-blast.md:17	5bd4b36597399b4003792a9235ac0cb2a091d205fb9769f9d78f7c7c02db89ce	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.19	0297479c	global/docs/agents/codegraph-blast.md:19	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.21	0297479c	global/docs/agents/codegraph-blast.md:21	0a4609b1437fb9d13fe4bdb909f3176d0b4ccb0378082ecf824da75bb07c92af	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.22	0297479c	global/docs/agents/codegraph-blast.md:22	28a71c4cd2dea0b25328c47b9d0fe4937b81a5f5e2ee63da9e5fbac8e96844bb	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.23	0297479c	global/docs/agents/codegraph-blast.md:23	55c564143404c63668bf5ac775f87e1b994e6ddcecc05e9ea3b9134149947120	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.24	0297479c	global/docs/agents/codegraph-blast.md:24	43eb0e6758f85ea0cf7ee326d57b625806247f054c314eb1bed6860dc14dbdcf	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.25	0297479c	global/docs/agents/codegraph-blast.md:25	2c45a47160ca02dc157b82a87e2127879e2f39f066b43a2f39cf813016c6dbf2	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.27	0297479c	global/docs/agents/codegraph-blast.md:27	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.codegraph-blast.29	0297479c	global/docs/agents/codegraph-blast.md:29	fbf7e4e0fadba2a9db4cbbc79916e1b1b205a64a33a3cedce2868540b27b7c25	source	public	baseline	A
+row	core.docs.agents.comments.1	0297479c	global/docs/agents/comments.md:1	e6981c530fad6f45f1080c65786fab7d40efe2fce909f3ad1f80d79855b09bdb	source	public	baseline	A
+row	core.docs.agents.comments.3	0297479c	global/docs/agents/comments.md:3	1ac6ab52d3b55f596041043eab5e08dca1e73845091569e77b37f328b2bfcf91	source	public	baseline	A
+row	core.docs.agents.comments.5	0297479c	global/docs/agents/comments.md:5	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.comments.7	0297479c	global/docs/agents/comments.md:7	7ef06a3eed0388766c9c5264664736386ecc5d22bd0acaa2f5e130c379a69655	source	public	baseline	A
+row	core.docs.agents.comments.8	0297479c	global/docs/agents/comments.md:8	843887b290746ea38afa6d6c804fa305ece229f5747ad34a029e90b79460359d	source	public	baseline	A
+row	core.docs.agents.comments.9	0297479c	global/docs/agents/comments.md:9	7d9c94fc702a1e2c1c43b425840cd0a4d7b19e0163ad04b22aa806fa573e997a	source	public	baseline	A
+row	core.docs.agents.comments.10	0297479c	global/docs/agents/comments.md:10	ec3df00b9af440f2b616f134b7064626292fb4a17be30169fca5aa1e52c2d940	source	public	baseline	A
+row	core.docs.agents.comments.11	0297479c	global/docs/agents/comments.md:11	8539e0a9fbad25ef266f4dcd24b898b061405e55f712ba62beb135156346af21	source	public	baseline	A
+row	core.docs.agents.comments.12	0297479c	global/docs/agents/comments.md:12	8d0df17b8f552bd4bdd866be835e3ff6a7eebb7435f4b3c4fede4b33e8d3f972	source	public	baseline	A
+row	core.docs.agents.comments.14	0297479c	global/docs/agents/comments.md:14	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.comments.16	0297479c	global/docs/agents/comments.md:16	cf8a5bf30bfba0523b99841bf8c6c04d74f4dca2cd2ee9d0afc48dcbcc060c65	source	public	baseline	A
+row	core.docs.agents.context7.1	0297479c	global/docs/agents/context7.md:1	3d8edaf4eac8b026d49020129e4433719fc9ce9b7be5832d3fb3dda2dd65e917	source	public	baseline	A
+row	core.docs.agents.context7.3	0297479c	global/docs/agents/context7.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.context7.5	0297479c	global/docs/agents/context7.md:5	6f27b3eb62e62ac0b62d406317a13e096e62f7d8a7e53326302d20e6aa3bc542	source	public	baseline	A
+row	core.docs.agents.context7.6	0297479c	global/docs/agents/context7.md:6	43a7b915265d763ddf6232e0efb1fc1057f5f199f3acc2a6eb64991294d0a9a8	source	public	baseline	A
+row	core.docs.agents.context7.7	0297479c	global/docs/agents/context7.md:7	5e1ac6d36bf4610461d0187a971d4d89157611e9eaa6692b80fa25c5bc265f52	source	public	baseline	A
+row	core.docs.agents.context7.9	0297479c	global/docs/agents/context7.md:9	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.context7.11	0297479c	global/docs/agents/context7.md:11	1ff5ca8c9d7aff7d9b47c6ffaea36e7cd82f3b73c8c7598f496cdcb122d6feab	source	public	baseline	A
+row	core.docs.agents.docs-placement.1	0297479c	global/docs/agents/docs-placement.md:1	b541c86387ed3d30e7431b4d418595eea805756933d5fe93d329e1d740a36634	source	public	baseline	A
+row	core.docs.agents.docs-placement.3	0297479c	global/docs/agents/docs-placement.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.docs-placement.5	0297479c	global/docs/agents/docs-placement.md:5	eebf1d2c20d489600a83fa2ab43218830cf16c87abd372d2cbae20861f7e59c1	source	public	baseline	A
+row	core.docs.agents.docs-placement.6	0297479c	global/docs/agents/docs-placement.md:6	f897ff7611fed1bab00d3ed855b68f066614592989e60795e8613f80c78cba1e	source	public	baseline	A
+row	core.docs.agents.docs-placement.7	0297479c	global/docs/agents/docs-placement.md:7	5c2d44e1421f61dc64435cae8f12b8b88cc6cc590f6b5ec3149ec9ae878f524a	source	public	baseline	A
+row	core.docs.agents.docs-placement.8	0297479c	global/docs/agents/docs-placement.md:8	3ceac5613e897e00f8c1bc80a8296907446e18fcc3ebe9b783ad55369869b6b5	source	public	baseline	A
+row	core.docs.agents.docs-placement.10	0297479c	global/docs/agents/docs-placement.md:10	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.docs-placement.12	0297479c	global/docs/agents/docs-placement.md:12	3053c9671456a511c7f72e97d05a476b83a2b9a93929cc5d68289b4229fb5b9e	source	public	baseline	A
+row	core.docs.agents.dox.1	0297479c	global/docs/agents/dox.md:1	ee8625930f75914e185968d0f057db76fdabfefb705afabf01b597b3d6acdf5d	source	public	baseline	A
+row	core.docs.agents.dox.3	0297479c	global/docs/agents/dox.md:3	59ed21f1c9ac1c1bf7ef7b5112d901836c248fe4224827207c858edacc8c2fcf	source	public	baseline	A
+row	core.docs.agents.dox.5	0297479c	global/docs/agents/dox.md:5	0c2f9ae6e18950509b56fe6f9b7948a12a1ecc27c71d8f3391f39393925eec01	source	public	baseline	A
+row	core.docs.agents.dox.7	0297479c	global/docs/agents/dox.md:7	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.dox.9	0297479c	global/docs/agents/dox.md:9	6e1d15be5eed72635cc953ff5383da1f5f6139f58ae86ea46694e20e69b59062	source	public	baseline	A
+row	core.docs.agents.dox.10	0297479c	global/docs/agents/dox.md:10	c2bc4bae40528ed5a1827d20c71767f91a08d3f11b477df61c2b2324c3ee2f0a	source	public	baseline	A
+row	core.docs.agents.dox.11	0297479c	global/docs/agents/dox.md:11	ef51bd09e893c9ccdbef97655158a25eb5940f04a59459bc30e9a16461bc46dd	source	public	baseline	A
+row	core.docs.agents.dox.12	0297479c	global/docs/agents/dox.md:12	e3a6b526ed08e0e7f1b444aee985ba1f5bf48a9b03319d90907af97c9e1c23d3	source	public	baseline	A
+row	core.docs.agents.dox.13	0297479c	global/docs/agents/dox.md:13	202b2aefd73effb955400f805c65db0449ff38daeb76d0a5b2b3a3b16f58663d	source	public	baseline	A
+row	core.docs.agents.dox.14	0297479c	global/docs/agents/dox.md:14	6fc67d1bc15235afbd88b17d6895de1d4628f820e8b3e13dcd30864258aff2b2	source	public	baseline	A
+row	core.docs.agents.dox.15	0297479c	global/docs/agents/dox.md:15	20c730a156ee5d586f94071f5514059d455c0c072a9a8e029a27be0a89f3c1d7	source	public	baseline	A
+row	core.docs.agents.dox.16	0297479c	global/docs/agents/dox.md:16	204f04586b3ccbee132f999c3deb0f438d8dafa26e5392fba73cc137cf254234	source	public	baseline	A
+row	core.docs.agents.dox.17	0297479c	global/docs/agents/dox.md:17	3de64efc7b232a1394502c05d757c44347508e563143d79420303742d41f4068	source	public	baseline	A
+row	core.docs.agents.dox.18	0297479c	global/docs/agents/dox.md:18	d99453ad604910a638d764853e50e55e3e5a3a9bed6b5326f6580c89b65fd027	source	public	baseline	A
+row	core.docs.agents.dox.19	0297479c	global/docs/agents/dox.md:19	034a097c9c90ce45b264123a953b65c4ffa9d375a327e12556b1901985bdbc72	source	public	baseline	A
+row	core.docs.agents.dox.21	0297479c	global/docs/agents/dox.md:21	958dc7b4d1a37cc925d11e4fca046be6dff8782f8b0a405859de5127dae4295f	source	public	baseline	A
+row	core.docs.agents.dox.23	0297479c	global/docs/agents/dox.md:23	2969a1aaadac603f2b13ea5571c4d9bca5274a52a66a34354135307060de1adb	source	public	baseline	A
+row	core.docs.agents.dox.25	0297479c	global/docs/agents/dox.md:25	89b91265eb2678f05e260408664483b90342e25269ae71fb5b3412123660d875	source	public	baseline	A
+row	core.docs.agents.dox.27	0297479c	global/docs/agents/dox.md:27	f533bd73d2b304bf0aafc68a1856596c4e23ffc58ce0870a574f9c29dd59345f	source	public	baseline	A
+row	core.docs.agents.dox.28	0297479c	global/docs/agents/dox.md:28	bebfdbfc6ca148081ffbf7e1e652573a133d2ca744d03d8e87eb2b2802ec4fbc	source	public	baseline	A
+row	core.docs.agents.dox.29	0297479c	global/docs/agents/dox.md:29	5aa537db4d5da433eb2be0703fcdc03099b9a69c5eb58cecb87cbdddd01aa5d2	source	public	baseline	A
+row	core.docs.agents.dox.30	0297479c	global/docs/agents/dox.md:30	2ba2d23a95a16aa22dee832588cc4c065e7058201a13f16553297d5b5e9e417f	source	public	baseline	A
+row	core.docs.agents.dox.31	0297479c	global/docs/agents/dox.md:31	9d913d888cbbd696f2e850c97e153030668c56f49473927c2b22ac9fe920f5b6	source	public	baseline	A
+row	core.docs.agents.dox.33	0297479c	global/docs/agents/dox.md:33	068d0d4a9ae9593bdf03f2a0fdb0e6d29b35341599f7a1cd09efda123c15862f	source	public	baseline	A
+row	core.docs.agents.dox.35	0297479c	global/docs/agents/dox.md:35	ba4ffca053a6457a46bc17ed02346a7adf5542bc785b41ddeb94211dbc23bd8e	source	public	baseline	A
+row	core.docs.agents.dox.37	0297479c	global/docs/agents/dox.md:37	620ceb4540349276e07268621f502e463bce0d3b851c8f1af8706b5152367fa5	source	public	baseline	A
+row	core.docs.agents.dox.39	0297479c	global/docs/agents/dox.md:39	588458314834b47f1f0b25af0f5f701d870a2f93aceef1f7fa3573f7824e8568	source	public	baseline	A
+row	core.docs.agents.dox.40	0297479c	global/docs/agents/dox.md:40	58169a48354598653eef16d10243119330f86ef1fb3ebb3030516cb29bbb701b	source	public	baseline	A
+row	core.docs.agents.dox.41	0297479c	global/docs/agents/dox.md:41	f2a48c8be0422157d277a23f9e0cbaff913ee29a070d1b08290a4f27736fc787	source	public	baseline	A
+row	core.docs.agents.dox.42	0297479c	global/docs/agents/dox.md:42	84f7a99ce893bd9c2babfa3b10db9c94505b7d995837c284c1765fb1c9f97bc3	source	public	baseline	A
+row	core.docs.agents.dox.44	0297479c	global/docs/agents/dox.md:44	6805355df8c2ad0b61edd7155ac4f05c503f2cb8b2d04b9143fe8e324e56db62	source	public	baseline	A
+row	core.docs.agents.dox.46	0297479c	global/docs/agents/dox.md:46	5aefc8ff8a60db6bc555907cba9f8294e599eb8f21e9ef8bfa492364880bea9c	source	public	baseline	A
+row	core.docs.agents.dox.47	0297479c	global/docs/agents/dox.md:47	3b5aa3c3c0e060928ba016cc5c553f19acd0aa38d6092e49cda59b6cecac01a3	source	public	baseline	A
+row	core.docs.agents.dox.48	0297479c	global/docs/agents/dox.md:48	94648cb314eb82419519ae7288be166bc18b65355a59c3749d3d0068997a8754	source	public	baseline	A
+row	core.docs.agents.dox.50	0297479c	global/docs/agents/dox.md:50	cd6c60514d77b9efeedeb67ff4447b9723d478e30857d821e0b094fa8841fa31	source	public	baseline	A
+row	core.docs.agents.dox.52	0297479c	global/docs/agents/dox.md:52	d68478e5d24b9b0c59bb24b8f152dddcdc88f540ef16813ea5c3f9c752b2d6ef	source	public	baseline	A
+row	core.docs.agents.dox.53	0297479c	global/docs/agents/dox.md:53	804838dfbf65fb56c6a40338bbfaf2f60023ca040ef18fbb0259ac35eaa7777c	source	public	baseline	A
+row	core.docs.agents.dox.54	0297479c	global/docs/agents/dox.md:54	388a8f6fd3cac8e36db58d1c48c15fcd3ae5154f7ab547edb39eceb581733c1c	source	public	baseline	A
+row	core.docs.agents.dox.55	0297479c	global/docs/agents/dox.md:55	24caba64ac5e2cf23ecff6a85432fe3f7e5e42a58472ac6d013f5cd6e2a68c28	source	public	baseline	A
+row	core.docs.agents.dox.56	0297479c	global/docs/agents/dox.md:56	be0d0f08182eba0e6a33eaf767285752e7feeb948041da87aed55454fffd9b32	source	public	baseline	A
+row	core.docs.agents.dox.57	0297479c	global/docs/agents/dox.md:57	dfd3c116da4c46ddbb18f1ea4bf7d0f741172a787e7055fd3a6744615eb6d7ee	source	public	baseline	A
+row	core.docs.agents.dox.59	0297479c	global/docs/agents/dox.md:59	0fc45a8e77a8a2f384564074278a048e4f4b27859875b0519c6a3fce9c5a7af6	source	public	baseline	A
+row	core.docs.agents.dox.61	0297479c	global/docs/agents/dox.md:61	1e1d69196ef970f526088a7647c9b2f5c53af912087c0d668e66d91ae16a09c6	source	public	baseline	A
+row	core.docs.agents.dox.62	0297479c	global/docs/agents/dox.md:62	d3920e9ee536c8c37b6d4dfd98d0a7ee38367b57c24293d80f816bdaef781263	source	public	baseline	A
+row	core.docs.agents.dox.63	0297479c	global/docs/agents/dox.md:63	198721e56d802eb9fd96c69a71a163c86520575426f45626331275c89eb01586	source	public	baseline	A
+row	core.docs.agents.dox.64	0297479c	global/docs/agents/dox.md:64	1fd03ffbfa655b9bfc62e752c9be8fa4eecd6303a4e549ed78bb182cb67e3b22	source	public	baseline	A
+row	core.docs.agents.dox.65	0297479c	global/docs/agents/dox.md:65	19ea63f7fbcb16287f3624e48276ff8d56183a27ac50efce0359129f9f895ff7	source	public	baseline	A
+row	core.docs.agents.dox.66	0297479c	global/docs/agents/dox.md:66	97c7e3f77a0b3f7ffd16ce865489db41a23e27774ba1c37304fce9424fa538f7	source	public	baseline	A
+row	core.docs.agents.dox.67	0297479c	global/docs/agents/dox.md:67	bb39c668dd4a401e0cc743b56f7ab600bb86d343f28e1c2aac652aaf11b085a4	source	public	baseline	A
+row	core.docs.agents.dox.69	0297479c	global/docs/agents/dox.md:69	62a433f8b4cd79242fa9af7d005c05035cb12cc5fb76c07fcbc9b50f408f3b22	source	public	baseline	A
+row	core.docs.agents.dox.71	0297479c	global/docs/agents/dox.md:71	dcf8ee96c0e693f3b9d68d9f3c3cb8fed479748f4de243d6ea2b0b1150272002	source	public	baseline	A
+row	core.docs.agents.dox.73	0297479c	global/docs/agents/dox.md:73	0ecef2e21ccf0290c73f6ee7ac94d49106432dc99d6cef21116d0e089af2ddb0	source	public	baseline	A
+row	core.docs.agents.dox.75	0297479c	global/docs/agents/dox.md:75	75bc6d6ba875ecc71e9439906d6d7aea140c2fe1b4a50e240745d8c0c07a24bf	source	public	baseline	A
+row	core.docs.agents.dox.76	0297479c	global/docs/agents/dox.md:76	0d19cd8fa6ac68e676278445f3520017ce9b932d01f2aea719cc01b0eee30a57	source	public	baseline	A
+row	core.docs.agents.dox.77	0297479c	global/docs/agents/dox.md:77	712dec17240a441e6bcc304f5e0910a7190e1250eb064e297a894001ac739bd2	source	public	baseline	A
+row	core.docs.agents.dox.78	0297479c	global/docs/agents/dox.md:78	d8cd0bbabbe4ad0ac1bce79a5885abad96e92624dfd8ed22a65933bd7b5c2450	source	public	baseline	A
+row	core.docs.agents.dox.79	0297479c	global/docs/agents/dox.md:79	d580fd201df9329a9e37f814e00cdb5e375c248dc10244d01f35ce7f2164b113	source	public	baseline	A
+row	core.docs.agents.dox.80	0297479c	global/docs/agents/dox.md:80	7eca8e0b5aa6ae556a835a2051483fdab6167ddde77f8a34a52cfdfa64dda3ed	source	public	baseline	A
+row	core.docs.agents.dox.81	0297479c	global/docs/agents/dox.md:81	06d755eabc72e7d3465f4a21c6c0624b82857304579f7034dd58df29998be56c	source	public	baseline	A
+row	core.docs.agents.dox.83	0297479c	global/docs/agents/dox.md:83	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.dox.85	0297479c	global/docs/agents/dox.md:85	56daad1115498fb33287239a7787c2f2a1bae1d4db883e325a4d2699c05abc64	source	public	baseline	A
+row	core.docs.agents.dry.1	0297479c	global/docs/agents/dry.md:1	4c06f3b5c9ddb5ebb756b5417145146366d685cc776d07b2a749375c080cf69e	source	public	baseline	A
+row	core.docs.agents.dry.3	0297479c	global/docs/agents/dry.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.dry.5	0297479c	global/docs/agents/dry.md:5	8e35d5c4926a408f4c808092c1de1e2469a24fbf27ebe445e3ebd34407e670c8	source	public	baseline	A
+row	core.docs.agents.dry.6	0297479c	global/docs/agents/dry.md:6	b09ae7b4b4ea3d43f217ce4c0dd651880bb48727c1abf2f5bc87106e4ec28d83	source	public	baseline	A
+row	core.docs.agents.dry.7	0297479c	global/docs/agents/dry.md:7	c0dfd5a7a1ee487b97d6652127ed3089e3f78d37d26eb3e5c7bcf42a0aa6a959	source	public	baseline	A
+row	core.docs.agents.dry.8	0297479c	global/docs/agents/dry.md:8	7127744df5313b805df8af3893f51654463d70a784c5f5a43a02b4263f208dda	source	public	baseline	A
+row	core.docs.agents.dry.10	0297479c	global/docs/agents/dry.md:10	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.dry.12	0297479c	global/docs/agents/dry.md:12	93cfd552f994b8713250b2a80f94e704c57840efd487c848f2a4f50f6def29c3	source	public	baseline	A
+row	core.docs.agents.folder-docs.1	0297479c	global/docs/agents/folder-docs.md:1	64dd50526c0e3c85f2184e7eb626ce9600b09a7dde00b0a02148b440f7baff34	source	public	baseline	A
+row	core.docs.agents.folder-docs.3	0297479c	global/docs/agents/folder-docs.md:3	59c55a17e736c9d52bb77b084d4894f2b4759ab31ac57b35bf39bfc5fe6ce0d5	source	public	baseline	A
+row	core.docs.agents.handoffs.1	0297479c	global/docs/agents/handoffs.md:1	1bae1fbde38955de4a87023899e9e75edd2451507d14449eaafb9b1d5444a6a7	source	public	baseline	A
+row	core.docs.agents.handoffs.3	0297479c	global/docs/agents/handoffs.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.handoffs.5	0297479c	global/docs/agents/handoffs.md:5	e405a70590a0b70100217c763686f9d08e158b31463f88b918f5c9f3a8b9a5bd	source	public	baseline	A
+row	core.docs.agents.handoffs.6	0297479c	global/docs/agents/handoffs.md:6	20a02f1c96a029c5e50768e837741534179c551bd167f1d65bd2dc377419a6de	source	public	baseline	A
+row	core.docs.agents.handoffs.7	0297479c	global/docs/agents/handoffs.md:7	4343363ba419fbbbe427e51894260a92019f0851daf9f814940e75f6ab624742	source	public	baseline	A
+row	core.docs.agents.handoffs.8	0297479c	global/docs/agents/handoffs.md:8	dc0d84c1ebd85cf82ec9bbd1637b0e5080b1f0ab24955fac1dba49fe21f2d790	source	public	baseline	A
+row	core.docs.agents.handoffs.9	0297479c	global/docs/agents/handoffs.md:9	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	source	public	baseline	A
+row	core.docs.agents.handoffs.10	0297479c	global/docs/agents/handoffs.md:10	ce46f55a782da883a8378c2e50d4d43c81848b54c4d3147fa58b1eb7ca74b68a	source	public	baseline	A
+row	core.docs.agents.handoffs.12	0297479c	global/docs/agents/handoffs.md:12	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.handoffs.14	0297479c	global/docs/agents/handoffs.md:14	b1b06eecad18f3956b98d5b4f610479a657acb049fb7aeae22fba2bbed2cfb1c	source	public	baseline	A
+row	core.docs.agents.harness-detection.1	0297479c	global/docs/agents/harness-detection.md:1	fa4a0d9feb8ce7a554c2c7b9917b5b3bb3769f9e934d95fc5dead3de3bcdddf2	source	public	baseline	A
+row	core.docs.agents.harness-detection.3	0297479c	global/docs/agents/harness-detection.md:3	2f0498a8b185d79989268187150fc1f0121b1143d024e8c8e2eaf6ba47e87fae	source	public	baseline	A
+row	core.docs.agents.harness-detection.5	0297479c	global/docs/agents/harness-detection.md:5	5ad1b57d2183ba33adabe4a0fd4d4472839a2bf677f7ae1b4ff3906ab4768145	source	public	baseline	A
+row	core.docs.agents.harness-detection.7	0297479c	global/docs/agents/harness-detection.md:7	074f70c64d71cb009394d63b4391326765e1839b5df4ae0b13cff0f6496d147e	source	public	baseline	A
+row	core.docs.agents.harness-detection.9	0297479c	global/docs/agents/harness-detection.md:9	abe2acf5c79bac0b4243621ff7c3410ac03effc51368ec02f3359277f6753ac6	source	public	baseline	A
+row	core.docs.agents.harness-detection.11	0297479c	global/docs/agents/harness-detection.md:11	378e1735f72d7d9bbc7ea20a3f19c74214a826ea4d853727f09934c0729268db	source	public	baseline	A
+row	core.docs.agents.harness-detection.12	0297479c	global/docs/agents/harness-detection.md:12	28de33a9a4c3c5558a9f2502f87c271c32eb06ccae168c0ddc2c52eb5bdcd5e3	source	public	baseline	A
+row	core.docs.agents.harness-detection.14	0297479c	global/docs/agents/harness-detection.md:14	8af8182ab1e8f509cf81961103ae39b0aa62a55a70dfd31bb9437408df4b7c20	source	public	baseline	A
+row	core.docs.agents.harness-detection.15	0297479c	global/docs/agents/harness-detection.md:15	cb7050862ef05d744080df75c7fc3262b6ba50d0184a628113038360f844a795	source	public	baseline	A
+row	core.docs.agents.harness-detection.16	0297479c	global/docs/agents/harness-detection.md:16	004b27e49e1f674de49badce7fa7982a03e871173592c76455b7108fd824642e	source	public	baseline	A
+row	core.docs.agents.harness-detection.17	0297479c	global/docs/agents/harness-detection.md:17	040744a44330e166414820f348d1a286c59e0a2e32da4010af21dee9a48b3419	source	public	baseline	A
+row	core.docs.agents.harness-detection.18	0297479c	global/docs/agents/harness-detection.md:18	cd3768811b0bb8fbe5c91b831364f6451454b658a8894e5155c60708bbca3b40	source	public	baseline	A
+row	core.docs.agents.harness-detection.19	0297479c	global/docs/agents/harness-detection.md:19	36baff9581a30cf5cfc616dcfed4b3ea6397b61273b6f9b970d03fc5536c0e37	source	public	baseline	A
+row	core.docs.agents.harness-detection.20	0297479c	global/docs/agents/harness-detection.md:20	bfeb5bccfe790dc27e48bfb3f13c0f3b90f1567075291fef97d7dc6a7c44f4d0	source	public	baseline	A
+row	core.docs.agents.harness-detection.21	0297479c	global/docs/agents/harness-detection.md:21	28d8a3f04a2a07c097291da36622a23ab3775a78c8ca4f0d2857427353cb599e	source	public	baseline	A
+row	core.docs.agents.harness-detection.22	0297479c	global/docs/agents/harness-detection.md:22	46f22e4b9ebe5d588c4c37b685e64da52c3af6ac012afd5a8aaa08bf71734d20	source	public	baseline	A
+row	core.docs.agents.harness-detection.23	0297479c	global/docs/agents/harness-detection.md:23	d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2	source	public	baseline	A
+row	core.docs.agents.harness-detection.24	0297479c	global/docs/agents/harness-detection.md:24	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	source	public	baseline	A
+row	core.docs.agents.harness-detection.26	0297479c	global/docs/agents/harness-detection.md:26	a77080d9fbc9396a00853e029c1531a8cc4dc1d7a280d23ab409b217b405570a	source	public	baseline	A
+row	core.docs.agents.harness-detection.28	0297479c	global/docs/agents/harness-detection.md:28	5f2c2ebd5ec0d0f0086031af3f88ecf5ea58eb90ee04201e941f1bcb565d4631	source	public	baseline	A
+row	core.docs.agents.harness-detection.30	0297479c	global/docs/agents/harness-detection.md:30	ac874943b104569c3bc9ee76205aaebc840a3f2d8ada82a9982fefb65a25b747	source	public	baseline	A
+row	core.docs.agents.naming.1	0297479c	global/docs/agents/naming.md:1	fc2cbb04cd18251d497872185e259950edbbdc18bbc825d6bb81f18a97a2a35d	source	public	baseline	A
+row	core.docs.agents.naming.3	0297479c	global/docs/agents/naming.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.naming.5	0297479c	global/docs/agents/naming.md:5	de1f30b1707c25dc55766268978c0229b9a2bfe4a9c2bb27eda4eb7ffc6f4495	source	public	baseline	A
+row	core.docs.agents.naming.6	0297479c	global/docs/agents/naming.md:6	6ba178a58b48e13a5d92cd1704549da745662d38a83d1705b2603770c10b6271	source	public	baseline	A
+row	core.docs.agents.naming.7	0297479c	global/docs/agents/naming.md:7	09ccfbffe655911eeee577f50c97e773efdd80646417cdd0a3c32342dacd54a3	source	public	baseline	A
+row	core.docs.agents.naming.8	0297479c	global/docs/agents/naming.md:8	66dc577a988227ddb2a1fd4672b67da3d6ad6b6bbb81cfff0daaf8082b014060	source	public	baseline	A
+row	core.docs.agents.naming.10	0297479c	global/docs/agents/naming.md:10	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.naming.12	0297479c	global/docs/agents/naming.md:12	f0da31c9d8365105a5b1970623f1e7921c3b318b84cbb91814dd8f12058d82c5	source	public	baseline	A
+row	core.docs.agents.out-of-scope.1	0297479c	global/docs/agents/out-of-scope.md:1	d9d0d5244b5ee72270e7c773ca7ff881481a274a8c92d58317e70e39e250e059	source	public	baseline	A
+row	core.docs.agents.out-of-scope.3	0297479c	global/docs/agents/out-of-scope.md:3	0ab8624eb3b5445fbf23d2376fdea7d47216afead6d648a59b3a56166a49186d	source	public	baseline	A
+row	core.docs.agents.out-of-scope.5	0297479c	global/docs/agents/out-of-scope.md:5	f4b427c61d671d1f6fc7abe996d78be56ded53649f9d711c4415d670aeb97094	source	public	baseline	A
+row	core.docs.agents.out-of-scope.6	0297479c	global/docs/agents/out-of-scope.md:6	24d3e04b79edd8e4f73ee29e2d78367bc19fbc264d036c62f6e4c45739c0a373	source	public	baseline	A
+row	core.docs.agents.out-of-scope.7	0297479c	global/docs/agents/out-of-scope.md:7	df4970f0c7e077a1fe5190a51b74f9bfa7e4c5ef0bceb79860ed563a00674c1f	source	public	baseline	A
+row	core.docs.agents.out-of-scope.8	0297479c	global/docs/agents/out-of-scope.md:8	9d7e2e7fecaddd412c404d30ad386d6f5fdadd88486d344c065c4d92a54d0665	source	public	baseline	A
+row	core.docs.agents.out-of-scope.9	0297479c	global/docs/agents/out-of-scope.md:9	b7b107207c15e68f75075d9951f863241897dac081d6962b83329e741a33bba2	source	public	baseline	A
+row	core.docs.agents.out-of-scope.11	0297479c	global/docs/agents/out-of-scope.md:11	b7b9dcafc537a4590c7b4b054e2d3ea50b58993bed55aef3e7ac8e3b97b52d19	source	public	baseline	A
+row	core.docs.agents.plans.1	0297479c	global/docs/agents/plans.md:1	f01dfae19b1f0074002d715b886a7cb9747360e0b6145234a236542c86055337	source	public	baseline	A
+row	core.docs.agents.plans.3	0297479c	global/docs/agents/plans.md:3	7cdac74cfd33955f1715ea4eabbbfcf6a8a66d95b2c9fa3208a7b1645a0ed1e4	source	public	baseline	A
+row	core.docs.agents.plans.5	0297479c	global/docs/agents/plans.md:5	45de98f6526773a6b420d57128d32caeb31d08c77cc2f820f2ade48c3c9cf449	source	public	baseline	A
+row	core.docs.agents.plans.6	0297479c	global/docs/agents/plans.md:6	66a74ab4825b5c25f8b93d1289ab9013171d80c7de9b7f86317fd79fcb5fe66a	source	public	baseline	A
+row	core.docs.agents.plans.7	0297479c	global/docs/agents/plans.md:7	65475f75142937a64fe31a860d320c46d1b3046cc00236ed87ccbdcd167b129e	source	public	baseline	A
+row	core.docs.agents.plans.8	0297479c	global/docs/agents/plans.md:8	b7f24422be8230896dd6fcbee1e7ac9bd92bc007f3958ca9f299941684eb5432	source	public	baseline	A
+row	core.docs.agents.plans.9	0297479c	global/docs/agents/plans.md:9	84ca513687373beefb2b0f712f845a793796a301cacb9624164d17a1604f4bd8	source	public	baseline	A
+row	core.docs.agents.plans.10	0297479c	global/docs/agents/plans.md:10	ac6d508f915fb2207255cffbe0933c7c25919df5e06f0abe7467018d312a65c0	source	public	baseline	A
+row	core.docs.agents.plans.11	0297479c	global/docs/agents/plans.md:11	49320e5c935a029e022c74d666911f2cb502fc60f627d3de1daada9c6bcd034e	source	public	baseline	A
+row	core.docs.agents.plans.12	0297479c	global/docs/agents/plans.md:12	a4d803eb491a27e2a403beb3e7fdcb014a7c02de3284cc19e2e49718acca9ce6	source	public	baseline	A
+row	core.docs.agents.plans.13	0297479c	global/docs/agents/plans.md:13	eb26760d2fb2dd0b652d233a9d499d57d5a8bc0ef156b02dc5f986557d9156d5	source	public	baseline	A
+row	core.docs.agents.plans.15	0297479c	global/docs/agents/plans.md:15	ff8787b4a6d153f507379515fe03a34d246ad7b36bbf785ba70698b1316d4e16	source	public	baseline	A
+row	core.docs.agents.plans.17	0297479c	global/docs/agents/plans.md:17	9626af0fb79ba71be818f8a3f0e4f32288b0162238ab32a92a39c68541cff3af	source	public	baseline	A
+row	core.docs.agents.plans.19	0297479c	global/docs/agents/plans.md:19	b805a76124ae2790327c89296ff3f5bf8526c2ce781d29bb814b3430f0fd6545	source	public	baseline	A
+row	core.docs.agents.plans.21	0297479c	global/docs/agents/plans.md:21	45c6e89b59e9af0635abefe540b9ee7f0639bc8827d400fc7ef9126f407982cf	source	public	baseline	A
+row	core.docs.agents.plans.22	0297479c	global/docs/agents/plans.md:22	fce9008e810e2b43f075c140ff0537b639de00911a7b67362d4ffb91cb01f6b1	source	public	baseline	A
+row	core.docs.agents.plans.23	0297479c	global/docs/agents/plans.md:23	0179cfb2ac28bc91c8d1191738c4aa851c7d12ebc77de465b9e0953a71b88581	source	public	baseline	A
+row	core.docs.agents.plans.24	0297479c	global/docs/agents/plans.md:24	3e33f4e722ba9b2a16944fbd7fb5f008ed2d49611a979a1c8c944f0772155ebe	source	public	baseline	A
+row	core.docs.agents.plans.25	0297479c	global/docs/agents/plans.md:25	693343e9fb664bdb8be1e8891c9a6a885f1acb9dcf059bcabc753ee5426f81db	source	public	baseline	A
+row	core.docs.agents.plans.27	0297479c	global/docs/agents/plans.md:27	fba05e5055a7de9ff5ed733e4a06dc2c1c1b077f9a3ba66b23826240f8612761	source	public	baseline	A
+row	core.docs.agents.plans.29	0297479c	global/docs/agents/plans.md:29	46d9474291be579f4a2d0924d397fcf9f2e5c6cab829d594c0002cea31f4cdbb	source	public	baseline	A
+row	core.docs.agents.plans.30	0297479c	global/docs/agents/plans.md:30	35bb463104586fe1024808e74044328f559f77f0087520ee4bbaa6230069190b	source	public	baseline	A
+row	core.docs.agents.plans.31	0297479c	global/docs/agents/plans.md:31	8b86674523ab465c7a7002a3dbe6e5f6951eb04109a65d4828f527d3b62a1af2	source	public	baseline	A
+row	core.docs.agents.plans.32	0297479c	global/docs/agents/plans.md:32	8370161265766557930a71e480bcc345adacdda6940369e45a47f05e3f369581	source	public	baseline	A
+row	core.docs.agents.plans.33	0297479c	global/docs/agents/plans.md:33	61d624293034b8af8cb353285adfa6f6cc214ce4c6c99624710702c240e8dfa1	source	public	baseline	A
+row	core.docs.agents.plans.34	0297479c	global/docs/agents/plans.md:34	016b829fa3946e26e4dbaeb3cf1714462e14665e7daf0b1a52d4cd8a0148f688	source	public	baseline	A
+row	core.docs.agents.plans.35	0297479c	global/docs/agents/plans.md:35	bda66f970f9eab8609da76202c27bad369b5963cc3282aa30ee7f6c78de0acd1	source	public	baseline	A
+row	core.docs.agents.plans.36	0297479c	global/docs/agents/plans.md:36	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	source	public	baseline	A
+row	core.docs.agents.plans.38	0297479c	global/docs/agents/plans.md:38	2f06c5b2899f992f4acb2675753ebddb60996b79bcb116aee0d5b4e7d50e9ad6	source	public	baseline	A
+row	core.docs.agents.plans.40	0297479c	global/docs/agents/plans.md:40	307c96a4d2abd4a915cf3dc801305c45100fb9ae2bc984d6525beb0a1478a8f5	source	public	baseline	A
+row	core.docs.agents.plans.41	0297479c	global/docs/agents/plans.md:41	e0bded966948f8209e9094720ce8d21d5894d64815c0c7dd67e82a1075350edc	source	public	baseline	A
+row	core.docs.agents.plans.42	0297479c	global/docs/agents/plans.md:42	55ab26b54369313689bce149fcc54d352b7dc34a5766fba4bfe9f422ca2fc6e0	source	public	baseline	A
+row	core.docs.agents.plans.43	0297479c	global/docs/agents/plans.md:43	36bb194bed83513c487136f0995a59435767cf986dfc0832ecf3d16d661acb31	source	public	baseline	A
+row	core.docs.agents.plans.44	0297479c	global/docs/agents/plans.md:44	c22da11efc3961dcc1120a15fb92b32f04a3f6e40d0a2df76af7ff592ea78c6a	source	public	baseline	A
+row	core.docs.agents.plans.45	0297479c	global/docs/agents/plans.md:45	df40fae23bab21e21609f7693a7fd9eac7283e68b0fcbcf7c7725b4bfa0c867e	source	public	baseline	A
+row	core.docs.agents.plans.46	0297479c	global/docs/agents/plans.md:46	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	source	public	baseline	A
+row	core.docs.agents.plans.48	0297479c	global/docs/agents/plans.md:48	26c2eafabca1b5813b72c40fb99673fc8bbd478e455f80cd42339c91d0884764	source	public	baseline	A
+row	core.docs.agents.plans.50	0297479c	global/docs/agents/plans.md:50	9aafaa2a3ec509536a57fdbfc0d80f6f2de8d48d207d4de9e52bae8249a20df8	source	public	baseline	A
+row	core.docs.agents.plans.52	0297479c	global/docs/agents/plans.md:52	b463698cedd7dbdf338f1657ac039aadc91068e84ddab7754c609d7e381d9f55	source	public	baseline	A
+row	core.docs.agents.plans.54	0297479c	global/docs/agents/plans.md:54	e6b34c1827dfefcf79565bea2a383428bd438b4c89038d8d0fe77b0ce253f697	source	public	baseline	A
+row	core.docs.agents.plans.55	0297479c	global/docs/agents/plans.md:55	42e6bbe18813181e2991895e47af58863251c301521995e1c016522e73aa7d87	source	public	baseline	A
+row	core.docs.agents.plans.56	0297479c	global/docs/agents/plans.md:56	e30b0f1a07bd5396347556f32d31dd53d452665f930100a5ebc4482300cad90f	source	public	baseline	A
+row	core.docs.agents.plans.57	0297479c	global/docs/agents/plans.md:57	8b226b65be448a92e800e77b048484f4b50e4a5f4cdae4a20220be756102179f	source	public	baseline	A
+row	core.docs.agents.plans.59	0297479c	global/docs/agents/plans.md:59	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.plans.61	0297479c	global/docs/agents/plans.md:61	94cc91568fb0805dc67d81f1fdaa6981d0ff846994199ff276c0d509333887ea	source	public	baseline	A
+row	core.docs.agents.policy-loading.1	0297479c	global/docs/agents/policy-loading.md:1	4ec5084c7f8c275627e6e39fd0d602c802b471b8e2ca0c6a7c3a258c15715584	source	public	baseline	A
+row	core.docs.agents.policy-loading.3	0297479c	global/docs/agents/policy-loading.md:3	9ebd57eb133b2354393d7b283ddbbcbbcc13a12d883068a7be49f8997c782405	source	public	baseline	A
+row	core.docs.agents.policy-loading.5	0297479c	global/docs/agents/policy-loading.md:5	8b55a573a01ce60a695548ae57e72320139ad905eb9c24bd80fd12030fb38a41	source	public	baseline	A
+row	core.docs.agents.policy-loading.6	0297479c	global/docs/agents/policy-loading.md:6	8e9315b289f3494bf4e11614853eff748279b98b0d3081602d70ff0aa2a1d93a	source	public	baseline	A
+row	core.docs.agents.policy-loading.7	0297479c	global/docs/agents/policy-loading.md:7	7c62bf2794842565df6e394f2fcd5e8ff9104450a26ac2a54201cdb39a7b2ae0	source	public	baseline	A
+row	core.docs.agents.policy-loading.8	0297479c	global/docs/agents/policy-loading.md:8	2a8425e73c368c25ad69d22b61c6c8f34d3ccfb90bd2cd7b7b37be835e4cdde0	source	public	baseline	A
+row	core.docs.agents.policy-loading.9	0297479c	global/docs/agents/policy-loading.md:9	2e650175a7ee856ecd3fd4d8bd3fb663e12a0692e7bb6ee7673a75bcdb1bd586	source	public	baseline	A
+row	core.docs.agents.policy-loading.10	0297479c	global/docs/agents/policy-loading.md:10	6f6d33d414e3021045e8593d60ea645ba3019236aee7c8f48bf0fc13574aed79	source	public	baseline	A
+row	core.docs.agents.policy-loading.11	0297479c	global/docs/agents/policy-loading.md:11	e0f406f2f746ffa890095dea0950db92687552347f6e7acbcc40e15c343e7cad	source	public	baseline	A
+row	core.docs.agents.policy-loading.12	0297479c	global/docs/agents/policy-loading.md:12	eef5a24ef9d51137a001b84902729553dae736ba72e98229104b78823d5fc07b	source	public	baseline	A
+row	core.docs.agents.policy-loading.14	0297479c	global/docs/agents/policy-loading.md:14	db2987289d078fa55b586312a7f7351127d164a9af2a014b745906f55c1d3073	source	public	baseline	A
+row	core.docs.agents.pr-bodies.1	0297479c	global/docs/agents/pr-bodies.md:1	46d2b35a8a852c4367b2f218f7767cf943b300a7cbbbcc7c68c9b0c990ec9e7a	source	public	baseline	A
+row	core.docs.agents.pr-bodies.3	0297479c	global/docs/agents/pr-bodies.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.pr-bodies.5	0297479c	global/docs/agents/pr-bodies.md:5	1c3675f10161cc726cfd55da4ee5055e8ea331faa9a2b4c41eeb61448e2861cc	source	public	baseline	A
+row	core.docs.agents.pr-bodies.6	0297479c	global/docs/agents/pr-bodies.md:6	9d8ee64731e3899b359f2f039869a0d35295557c3b274c1c9141a7e9fa730439	source	public	baseline	A
+row	core.docs.agents.pr-bodies.7	0297479c	global/docs/agents/pr-bodies.md:7	a8eb07d8a79a489a561dadcd5df3fbcedf2698482ec78c4203a9d87041a625a5	source	public	baseline	A
+row	core.docs.agents.pr-bodies.8	0297479c	global/docs/agents/pr-bodies.md:8	fa26836af73e553eeeafc3e062f0e7fd36febd5a5c2f3276616444a10f9a1ae4	source	public	baseline	A
+row	core.docs.agents.pr-bodies.9	0297479c	global/docs/agents/pr-bodies.md:9	539bfdd3fcdbea316b9fd2e53f51e821ce85baad56095ba0f6e6b4fa92550e48	source	public	baseline	A
+row	core.docs.agents.pr-bodies.10	0297479c	global/docs/agents/pr-bodies.md:10	e02a2588f6302a9c81819ad034e7bef1692cb0ac783ce26f8e340000bf630679	source	public	baseline	A
+row	core.docs.agents.pr-bodies.11	0297479c	global/docs/agents/pr-bodies.md:11	82f207493b49e898b3474d4db6e1555da6d466c9e21148852b92f4c1718d12bf	source	public	baseline	A
+row	core.docs.agents.pr-bodies.12	0297479c	global/docs/agents/pr-bodies.md:12	782d2da32af40993eb312e65af508412f606ea1d41386440926995a7c9625a5b	source	public	baseline	A
+row	core.docs.agents.pr-bodies.14	0297479c	global/docs/agents/pr-bodies.md:14	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.pr-bodies.16	0297479c	global/docs/agents/pr-bodies.md:16	5836c08e51704f7f5c1c669addf3e26291b8cf7b3a57236bb39821fb2fe74b34	source	public	baseline	A
+row	core.docs.agents.recall.1	0297479c	global/docs/agents/recall.md:1	65a5943d22567a1a7e7b15159120e342a3be2d28be87fb34bed3659124eecc36	source	public	baseline	A
+row	core.docs.agents.recall.3	0297479c	global/docs/agents/recall.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.recall.5	0297479c	global/docs/agents/recall.md:5	1c83847801fa8085eb350e76db7e7b494942ff45ea378317109999a7a69c8491	source	public	baseline	A
+row	core.docs.agents.recall.6	0297479c	global/docs/agents/recall.md:6	686c04283b07a7a0e875f2e81ffaba126f613b8b93a4312dac229184406b8f5b	source	public	baseline	A
+row	core.docs.agents.recall.7	0297479c	global/docs/agents/recall.md:7	faf302225b059ab4cabe08c4b6e687ce4bb74157d1c79e703a93333119041bfe	source	public	baseline	A
+row	core.docs.agents.recall.8	0297479c	global/docs/agents/recall.md:8	06cbc7f902104a06a542ce35d9c11b2997afefc9c7c57ad7145dc9d6324b613f	source	public	baseline	A
+row	core.docs.agents.recall.9	0297479c	global/docs/agents/recall.md:9	525d62c352b4763ff3565a54818166378b124893e3599d0743f408a40728693f	source	public	baseline	A
+row	core.docs.agents.recall.11	0297479c	global/docs/agents/recall.md:11	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.recall.13	0297479c	global/docs/agents/recall.md:13	18491b175fc0eb8554cb3f987e5a2c893c06f1c18d13f74480c427f9a7a2eab1	source	public	baseline	A
+row	core.docs.agents.replies.1	0297479c	global/docs/agents/replies.md:1	de10b6758fc5f81d53dde0d5f84b5b546c3e2dd06fc543e0be85c26c947ab829	source	public	baseline	A
+row	core.docs.agents.replies.3	0297479c	global/docs/agents/replies.md:3	0f9ac4576cdc77767f886406bf83706309d3aa7fbd5d0a3442b48f95fb9cd4a5	source	public	baseline	A
+row	core.docs.agents.replies.5	0297479c	global/docs/agents/replies.md:5	170370490f8c249899f5468dd83b451a316c8ea5d9acdf64c8e6f4a9054a81de	source	public	baseline	A
+row	core.docs.agents.replies.6	0297479c	global/docs/agents/replies.md:6	579adb69b87b50680942c41a2057445f5c944ea56704329d545dc9a094cfc619	source	public	baseline	A
+row	core.docs.agents.replies.7	0297479c	global/docs/agents/replies.md:7	b699dcd5a847fa818ef36a98ef1e4729d57f023779d837f30f03803b084373e6	source	public	baseline	A
+row	core.docs.agents.replies.8	0297479c	global/docs/agents/replies.md:8	c7843e4fcde268452f344579526ec29ece2f650e2a644299bdb59d5f4356a3bc	source	public	baseline	A
+row	core.docs.agents.replies.10	0297479c	global/docs/agents/replies.md:10	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.replies.12	0297479c	global/docs/agents/replies.md:12	88a3740816eb55d9374c9d3a60ee4ebf519d250b4928b8fdc890b8a0712ca52a	source	public	baseline	A
+row	core.docs.agents.replies.13	0297479c	global/docs/agents/replies.md:13	7f05fccbe848fc0b1134583582fdb7acf121b1f7a45c89aaf336b3763187c54c	source	public	baseline	A
+row	core.docs.agents.replies.14	0297479c	global/docs/agents/replies.md:14	81bd8912ae65ee5838b39699275e69ececccac047a196bcf6f25ecde2e484c32	source	public	baseline	A
+row	core.docs.agents.replies.15	0297479c	global/docs/agents/replies.md:15	ee09a40d595604c59067206390b682e86bc95777540a47d1afe97800ac713606	source	public	baseline	A
+row	core.docs.agents.replies.17	0297479c	global/docs/agents/replies.md:17	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.replies.19	0297479c	global/docs/agents/replies.md:19	a9f047aeb0c264feea7032aea7959c80b7346c5ffcfb783d9820bb254ac86384	source	public	baseline	A
+row	core.docs.agents.scout.1	0297479c	global/docs/agents/scout.md:1	516aaa6bc50c7638a17cba249494c6520678f88563b7759b65b226317cf4f8b1	source	public	baseline	A
+row	core.docs.agents.scout.3	0297479c	global/docs/agents/scout.md:3	3b579ac47e3674dc43f82397691ca28d7f351e2ecdf30a9de840e5edb1485a44	source	public	baseline	A
+row	core.docs.agents.scout.5	0297479c	global/docs/agents/scout.md:5	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.scout.7	0297479c	global/docs/agents/scout.md:7	d0e1d20598d99da1cbb3bb11243215d22583fc30ba770e2eb379b3b696630653	source	public	baseline	A
+row	core.docs.agents.scout.8	0297479c	global/docs/agents/scout.md:8	a3db996524a888226fe695b60af0ac273abacf10a7a08028737096d13af16968	source	public	baseline	A
+row	core.docs.agents.scout.9	0297479c	global/docs/agents/scout.md:9	ba4d71491ee011f7ac2bf96571c0bfe03f0130d3f5ddbd3dc0b4b15c63d2610b	source	public	baseline	A
+row	core.docs.agents.scout.10	0297479c	global/docs/agents/scout.md:10	e5e4ac47968cadc5e861c79c7f7fcc222602a573491e11e13985fdd8c8f11513	source	public	baseline	A
+row	core.docs.agents.scout.12	0297479c	global/docs/agents/scout.md:12	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.scout.14	0297479c	global/docs/agents/scout.md:14	1023b2f8f8728c9c641eb4d54f0c91b5f289dd8663810eadbe330d50acd2b42c	source	public	baseline	A
+row	core.docs.agents.skills-honesty.1	0297479c	global/docs/agents/skills-honesty.md:1	eea67a65d1d53889148c923342aa5b292f5bf2540d84f06edcd0b421d4e13ac7	source	public	baseline	A
+row	core.docs.agents.skills-honesty.3	0297479c	global/docs/agents/skills-honesty.md:3	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.skills-honesty.5	0297479c	global/docs/agents/skills-honesty.md:5	cd1bab44787de005f53dd27d2cdd366009a707889c99ca10423e3ffccd131788	source	public	baseline	A
+row	core.docs.agents.skills-honesty.6	0297479c	global/docs/agents/skills-honesty.md:6	6241e1fcace3dd8f80e35a3e015041ddb7b4892fa6d9cf84a146bbed3f9240fb	source	public	baseline	A
+row	core.docs.agents.skills-honesty.7	0297479c	global/docs/agents/skills-honesty.md:7	022904fe18915b7ff60e80103c1e4cda2b8b3f0133a149796ec9ecdd70c7efbc	source	public	baseline	A
+row	core.docs.agents.skills-honesty.8	0297479c	global/docs/agents/skills-honesty.md:8	b984b46f263ed575d51d8d0990da724d902044d5d929680011120fe282334a87	source	public	baseline	A
+row	core.docs.agents.skills-honesty.10	0297479c	global/docs/agents/skills-honesty.md:10	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.skills-honesty.12	0297479c	global/docs/agents/skills-honesty.md:12	0e0c5af896e7da90f13db775c6c8458d969cd8fa81bada0ce81185e624b447e1	source	public	baseline	A
+row	core.docs.agents.todo-txt.1	0297479c	global/docs/agents/todo-txt.md:1	4342c2c4b5c8c433f8a48dd7a7579f2d9c17c881eb9c2efcb4de612ad9f93a73	source	public	baseline	A
+row	core.docs.agents.todo-txt.3	0297479c	global/docs/agents/todo-txt.md:3	7647a8d83e2593d4b6323896625f9c2b1360739d03fb9ad746b6795adac6dd9a	source	public	baseline	A
+row	core.docs.agents.todo-txt.5	0297479c	global/docs/agents/todo-txt.md:5	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.todo-txt.7	0297479c	global/docs/agents/todo-txt.md:7	856edc4d179be2866983680f5a18c51a821bc8870ab12ddd22e01e852b3965ce	source	public	baseline	A
+row	core.docs.agents.todo-txt.8	0297479c	global/docs/agents/todo-txt.md:8	c4d84adfe851da29fe89136cb289acd4db8d7bb2359a0192575f57fc46ba0d9a	source	public	baseline	A
+row	core.docs.agents.todo-txt.9	0297479c	global/docs/agents/todo-txt.md:9	5b70f6e56bc1547cd306e840ada5e1d43e49ff4ed809acb5c3db9954f8d2403c	source	public	baseline	A
+row	core.docs.agents.todo-txt.10	0297479c	global/docs/agents/todo-txt.md:10	eb281944bdf6d765b0e16c06e2d0cfa40ec89cc9c13afd30b30559f3c61ae658	source	public	baseline	A
+row	core.docs.agents.todo-txt.11	0297479c	global/docs/agents/todo-txt.md:11	44b3c01c807cb0fd01ad7d1aabf0c4adc73088150d5fbaa55da5cb9befde384a	source	public	baseline	A
+row	core.docs.agents.todo-txt.12	0297479c	global/docs/agents/todo-txt.md:12	6de703ba46c65b7da3139454e28a465c7278bb21e2ce7d25ddc5e5c899824967	source	public	baseline	A
+row	core.docs.agents.todo-txt.13	0297479c	global/docs/agents/todo-txt.md:13	399c18ba18d0d2ee2ad7279d6fb0a2f65ec73dbb0771d4b443ebf186936ada16	source	public	baseline	A
+row	core.docs.agents.todo-txt.14	0297479c	global/docs/agents/todo-txt.md:14	52a4295b34de311067210ec83262ea2a8d27f19c0b33a84b3fb5121d304b27c9	source	public	baseline	A
+row	core.docs.agents.todo-txt.15	0297479c	global/docs/agents/todo-txt.md:15	65673641ded81cb65d9d90c66415c71e83c52f0ad73b1c08465c7f200162f7d6	source	public	baseline	A
+row	core.docs.agents.todo-txt.16	0297479c	global/docs/agents/todo-txt.md:16	b5696625f0f124773d727a74c8fe14571a282ce09a4cfe269175638d4eb29d7c	source	public	baseline	A
+row	core.docs.agents.todo-txt.17	0297479c	global/docs/agents/todo-txt.md:17	05927820917a98a1f368adbf8fd64af2b8c1e7c12e139d9787e6a723598a8946	source	public	baseline	A
+row	core.docs.agents.todo-txt.18	0297479c	global/docs/agents/todo-txt.md:18	208159b25f9d049c6bc9940b2d9da0d666d0aeae79488a8d9fd0f3a94bd48c4e	source	public	baseline	A
+row	core.docs.agents.todo-txt.19	0297479c	global/docs/agents/todo-txt.md:19	bacf208dbfbd7c0b8e0db1e231dd1a441c683b0c0b2b031468412f6adfe8c706	source	public	baseline	A
+row	core.docs.agents.todo-txt.20	0297479c	global/docs/agents/todo-txt.md:20	a9d7f680765c9cc751696cb194fb8e988108c750f36002a45777042e14093e17	source	public	baseline	A
+row	core.docs.agents.todo-txt.21	0297479c	global/docs/agents/todo-txt.md:21	5444252ec915db34d7fc0795d7692d0ac6396db4f87bfd343d04a1e2a35f3e03	source	public	baseline	A
+row	core.docs.agents.todo-txt.23	0297479c	global/docs/agents/todo-txt.md:23	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.todo-txt.25	0297479c	global/docs/agents/todo-txt.md:25	0a56b6c09eaeb002ec0c75447abc79e5e6c15818ce059726896de10ec69c6c42	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.1	0297479c	global/docs/agents/vcs-project-wins.md:1	2879e60c285293a3d82fa99ce9806c6b2d0f8b7db6ed43fa1d12391e470792fe	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.3	0297479c	global/docs/agents/vcs-project-wins.md:3	7379c55494869616326ceab1179957d57f6e11cdc8bad0e35fa141802f3c6de3	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.5	0297479c	global/docs/agents/vcs-project-wins.md:5	a02b38828025319cc05cc3414491e12a4da85cfbbf40e9309b5f786bb79fb59a	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.7	0297479c	global/docs/agents/vcs-project-wins.md:7	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.9	0297479c	global/docs/agents/vcs-project-wins.md:9	795298414f95f12e5787a047b58cb3b0f7e421744a0f70c2880064ce7c640068	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.10	0297479c	global/docs/agents/vcs-project-wins.md:10	981503f25777f5d7a5db71399cfaeda5830b03cdbef6b320998e29f46157f330	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.11	0297479c	global/docs/agents/vcs-project-wins.md:11	ac126449c87269ac3a00330e5f29a8428a6cc3413134e31a265bcdabc638835a	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.12	0297479c	global/docs/agents/vcs-project-wins.md:12	e9e56d716d55cb3804d69e97a19cb8ddb50a87dd280d8d3e4139d25fc3c63fa5	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.13	0297479c	global/docs/agents/vcs-project-wins.md:13	74f95d33c9b099ce51ee2c2b2e82de258ccd2a013b64f21a4820d3d1bcf304cc	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.14	0297479c	global/docs/agents/vcs-project-wins.md:14	661f1861fb7fcb2b8529db56fd7178d5c4942abe7e38d769396dafbb7c5bf6ce	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.15	0297479c	global/docs/agents/vcs-project-wins.md:15	e894bfc1c1c23b186f01baeaa3119db4a2c4afb3f8c4b2c89d4e9474d3dacb66	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.16	0297479c	global/docs/agents/vcs-project-wins.md:16	eb89c780359b67638c40df3dbadde70e1058d9b2a059597de97a68d95b822c55	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.18	0297479c	global/docs/agents/vcs-project-wins.md:18	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.vcs-project-wins.20	0297479c	global/docs/agents/vcs-project-wins.md:20	f07bce59ddb9839e4e52b26728138b17bb44ba2d82919b2ca658ee0b490a7cfc	source	public	baseline	A
+row	core.docs.agents.verification.1	0297479c	global/docs/agents/verification.md:1	251d2f6406b50fe7f7ecdab8d281b69e9e4877533230772c6e9d108d810c4e16	source	public	baseline	A
+row	core.docs.agents.verification.3	0297479c	global/docs/agents/verification.md:3	278bcaf20a9960630103e6210d0456bf48c94b5f54153373a222919b7a762d01	source	public	baseline	A
+row	core.docs.agents.verification.5	0297479c	global/docs/agents/verification.md:5	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.verification.7	0297479c	global/docs/agents/verification.md:7	e7a4ee78d65d85a5da130934a737761cd409e8647342c21a04a27ff849d2100d	source	public	baseline	A
+row	core.docs.agents.verification.8	0297479c	global/docs/agents/verification.md:8	2498f1d5d2d32f582923637a855ccaec78ee081e2a1f59dc8199286eb3461171	source	public	baseline	A
+row	core.docs.agents.verification.9	0297479c	global/docs/agents/verification.md:9	1ab2b2fb69b3f2107b8a37a2559c63d018f4d205cf20fd23813b533b771b26ea	source	public	baseline	A
+row	core.docs.agents.verification.10	0297479c	global/docs/agents/verification.md:10	792fb5fa053721991a9e64b7ba417afa449442bf6d9d3e774d56609122298cf4	source	public	baseline	A
+row	core.docs.agents.verification.11	0297479c	global/docs/agents/verification.md:11	598bf8328e75371c0c2138ba73fdc4c1eb0c79437a140632dc91a5aaea494d1b	source	public	baseline	A
+row	core.docs.agents.verification.12	0297479c	global/docs/agents/verification.md:12	5bdcf15430ee292d9882090cbe882936b1f819273a079c36e3a5e1926e0702d9	source	public	baseline	A
+row	core.docs.agents.verification.14	0297479c	global/docs/agents/verification.md:14	571f5fc3dbd264f3f11e8dbd9100e26667c9fea468a4100c4546f675ca252e16	source	public	baseline	A
+row	core.docs.agents.verification.16	0297479c	global/docs/agents/verification.md:16	0ddb8b5f7f84a4254cb453f8558cdbfd69c398e83559c61f05a87fefd7799194	source	public	baseline	A
+row	core.docs.agents.verification.17	0297479c	global/docs/agents/verification.md:17	b5cd1d6f5179d03011da508ba47e923aa04b651cca3a1d09e7a197d39b3145a6	source	public	baseline	A
+row	core.docs.agents.verification.18	0297479c	global/docs/agents/verification.md:18	398d32603814a58f50788746fb8c4aa97339985f240cdfa6a22700042ef68ba6	source	public	baseline	A
+row	core.docs.agents.website.1	0297479c	global/docs/agents/website.md:1	a446e435e39742a0e924ea6313f41575c4fbc70f1ef2145b1210f5f4e68beac0	source	public	baseline	A
+row	core.docs.agents.website.3	0297479c	global/docs/agents/website.md:3	473040f5eef3d6b8699207d7c5bce6590df40a76eee7e0428851e87c4b7ea336	source	public	baseline	A
+row	core.docs.agents.website.5	0297479c	global/docs/agents/website.md:5	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	source	public	baseline	A
+row	core.docs.agents.website.7	0297479c	global/docs/agents/website.md:7	11ba8642e11cae0fa1a0450a84776c91361c3ecd7e8c4195590e44babc62a9f1	source	public	baseline	A
+row	core.docs.agents.website.8	0297479c	global/docs/agents/website.md:8	d56694cec30a38d218b87952470f2402b25a869182892307171f28e9dc9caf79	source	public	baseline	A
+row	core.docs.agents.website.9	0297479c	global/docs/agents/website.md:9	9a84ba3668e64b6785b7103f9e45fca5c87f0bea3f2a0e710a55e29af3d89446	source	public	baseline	A
+row	core.docs.agents.website.10	0297479c	global/docs/agents/website.md:10	1effb6867cc28d5eeeace235c7735f76b101751d2c6b571cce2e562e81b22646	source	public	baseline	A
+row	core.docs.agents.website.11	0297479c	global/docs/agents/website.md:11	87fe0fb5cd6af90c2dc33cdf49725057e326d00d515ed48cf95e5ecd58802ac5	source	public	baseline	A
+row	core.docs.agents.website.12	0297479c	global/docs/agents/website.md:12	23263a1ede83710a900b113d5b9f722d5e7a78e97d40bdc2a64a505ee2d83528	source	public	baseline	A
+row	core.docs.agents.website.13	0297479c	global/docs/agents/website.md:13	62a68beb4d78baf8a94fb1c7aaef54ce33c72472a3401662a8ff3ae2ac8356eb	source	public	baseline	A
+row	core.docs.agents.website.15	0297479c	global/docs/agents/website.md:15	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
+row	core.docs.agents.website.17	0297479c	global/docs/agents/website.md:17	acaf29de27dacfee0fdce8131cb0201c0d09412c8a5b795ecf0e1ee77c1c0235	source	public	baseline	A
+row	gen.outer.begin	-	-	e3597c28395cfecd48401638180eca54f003217a0055f564aaba2d184f4cbd1b	generated	public	effectivePolicy	A
+row	gen.outer.end	-	-	9d12c6e9a3d2bb98935203d89e03fa88bb09bbf241ef798f513e688bb2e8236a	generated	public	effectivePolicy	A
+row	gen.personal.begin	-	-	e8453b577e6bfde8d7981b0830bfcc4b2a649ffe2cea070268d93006c2750c71	generated	public	effectivePolicy	B
+row	gen.personal.label	-	-	ca1a6ed0c7c3217be31962799edeb17264d91756021f1ae888219674861febb8	generated	public	effectivePolicy	B
+row	gen.personal.end	-	-	286c05ab2dc5545a163a48d19714fae222f3d650a0c866b47c07d4fd551870f9	generated	public	effectivePolicy	B
+row	tpl.AGENTS.md	-	-	501e78585f418f8c105bb14bb8a21246a655421cf0862ed2657ec587e852a3c2	add	public	template-review	B
+row	tpl.personal-config.MANIFEST.tsv	-	-	2f42a691cd7b31acd8f4ced9a66ff2e5807f7fa09a3df83704ad95022a66cc5a	add	public	template-review	B
+row	tpl.personal-config.README.md	-	-	d58ed9d7e6dca9aaad09e03f1ff79b0071edab2ee5bca0ef304b452110bd6cea	add	public	template-review	B
+row	tpl.personal-config.catalog.toml.example	-	-	4507365d0336f22addfddfccb2fb88e1f02455921a0eebf86b7aa9673fcab02c	add	public	template-review	B
+row	tpl.personal-config.gap.toml.example	-	-	fe99fd10e0865e8f19d12c0439e6b071393dd8091ad5a53dc1875dd9cfabaf41	add	public	template-review	B
+row	tpl.personal-config.policy.AGENTS.md.example	-	-	4f4373ff6c0851385022464dee4f0a7a70cf45e8539e3b69f66622e3787a8515	add	public	template-review	B
+row	tpl.personal-config.policy.docs.codegraph.md.example	-	-	3b961814301c8566808a1e7078053940c547e873655c66e3aff5b2b456bdcfa2	add	public	template-review	B
+row	tpl.personal-config.policy.docs.comments.md.example	-	-	a4b2fdbaca1c0542b5d573fd765a9bec0da75604af9b4f2f7fc9c67da89ca22b	add	public	template-review	B
+row	tpl.personal-config.policy.docs.dry.md.example	-	-	0ccb5603b1fc5387804630c5d6eeaf8f5ebc9dd87505055a9e058435dc3299e8	add	public	template-review	B
+row	tpl.personal-config.policy.docs.language-and-stack.md.example	-	-	38c9f195b23d6d0ec214fe1eadcc7e348259934d70162e9f77bb97ecf482da42	add	public	template-review	B
+row	tpl.personal-config.policy.docs.naming.md.example	-	-	0b4f516b783289b9bb530fd545d7d16f6aa5aaa179ae55aee08a1ae7927b4c07	add	public	template-review	B
+row	tpl.personal-config.policy.docs.plans.md.example	-	-	7991b4e3831053216006ee3f64c85a659e41e757fe0680650f4ad7e00929134f	add	public	template-review	B
+row	tpl.personal-config.policy.docs.pr-bodies.md.example	-	-	f6c046d0e3b7210020abcb9e5caf8038347f699df1e1dcd81cb09aad26de2e2e	add	public	template-review	B
+row	tpl.personal-config.policy.docs.replies.md.example	-	-	949765d34582cd6478b72e4d0e0d44fc9cab3cbaabcb1977036bb90eb98e1a92	add	public	template-review	B
+row	tpl.personal-config.policy.docs.review.md.example	-	-	0982aaee69d5d2bac70e8aeffa4d63a22cda55f9df5573dc5355cde709c6eb49	add	public	template-review	B
+row	tpl.personal-config.policy.docs.tasks-todo-txt.md.example	-	-	b672f2df4bd3f0e946fada7777cb3a4b4d217cda9094a4742ba6d1bee02a4c9e	add	public	template-review	B
+row	tpl.personal-config.policy.docs.vcs.md.example	-	-	c265a42b82f926011b240d357dead97ae5c44deec4529f1a72496e77512a65ec	add	public	template-review	B
+instance	core.entry.1	core	published	global/AGENTS.md	AGENTS.md	204aa1e75dc7abd78c37fb0bbf9d946d41ff6f0ce819c299be2b5f903665f8d3	base		always	keep
+instance	core.entry.3	core	published	global/AGENTS.md	AGENTS.md	673c703d8b08c2dbdcbcaf058ea71d9fd5642b24660f50b6fc4aa6f93abf0aac	base		always	keep
+instance	core.entry.5	core	published	global/AGENTS.md	AGENTS.md	c8690b515ed25e178fe1f01cef732a5622f2bfa3d50c4878d8161d888c63038a	base		always	keep
+instance	core.entry.7	core	published	global/AGENTS.md	AGENTS.md	d79d15af997084b60dba897ceef1bbb0b2f7a7a3e54158eeee70ff0225c98702	base		always	keep
+instance	core.entry.9	core	published	global/AGENTS.md	AGENTS.md > Style	0fc45a8e77a8a2f384564074278a048e4f4b27859875b0519c6a3fce9c5a7af6	base		always	keep
+instance	core.entry.11	core	published	global/AGENTS.md	AGENTS.md > Style	f03d8497303c53d4240e98d8121c4b358078dbfffe3c97c4b4783985c273a74d	base		always	keep
+instance	core.entry.12	core	published	global/AGENTS.md	AGENTS.md > Style	163fa5d2fc230be7879b3d6272074284391f1fb6006a2bfc20364d1b1eddfad1	base		always	keep
+instance	core.entry.13	core	published	global/AGENTS.md	AGENTS.md > Style	9fcbc4cdde5483c98dcbf3d5df3aaf42040d7572b9cbbea6f0cfac4e2d17b0d9	base		always	keep
+instance	core.entry.14	core	published	global/AGENTS.md	AGENTS.md > Style	32aabbce7a2ff8387bdeeaeb17ff8a64ff8bb521703b3426a9816095d8b2f257	base		always	keep
+instance	core.entry.15	core	published	global/AGENTS.md	AGENTS.md > Style	b63ba9e562241b6f223b7534a5df57369c251f17ab4761fb88a2da3bffc98b4b	base		always	keep
+instance	core.entry.17	core	published	global/AGENTS.md	AGENTS.md > Before editing	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	base		always	keep
+instance	core.entry.19	core	published	global/AGENTS.md	AGENTS.md > Before editing	80275457a8c5f8d11fc77697e9998a4778daa5af1d715cd79843769d29226275	base		always	keep
+instance	core.entry.21	core	published	global/AGENTS.md	AGENTS.md > Work	b91ed08b52c668fadd3913a4ffc234977ae17df6ae413264c0d8b550ca871c79	base		always	keep
+instance	core.entry.23	core	published	global/AGENTS.md	AGENTS.md > Work	30738064138091479f295a278234df587f0c1f064db76493822e3a17dff51cd1	base		always	keep
+instance	core.entry.24	core	published	global/AGENTS.md	AGENTS.md > Work	0a865ec1f39fc9762318b26bea92371f1e61a197c9e04b524dd4acebc8f268d1	base		always	keep
+instance	core.entry.25	core	published	global/AGENTS.md	AGENTS.md > Work	6e012a804df8bb92d73cf56086de2fcf29e5263a2ea102170d35294541cd5a03	base		always	keep
+instance	core.entry.26	core	published	global/AGENTS.md	AGENTS.md > Work	d3366114734660c2989a9bf0c7273ccefa039a9a58a9cc67b65072994d87060e	base		always	keep
+instance	core.entry.27	core	published	global/AGENTS.md	AGENTS.md > Work	67b7d0030389ea7761023b4059d6ffd2d2147f0523ad47e00053cbb6782c3de2	base		always	keep
+instance	core.entry.28	core	published	global/AGENTS.md	AGENTS.md > Work	ba961984fa58f534807e9f7ea04fb41c29972c153a9c9f5e8aa47272a2eeaddf	base		always	keep
+instance	core.entry.29	core	published	global/AGENTS.md	AGENTS.md > Work	934bc6c37b881ecc148552a946fe0bd9b7b05a46d1d9cecc5fe3b21fd0d7ee0a	base		always	keep
+instance	core.entry.30	core	published	global/AGENTS.md	AGENTS.md > Work	795436ba7287cf03a8be6dfb6b97e160d6efc08cc955d25702a42ff64492ec8c	base		always	keep
+instance	core.entry.32	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	a4a5837cd8594301b40acd41b7ecbab7853ccc6e7f9ea249416f23f340a87533	base		always	keep
+instance	core.entry.34	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	676fc0190a4ca8f16b66fd88e7ef9c5c2fe8c13c5c0bf71039e468a2fb171d49	base		always	keep
+instance	core.entry.35	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	40e5d6602987b6d1c6472dcaf1352c94d4a1177ff7d38a8d12d41a8d9a574a68	base		always	keep
+instance	core.entry.36	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	392b225eb16141b16a5df17ce5cb67896438ce63cdf6a168bde70c4970a9015f	base		always	keep
+instance	core.entry.38	core	published	global/AGENTS.md	AGENTS.md > Project records	af0a98e28135aeeb89e968df249f0d5598380cac746ea8f47661920f135ff811	base		always	keep
+instance	core.entry.40	core	published	global/AGENTS.md	AGENTS.md > Project records	e4c763354d8b0b76c5367da4dbe43e600fa60c216b17584ef0c368c18aa5a45f	base		always	keep
+instance	core.entry.41	core	published	global/AGENTS.md	AGENTS.md > Project records	3efc954663f6b9a39ede89b09f0495b24144094151fa20a21debebd8c547aa25	base		always	keep
+instance	core.entry.42	core	published	global/AGENTS.md	AGENTS.md > Project records	b4ad9803e262ac3772b8a66643d2e98fce5f5b3a56a82adc2f9dcf3610b9ddf0	base		always	keep
+instance	core.entry.43	core	published	global/AGENTS.md	AGENTS.md > Project records	0c41256a7d170ccf1f3b02d430ddba125fb6e15981f70a187647da5d82bd84be	base		always	keep
+instance	core.entry.44	core	published	global/AGENTS.md	AGENTS.md > Project records	59cf495682e7ec2f6cbcfe1ea2fff332a84269960bc67037ed8037ae501426cd	base		always	keep
+instance	core.entry.46	core	published	global/AGENTS.md	AGENTS.md > Safety	59fd7b0ca2475ef6df5fb9d72fcf01f764db081d90b7b5ba2c8ebf7d4b610eb8	base		always	keep
+instance	core.entry.48	core	published	global/AGENTS.md	AGENTS.md > Safety	fca4dfcd4503fe298a1e56d6cb2da95913b1a8629dd2cce0f12ec3c08da0fc16	base		always	keep
+instance	core.entry.49	core	published	global/AGENTS.md	AGENTS.md > Safety	8bae72f58689b78d4c9feec02b8c68c9a5aa4e1239ad0b2220f4fda03f7681dc	base		always	keep
+instance	core.commands.state-docs.1	core	file	global/commands/state-docs.md		cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b	base		always	keep
+instance	core.commands.state-docs.2	core	file	global/commands/state-docs.md		bc940bddef84b3ee76eb33e17307815534b774e0ab38a91b1a4d728864c38c12	base		always	keep
+instance	core.commands.state-docs.3	core	file	global/commands/state-docs.md		27593113a45477e77649ae4b0c48a858485ae3101d1d88792003f25cb04332db	base		always	keep
+instance	core.commands.state-docs.4	core	file	global/commands/state-docs.md		cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b	base		always	keep
+instance	core.commands.state-docs.5	core	file	global/commands/state-docs.md		95abe38c0828f2b121ae54c711b89e9809fde2258fbaef708d17caf5876a8ebc	base		always	keep
+instance	core.commands.state-docs.7	core	file	global/commands/state-docs.md		ae456c6133398fba4aeb97e2fe4de4817a493d7e96bc0e2aa31974069eae6453	base		always	keep
+instance	core.commands.state-docs.8	core	file	global/commands/state-docs.md		541faf44651004fa73ac4a4e3f8d6588e900b4ea945e7bed19c40a5cb00dc8ac	base		always	keep
+instance	core.commands.state-docs.9	core	file	global/commands/state-docs.md		300d3857b7bad7d47ae7bb6333179591260a5b758ab77e215f85b7f2ab4499ef	base		always	keep
+instance	core.commands.state-docs.11	core	file	global/commands/state-docs.md		82490ae5bd0211f23baa7b3217b0f400fd5c13776a947ea6d7f0822c7ca6c28b	base		always	keep
+instance	core.commands.state-docs.13	core	file	global/commands/state-docs.md		d014652a19fd600c2b06f01afa3043aaa850a0ea5fdb85c8979ae055e42cb9ea	base		always	keep
+instance	core.commands.state-docs.14	core	file	global/commands/state-docs.md		199384837271aff455e831640cbfe2ca13a8a0bdff699c26bb63c597425e0744	base		always	keep
+instance	core.commands.state-docs.15	core	file	global/commands/state-docs.md		dc2e3cb30a51136ae23593a551479f8126a9b3d9b6d135aa33f84a9a7430f568	base		always	keep
+instance	core.commands.state-docs.16	core	file	global/commands/state-docs.md		bb5812aa5c7e30997630792c416ff1f37152b00bcf359c79b3c4d31271c67f9f	base		always	keep
+instance	core.commands.state-docs.17	core	file	global/commands/state-docs.md		476787028fba22271939a43e01d350efcaf075047158e07713a5cc76a73f142f	base		always	keep
+instance	core.commands.state-docs.18	core	file	global/commands/state-docs.md		725dde1afdc9316bd1b2503c8a319945656a840c37d974b8205ca06eb290638e	base		always	keep
+instance	core.commands.state-docs.19	core	file	global/commands/state-docs.md		8481927424703c732adc3a4a9894b4ac333ca53511089f03de3655ef79a5cbb8	base		always	keep
+instance	core.commands.state-docs.20	core	file	global/commands/state-docs.md		18fc4310d99dffb1eccca63844ebdc8a064135337dbd29168c39809a61166ce5	base		always	keep
+instance	core.docs.agents.README.1	core	file	global/docs/agents/README.md		004fe6c0556362aa79924b7408612937faa983a74323ef4c8904e69742caaea5	base		always	keep
+instance	core.docs.agents.README.3	core	file	global/docs/agents/README.md		aaab75ca459b63422e2f450440e6daf5454c0cf7da45ec1213e866a90d816806	base		always	keep
+instance	core.docs.agents.codegraph-blast.1	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius	04321a64fa2cd57146878ef1ddb0341da1026ce0a37d85a0b0d6cd32156bcf97	base		always	keep
+instance	core.docs.agents.codegraph-blast.3	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	99a791f3522a435ef7ce29b7914dc2796b4a25fde0fcb7a73ed36a0dc44c8cfd	base		always	keep
+instance	core.docs.agents.codegraph-blast.5	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	177455a09c3c8a45a4c7a1ebd3ff8abb6521eb7215bc7de87dc16980f8be6f3c	base		always	keep
+instance	core.docs.agents.codegraph-blast.7	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	02692cd10e57994bae4630c47b14ab5311a10e9aecac7f42d51cc489cad85aa9	base		always	keep
+instance	core.docs.agents.codegraph-blast.8	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	72d3fdff2ba6a3bfa57a76bce57ab3a1ef9da4a64f501d1d8a7536a6a8bbb152	base		always	keep
+instance	core.docs.agents.codegraph-blast.9	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	654630d0a81353fabb07cd9b4c5948059f2834d94b42aabdeb39fbcc4822774f	base		always	keep
+instance	core.docs.agents.codegraph-blast.11	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	d4912119b9fa39cba24bdace6f3859359f766fbbc5c817291ff58fb91972c4b6	base		always	keep
+instance	core.docs.agents.codegraph-blast.13	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	be27b9a4cc4571509b62763916e0619d3262dfe17d305d3c557dda4658c71e85	base		always	keep
+instance	core.docs.agents.codegraph-blast.15	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	574b8f53e981ad0c734594cb700453884fab84eea6f2741a1e61ebd9eb0780a4	base		always	keep
+instance	core.docs.agents.codegraph-blast.16	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	e7c381e6298c7cdf3c1df4e8f5f3b8948065bac6509cec7ca14cd83d7f05b748	base		always	keep
+instance	core.docs.agents.codegraph-blast.17	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	5bd4b36597399b4003792a9235ac0cb2a091d205fb9769f9d78f7c7c02db89ce	base		always	keep
+instance	core.docs.agents.codegraph-blast.19	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	base		always	keep
+instance	core.docs.agents.codegraph-blast.21	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	0a4609b1437fb9d13fe4bdb909f3176d0b4ccb0378082ecf824da75bb07c92af	base		always	keep
+instance	core.docs.agents.codegraph-blast.22	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	28a71c4cd2dea0b25328c47b9d0fe4937b81a5f5e2ee63da9e5fbac8e96844bb	base		always	keep
+instance	core.docs.agents.codegraph-blast.23	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	55c564143404c63668bf5ac775f87e1b994e6ddcecc05e9ea3b9134149947120	base		always	keep
+instance	core.docs.agents.codegraph-blast.24	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	43eb0e6758f85ea0cf7ee326d57b625806247f054c314eb1bed6860dc14dbdcf	base		always	keep
+instance	core.docs.agents.codegraph-blast.25	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	2c45a47160ca02dc157b82a87e2127879e2f39f066b43a2f39cf813016c6dbf2	base		always	keep
+instance	core.docs.agents.codegraph-blast.27	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.codegraph-blast.29	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Done	fbf7e4e0fadba2a9db4cbbc79916e1b1b205a64a33a3cedce2868540b27b7c25	base		always	keep
+instance	core.docs.agents.comments.1	core	file	global/docs/agents/comments.md	Comments	e6981c530fad6f45f1080c65786fab7d40efe2fce909f3ad1f80d79855b09bdb	base		always	keep
+instance	core.docs.agents.comments.3	core	file	global/docs/agents/comments.md	Comments	1ac6ab52d3b55f596041043eab5e08dca1e73845091569e77b37f328b2bfcf91	base		always	keep
+instance	core.docs.agents.comments.5	core	file	global/docs/agents/comments.md	Comments > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.comments.7	core	file	global/docs/agents/comments.md	Comments > Rules	7ef06a3eed0388766c9c5264664736386ecc5d22bd0acaa2f5e130c379a69655	base		always	keep
+instance	core.docs.agents.comments.8	core	file	global/docs/agents/comments.md	Comments > Rules	843887b290746ea38afa6d6c804fa305ece229f5747ad34a029e90b79460359d	base		always	keep
+instance	core.docs.agents.comments.9	core	file	global/docs/agents/comments.md	Comments > Rules	7d9c94fc702a1e2c1c43b425840cd0a4d7b19e0163ad04b22aa806fa573e997a	base		always	keep
+instance	core.docs.agents.comments.10	core	file	global/docs/agents/comments.md	Comments > Rules	ec3df00b9af440f2b616f134b7064626292fb4a17be30169fca5aa1e52c2d940	base		always	keep
+instance	core.docs.agents.comments.11	core	file	global/docs/agents/comments.md	Comments > Rules	8539e0a9fbad25ef266f4dcd24b898b061405e55f712ba62beb135156346af21	base		always	keep
+instance	core.docs.agents.comments.12	core	file	global/docs/agents/comments.md	Comments > Rules	8d0df17b8f552bd4bdd866be835e3ff6a7eebb7435f4b3c4fede4b33e8d3f972	base		always	keep
+instance	core.docs.agents.comments.14	core	file	global/docs/agents/comments.md	Comments > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.comments.16	core	file	global/docs/agents/comments.md	Comments > Done	cf8a5bf30bfba0523b99841bf8c6c04d74f4dca2cd2ee9d0afc48dcbcc060c65	base		always	keep
+instance	core.docs.agents.context7.1	core	file	global/docs/agents/context7.md	Context7 / library docs	3d8edaf4eac8b026d49020129e4433719fc9ce9b7be5832d3fb3dda2dd65e917	base		always	keep
+instance	core.docs.agents.context7.3	core	file	global/docs/agents/context7.md	Context7 / library docs > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.context7.5	core	file	global/docs/agents/context7.md	Context7 / library docs > Rules	6f27b3eb62e62ac0b62d406317a13e096e62f7d8a7e53326302d20e6aa3bc542	base		always	keep
+instance	core.docs.agents.context7.6	core	file	global/docs/agents/context7.md	Context7 / library docs > Rules	43a7b915265d763ddf6232e0efb1fc1057f5f199f3acc2a6eb64991294d0a9a8	base		always	keep
+instance	core.docs.agents.context7.7	core	file	global/docs/agents/context7.md	Context7 / library docs > Rules	5e1ac6d36bf4610461d0187a971d4d89157611e9eaa6692b80fa25c5bc265f52	base		always	keep
+instance	core.docs.agents.context7.9	core	file	global/docs/agents/context7.md	Context7 / library docs > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.context7.11	core	file	global/docs/agents/context7.md	Context7 / library docs > Done	1ff5ca8c9d7aff7d9b47c6ffaea36e7cd82f3b73c8c7598f496cdcb122d6feab	base		always	keep
+instance	core.docs.agents.docs-placement.1	core	file	global/docs/agents/docs-placement.md	Docs vs code placement	b541c86387ed3d30e7431b4d418595eea805756933d5fe93d329e1d740a36634	base		always	keep
+instance	core.docs.agents.docs-placement.3	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.docs-placement.5	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Rules	eebf1d2c20d489600a83fa2ab43218830cf16c87abd372d2cbae20861f7e59c1	base		always	keep
+instance	core.docs.agents.docs-placement.6	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Rules	f897ff7611fed1bab00d3ed855b68f066614592989e60795e8613f80c78cba1e	base		always	keep
+instance	core.docs.agents.docs-placement.7	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Rules	5c2d44e1421f61dc64435cae8f12b8b88cc6cc590f6b5ec3149ec9ae878f524a	base		always	keep
+instance	core.docs.agents.docs-placement.8	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Rules	3ceac5613e897e00f8c1bc80a8296907446e18fcc3ebe9b783ad55369869b6b5	base		always	keep
+instance	core.docs.agents.docs-placement.10	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.docs-placement.12	core	file	global/docs/agents/docs-placement.md	Docs vs code placement > Done	3053c9671456a511c7f72e97d05a476b83a2b9a93929cc5d68289b4229fb5b9e	base		always	keep
+instance	core.docs.agents.dox.1	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy	ee8625930f75914e185968d0f057db76fdabfefb705afabf01b597b3d6acdf5d	base		always	keep
+instance	core.docs.agents.dox.3	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy	59ed21f1c9ac1c1bf7ef7b5112d901836c248fe4224827207c858edacc8c2fcf	base		always	keep
+instance	core.docs.agents.dox.5	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy	0c2f9ae6e18950509b56fe6f9b7948a12a1ecc27c71d8f3391f39393925eec01	base		always	keep
+instance	core.docs.agents.dox.7	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.dox.9	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	6e1d15be5eed72635cc953ff5383da1f5f6139f58ae86ea46694e20e69b59062	base		always	keep
+instance	core.docs.agents.dox.10	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	c2bc4bae40528ed5a1827d20c71767f91a08d3f11b477df61c2b2324c3ee2f0a	base		always	keep
+instance	core.docs.agents.dox.11	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	ef51bd09e893c9ccdbef97655158a25eb5940f04a59459bc30e9a16461bc46dd	base		always	keep
+instance	core.docs.agents.dox.12	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	e3a6b526ed08e0e7f1b444aee985ba1f5bf48a9b03319d90907af97c9e1c23d3	base		always	keep
+instance	core.docs.agents.dox.13	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	202b2aefd73effb955400f805c65db0449ff38daeb76d0a5b2b3a3b16f58663d	base		always	keep
+instance	core.docs.agents.dox.14	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	6fc67d1bc15235afbd88b17d6895de1d4628f820e8b3e13dcd30864258aff2b2	base		always	keep
+instance	core.docs.agents.dox.15	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	20c730a156ee5d586f94071f5514059d455c0c072a9a8e029a27be0a89f3c1d7	base		always	keep
+instance	core.docs.agents.dox.16	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	204f04586b3ccbee132f999c3deb0f438d8dafa26e5392fba73cc137cf254234	base		always	keep
+instance	core.docs.agents.dox.17	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	3de64efc7b232a1394502c05d757c44347508e563143d79420303742d41f4068	base		always	keep
+instance	core.docs.agents.dox.18	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	d99453ad604910a638d764853e50e55e3e5a3a9bed6b5326f6580c89b65fd027	base		always	keep
+instance	core.docs.agents.dox.19	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Rules	034a097c9c90ce45b264123a953b65c4ffa9d375a327e12556b1901985bdbc72	base		always	keep
+instance	core.docs.agents.dox.21	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	958dc7b4d1a37cc925d11e4fca046be6dff8782f8b0a405859de5127dae4295f	base		always	keep
+instance	core.docs.agents.dox.23	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	2969a1aaadac603f2b13ea5571c4d9bca5274a52a66a34354135307060de1adb	base		always	keep
+instance	core.docs.agents.dox.25	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	89b91265eb2678f05e260408664483b90342e25269ae71fb5b3412123660d875	base		always	keep
+instance	core.docs.agents.dox.27	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	f533bd73d2b304bf0aafc68a1856596c4e23ffc58ce0870a574f9c29dd59345f	base		always	keep
+instance	core.docs.agents.dox.28	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	bebfdbfc6ca148081ffbf7e1e652573a133d2ca744d03d8e87eb2b2802ec4fbc	base		always	keep
+instance	core.docs.agents.dox.29	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	5aa537db4d5da433eb2be0703fcdc03099b9a69c5eb58cecb87cbdddd01aa5d2	base		always	keep
+instance	core.docs.agents.dox.30	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	2ba2d23a95a16aa22dee832588cc4c065e7058201a13f16553297d5b5e9e417f	base		always	keep
+instance	core.docs.agents.dox.31	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	9d913d888cbbd696f2e850c97e153030668c56f49473927c2b22ac9fe920f5b6	base		always	keep
+instance	core.docs.agents.dox.33	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	068d0d4a9ae9593bdf03f2a0fdb0e6d29b35341599f7a1cd09efda123c15862f	base		always	keep
+instance	core.docs.agents.dox.35	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Update triggers	ba4ffca053a6457a46bc17ed02346a7adf5542bc785b41ddeb94211dbc23bd8e	base		always	keep
+instance	core.docs.agents.dox.37	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Hierarchy	620ceb4540349276e07268621f502e463bce0d3b851c8f1af8706b5152367fa5	base		always	keep
+instance	core.docs.agents.dox.39	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Hierarchy	588458314834b47f1f0b25af0f5f701d870a2f93aceef1f7fa3573f7824e8568	base		always	keep
+instance	core.docs.agents.dox.40	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Hierarchy	58169a48354598653eef16d10243119330f86ef1fb3ebb3030516cb29bbb701b	base		always	keep
+instance	core.docs.agents.dox.41	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Hierarchy	f2a48c8be0422157d277a23f9e0cbaff913ee29a070d1b08290a4f27736fc787	base		always	keep
+instance	core.docs.agents.dox.42	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Hierarchy	84f7a99ce893bd9c2babfa3b10db9c94505b7d995837c284c1765fb1c9f97bc3	base		always	keep
+instance	core.docs.agents.dox.44	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	6805355df8c2ad0b61edd7155ac4f05c503f2cb8b2d04b9143fe8e324e56db62	base		always	keep
+instance	core.docs.agents.dox.46	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	5aefc8ff8a60db6bc555907cba9f8294e599eb8f21e9ef8bfa492364880bea9c	base		always	keep
+instance	core.docs.agents.dox.47	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	3b5aa3c3c0e060928ba016cc5c553f19acd0aa38d6092e49cda59b6cecac01a3	base		always	keep
+instance	core.docs.agents.dox.48	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	94648cb314eb82419519ae7288be166bc18b65355a59c3749d3d0068997a8754	base		always	keep
+instance	core.docs.agents.dox.50	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	cd6c60514d77b9efeedeb67ff4447b9723d478e30857d821e0b094fa8841fa31	base		always	keep
+instance	core.docs.agents.dox.52	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	d68478e5d24b9b0c59bb24b8f152dddcdc88f540ef16813ea5c3f9c752b2d6ef	base		always	keep
+instance	core.docs.agents.dox.53	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	804838dfbf65fb56c6a40338bbfaf2f60023ca040ef18fbb0259ac35eaa7777c	base		always	keep
+instance	core.docs.agents.dox.54	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	388a8f6fd3cac8e36db58d1c48c15fcd3ae5154f7ab547edb39eceb581733c1c	base		always	keep
+instance	core.docs.agents.dox.55	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	24caba64ac5e2cf23ecff6a85432fe3f7e5e42a58472ac6d013f5cd6e2a68c28	base		always	keep
+instance	core.docs.agents.dox.56	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	be0d0f08182eba0e6a33eaf767285752e7feeb948041da87aed55454fffd9b32	base		always	keep
+instance	core.docs.agents.dox.57	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Child doc shape	dfd3c116da4c46ddbb18f1ea4bf7d0f741172a787e7055fd3a6744615eb6d7ee	base		always	keep
+instance	core.docs.agents.dox.59	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	0fc45a8e77a8a2f384564074278a048e4f4b27859875b0519c6a3fce9c5a7af6	base		always	keep
+instance	core.docs.agents.dox.61	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	1e1d69196ef970f526088a7647c9b2f5c53af912087c0d668e66d91ae16a09c6	base		always	keep
+instance	core.docs.agents.dox.62	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	d3920e9ee536c8c37b6d4dfd98d0a7ee38367b57c24293d80f816bdaef781263	base		always	keep
+instance	core.docs.agents.dox.63	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	198721e56d802eb9fd96c69a71a163c86520575426f45626331275c89eb01586	base		always	keep
+instance	core.docs.agents.dox.64	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	1fd03ffbfa655b9bfc62e752c9be8fa4eecd6303a4e549ed78bb182cb67e3b22	base		always	keep
+instance	core.docs.agents.dox.65	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	19ea63f7fbcb16287f3624e48276ff8d56183a27ac50efce0359129f9f895ff7	base		always	keep
+instance	core.docs.agents.dox.66	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	97c7e3f77a0b3f7ffd16ce865489db41a23e27774ba1c37304fce9424fa538f7	base		always	keep
+instance	core.docs.agents.dox.67	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Style	bb39c668dd4a401e0cc743b56f7ab600bb86d343f28e1c2aac652aaf11b085a4	base		always	keep
+instance	core.docs.agents.dox.69	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > User preferences	62a433f8b4cd79242fa9af7d005c05035cb12cc5fb76c07fcbc9b50f408f3b22	base		always	keep
+instance	core.docs.agents.dox.71	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > User preferences	dcf8ee96c0e693f3b9d68d9f3c3cb8fed479748f4de243d6ea2b0b1150272002	base		always	keep
+instance	core.docs.agents.dox.73	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	0ecef2e21ccf0290c73f6ee7ac94d49106432dc99d6cef21116d0e089af2ddb0	base		always	keep
+instance	core.docs.agents.dox.75	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	75bc6d6ba875ecc71e9439906d6d7aea140c2fe1b4a50e240745d8c0c07a24bf	base		always	keep
+instance	core.docs.agents.dox.76	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	0d19cd8fa6ac68e676278445f3520017ce9b932d01f2aea719cc01b0eee30a57	base		always	keep
+instance	core.docs.agents.dox.77	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	712dec17240a441e6bcc304f5e0910a7190e1250eb064e297a894001ac739bd2	base		always	keep
+instance	core.docs.agents.dox.78	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	d8cd0bbabbe4ad0ac1bce79a5885abad96e92624dfd8ed22a65933bd7b5c2450	base		always	keep
+instance	core.docs.agents.dox.79	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	d580fd201df9329a9e37f814e00cdb5e375c248dc10244d01f35ce7f2164b113	base		always	keep
+instance	core.docs.agents.dox.80	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	7eca8e0b5aa6ae556a835a2051483fdab6167ddde77f8a34a52cfdfa64dda3ed	base		always	keep
+instance	core.docs.agents.dox.81	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Closeout	06d755eabc72e7d3465f4a21c6c0624b82857304579f7034dd58df29998be56c	base		always	keep
+instance	core.docs.agents.dox.83	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.dox.85	core	file	global/docs/agents/dox.md	DOX / AGENTS hierarchy > Done	56daad1115498fb33287239a7787c2f2a1bae1d4db883e325a4d2699c05abc64	base		always	keep
+instance	core.docs.agents.dry.1	core	file	global/docs/agents/dry.md	DRY / reuse-before-add	4c06f3b5c9ddb5ebb756b5417145146366d685cc776d07b2a749375c080cf69e	base		always	keep
+instance	core.docs.agents.dry.3	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.dry.5	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Rules	8e35d5c4926a408f4c808092c1de1e2469a24fbf27ebe445e3ebd34407e670c8	base		always	keep
+instance	core.docs.agents.dry.6	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Rules	b09ae7b4b4ea3d43f217ce4c0dd651880bb48727c1abf2f5bc87106e4ec28d83	base		always	keep
+instance	core.docs.agents.dry.7	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Rules	c0dfd5a7a1ee487b97d6652127ed3089e3f78d37d26eb3e5c7bcf42a0aa6a959	base		always	keep
+instance	core.docs.agents.dry.8	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Rules	7127744df5313b805df8af3893f51654463d70a784c5f5a43a02b4263f208dda	base		always	keep
+instance	core.docs.agents.dry.10	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.dry.12	core	file	global/docs/agents/dry.md	DRY / reuse-before-add > Done	93cfd552f994b8713250b2a80f94e704c57840efd487c848f2a4f50f6def29c3	base		always	keep
+instance	core.docs.agents.folder-docs.1	core	file	global/docs/agents/folder-docs.md	FOLDER.md closeout	64dd50526c0e3c85f2184e7eb626ce9600b09a7dde00b0a02148b440f7baff34	base		always	keep
+instance	core.docs.agents.folder-docs.3	core	file	global/docs/agents/folder-docs.md	FOLDER.md closeout	59c55a17e736c9d52bb77b084d4894f2b4759ab31ac57b35bf39bfc5fe6ce0d5	base		always	keep
+instance	core.docs.agents.handoffs.1	core	file	global/docs/agents/handoffs.md	Handoffs	1bae1fbde38955de4a87023899e9e75edd2451507d14449eaafb9b1d5444a6a7	base		always	keep
+instance	core.docs.agents.handoffs.3	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.handoffs.5	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	e405a70590a0b70100217c763686f9d08e158b31463f88b918f5c9f3a8b9a5bd	base		always	keep
+instance	core.docs.agents.handoffs.6	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	20a02f1c96a029c5e50768e837741534179c551bd167f1d65bd2dc377419a6de	base		always	keep
+instance	core.docs.agents.handoffs.7	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	4343363ba419fbbbe427e51894260a92019f0851daf9f814940e75f6ab624742	base		always	keep
+instance	core.docs.agents.handoffs.8	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	dc0d84c1ebd85cf82ec9bbd1637b0e5080b1f0ab24955fac1dba49fe21f2d790	base		always	keep
+instance	core.docs.agents.handoffs.9	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	base		always	keep
+instance	core.docs.agents.handoffs.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	ce46f55a782da883a8378c2e50d4d43c81848b54c4d3147fa58b1eb7ca74b68a	base		always	keep
+instance	core.docs.agents.handoffs.12	core	file	global/docs/agents/handoffs.md	Handoffs > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.handoffs.14	core	file	global/docs/agents/handoffs.md	Handoffs > Done	b1b06eecad18f3956b98d5b4f610479a657acb049fb7aeae22fba2bbed2cfb1c	base		always	keep
+instance	core.docs.agents.harness-detection.1	core	file	global/docs/agents/harness-detection.md	Harness detection	fa4a0d9feb8ce7a554c2c7b9917b5b3bb3769f9e934d95fc5dead3de3bcdddf2	base		always	keep
+instance	core.docs.agents.harness-detection.3	core	file	global/docs/agents/harness-detection.md	Harness detection	2f0498a8b185d79989268187150fc1f0121b1143d024e8c8e2eaf6ba47e87fae	base		always	keep
+instance	core.docs.agents.harness-detection.5	core	file	global/docs/agents/harness-detection.md	Harness detection	5ad1b57d2183ba33adabe4a0fd4d4472839a2bf677f7ae1b4ff3906ab4768145	base		always	keep
+instance	core.docs.agents.harness-detection.7	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	074f70c64d71cb009394d63b4391326765e1839b5df4ae0b13cff0f6496d147e	base		always	keep
+instance	core.docs.agents.harness-detection.9	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	abe2acf5c79bac0b4243621ff7c3410ac03effc51368ec02f3359277f6753ac6	base		always	keep
+instance	core.docs.agents.harness-detection.11	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	378e1735f72d7d9bbc7ea20a3f19c74214a826ea4d853727f09934c0729268db	base		always	keep
+instance	core.docs.agents.harness-detection.12	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	28de33a9a4c3c5558a9f2502f87c271c32eb06ccae168c0ddc2c52eb5bdcd5e3	base		always	keep
+instance	core.docs.agents.harness-detection.14	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	8af8182ab1e8f509cf81961103ae39b0aa62a55a70dfd31bb9437408df4b7c20	base		always	keep
+instance	core.docs.agents.harness-detection.15	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	cb7050862ef05d744080df75c7fc3262b6ba50d0184a628113038360f844a795	base		always	keep
+instance	core.docs.agents.harness-detection.16	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	004b27e49e1f674de49badce7fa7982a03e871173592c76455b7108fd824642e	base		always	keep
+instance	core.docs.agents.harness-detection.17	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	040744a44330e166414820f348d1a286c59e0a2e32da4010af21dee9a48b3419	base		always	keep
+instance	core.docs.agents.harness-detection.18	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	cd3768811b0bb8fbe5c91b831364f6451454b658a8894e5155c60708bbca3b40	base		always	keep
+instance	core.docs.agents.harness-detection.19	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	36baff9581a30cf5cfc616dcfed4b3ea6397b61273b6f9b970d03fc5536c0e37	base		always	keep
+instance	core.docs.agents.harness-detection.20	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	bfeb5bccfe790dc27e48bfb3f13c0f3b90f1567075291fef97d7dc6a7c44f4d0	base		always	keep
+instance	core.docs.agents.harness-detection.21	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	28d8a3f04a2a07c097291da36622a23ab3775a78c8ca4f0d2857427353cb599e	base		always	keep
+instance	core.docs.agents.harness-detection.22	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	46f22e4b9ebe5d588c4c37b685e64da52c3af6ac012afd5a8aaa08bf71734d20	base		always	keep
+instance	core.docs.agents.harness-detection.23	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2	base		always	keep
+instance	core.docs.agents.harness-detection.24	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base		always	keep
+instance	core.docs.agents.harness-detection.26	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	a77080d9fbc9396a00853e029c1531a8cc4dc1d7a280d23ab409b217b405570a	base		always	keep
+instance	core.docs.agents.harness-detection.28	core	file	global/docs/agents/harness-detection.md	Harness detection > When unsure	5f2c2ebd5ec0d0f0086031af3f88ecf5ea58eb90ee04201e941f1bcb565d4631	base		always	keep
+instance	core.docs.agents.harness-detection.30	core	file	global/docs/agents/harness-detection.md	Harness detection > When unsure	ac874943b104569c3bc9ee76205aaebc840a3f2d8ada82a9982fefb65a25b747	base		always	keep
+instance	core.docs.agents.naming.1	core	file	global/docs/agents/naming.md	Naming / completeness sweeps	fc2cbb04cd18251d497872185e259950edbbdc18bbc825d6bb81f18a97a2a35d	base		always	keep
+instance	core.docs.agents.naming.3	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.naming.5	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	de1f30b1707c25dc55766268978c0229b9a2bfe4a9c2bb27eda4eb7ffc6f4495	base		always	keep
+instance	core.docs.agents.naming.6	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	6ba178a58b48e13a5d92cd1704549da745662d38a83d1705b2603770c10b6271	base		always	keep
+instance	core.docs.agents.naming.7	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	09ccfbffe655911eeee577f50c97e773efdd80646417cdd0a3c32342dacd54a3	base		always	keep
+instance	core.docs.agents.naming.8	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	66dc577a988227ddb2a1fd4672b67da3d6ad6b6bbb81cfff0daaf8082b014060	base		always	keep
+instance	core.docs.agents.naming.10	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.naming.12	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Done	f0da31c9d8365105a5b1970623f1e7921c3b318b84cbb91814dd8f12058d82c5	base		always	keep
+instance	core.docs.agents.out-of-scope.1	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	d9d0d5244b5ee72270e7c773ca7ff881481a274a8c92d58317e70e39e250e059	base		always	keep
+instance	core.docs.agents.out-of-scope.3	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	0ab8624eb3b5445fbf23d2376fdea7d47216afead6d648a59b3a56166a49186d	base		always	keep
+instance	core.docs.agents.out-of-scope.5	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	f4b427c61d671d1f6fc7abe996d78be56ded53649f9d711c4415d670aeb97094	base		always	keep
+instance	core.docs.agents.out-of-scope.6	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	24d3e04b79edd8e4f73ee29e2d78367bc19fbc264d036c62f6e4c45739c0a373	base		always	keep
+instance	core.docs.agents.out-of-scope.7	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	df4970f0c7e077a1fe5190a51b74f9bfa7e4c5ef0bceb79860ed563a00674c1f	base		always	keep
+instance	core.docs.agents.out-of-scope.8	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	9d7e2e7fecaddd412c404d30ad386d6f5fdadd88486d344c065c4d92a54d0665	base		always	keep
+instance	core.docs.agents.out-of-scope.9	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	b7b107207c15e68f75075d9951f863241897dac081d6962b83329e741a33bba2	base		always	keep
+instance	core.docs.agents.out-of-scope.11	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	b7b9dcafc537a4590c7b4b054e2d3ea50b58993bed55aef3e7ac8e3b97b52d19	base		always	keep
+instance	core.docs.agents.plans.1	core	file	global/docs/agents/plans.md	Plans	f01dfae19b1f0074002d715b886a7cb9747360e0b6145234a236542c86055337	base		always	keep
+instance	core.docs.agents.plans.3	core	file	global/docs/agents/plans.md	Plans > Two versions	7cdac74cfd33955f1715ea4eabbbfcf6a8a66d95b2c9fa3208a7b1645a0ed1e4	base		always	keep
+instance	core.docs.agents.plans.5	core	file	global/docs/agents/plans.md	Plans > Two versions	45de98f6526773a6b420d57128d32caeb31d08c77cc2f820f2ade48c3c9cf449	base		always	keep
+instance	core.docs.agents.plans.6	core	file	global/docs/agents/plans.md	Plans > Two versions	66a74ab4825b5c25f8b93d1289ab9013171d80c7de9b7f86317fd79fcb5fe66a	base		always	keep
+instance	core.docs.agents.plans.7	core	file	global/docs/agents/plans.md	Plans > Two versions	65475f75142937a64fe31a860d320c46d1b3046cc00236ed87ccbdcd167b129e	base		always	keep
+instance	core.docs.agents.plans.8	core	file	global/docs/agents/plans.md	Plans > Two versions	b7f24422be8230896dd6fcbee1e7ac9bd92bc007f3958ca9f299941684eb5432	base		always	keep
+instance	core.docs.agents.plans.9	core	file	global/docs/agents/plans.md	Plans > Two versions	84ca513687373beefb2b0f712f845a793796a301cacb9624164d17a1604f4bd8	base		always	keep
+instance	core.docs.agents.plans.10	core	file	global/docs/agents/plans.md	Plans > Two versions	ac6d508f915fb2207255cffbe0933c7c25919df5e06f0abe7467018d312a65c0	base		always	keep
+instance	core.docs.agents.plans.11	core	file	global/docs/agents/plans.md	Plans > Two versions	49320e5c935a029e022c74d666911f2cb502fc60f627d3de1daada9c6bcd034e	base		always	keep
+instance	core.docs.agents.plans.12	core	file	global/docs/agents/plans.md	Plans > Two versions	a4d803eb491a27e2a403beb3e7fdcb014a7c02de3284cc19e2e49718acca9ce6	base		always	keep
+instance	core.docs.agents.plans.13	core	file	global/docs/agents/plans.md	Plans > Two versions	eb26760d2fb2dd0b652d233a9d499d57d5a8bc0ef156b02dc5f986557d9156d5	base		always	keep
+instance	core.docs.agents.plans.15	core	file	global/docs/agents/plans.md	Plans > Human version	ff8787b4a6d153f507379515fe03a34d246ad7b36bbf785ba70698b1316d4e16	base		always	keep
+instance	core.docs.agents.plans.17	core	file	global/docs/agents/plans.md	Plans > Human version	9626af0fb79ba71be818f8a3f0e4f32288b0162238ab32a92a39c68541cff3af	base		always	keep
+instance	core.docs.agents.plans.19	core	file	global/docs/agents/plans.md	Plans > Human version	b805a76124ae2790327c89296ff3f5bf8526c2ce781d29bb814b3430f0fd6545	base		always	keep
+instance	core.docs.agents.plans.21	core	file	global/docs/agents/plans.md	Plans > Human version	45c6e89b59e9af0635abefe540b9ee7f0639bc8827d400fc7ef9126f407982cf	base		always	keep
+instance	core.docs.agents.plans.22	core	file	global/docs/agents/plans.md	Plans > Human version	fce9008e810e2b43f075c140ff0537b639de00911a7b67362d4ffb91cb01f6b1	base		always	keep
+instance	core.docs.agents.plans.23	core	file	global/docs/agents/plans.md	Plans > Human version	0179cfb2ac28bc91c8d1191738c4aa851c7d12ebc77de465b9e0953a71b88581	base		always	keep
+instance	core.docs.agents.plans.24	core	file	global/docs/agents/plans.md	Plans > Human version	3e33f4e722ba9b2a16944fbd7fb5f008ed2d49611a979a1c8c944f0772155ebe	base		always	keep
+instance	core.docs.agents.plans.25	core	file	global/docs/agents/plans.md	Plans > Human version	693343e9fb664bdb8be1e8891c9a6a885f1acb9dcf059bcabc753ee5426f81db	base		always	keep
+instance	core.docs.agents.plans.27	core	file	global/docs/agents/plans.md	Plans > Human version	fba05e5055a7de9ff5ed733e4a06dc2c1c1b077f9a3ba66b23826240f8612761	base		always	keep
+instance	core.docs.agents.plans.29	core	file	global/docs/agents/plans.md	Plans > Human version	46d9474291be579f4a2d0924d397fcf9f2e5c6cab829d594c0002cea31f4cdbb	base		always	keep
+instance	core.docs.agents.plans.30	core	file	global/docs/agents/plans.md	Plans > Human version	35bb463104586fe1024808e74044328f559f77f0087520ee4bbaa6230069190b	base		always	keep
+instance	core.docs.agents.plans.31	core	file	global/docs/agents/plans.md	Plans > Human version	8b86674523ab465c7a7002a3dbe6e5f6951eb04109a65d4828f527d3b62a1af2	base		always	keep
+instance	core.docs.agents.plans.32	core	file	global/docs/agents/plans.md	Plans > Human version	8370161265766557930a71e480bcc345adacdda6940369e45a47f05e3f369581	base		always	keep
+instance	core.docs.agents.plans.33	core	file	global/docs/agents/plans.md	Plans > Human version	61d624293034b8af8cb353285adfa6f6cc214ce4c6c99624710702c240e8dfa1	base		always	keep
+instance	core.docs.agents.plans.34	core	file	global/docs/agents/plans.md	Plans > Human version	016b829fa3946e26e4dbaeb3cf1714462e14665e7daf0b1a52d4cd8a0148f688	base		always	keep
+instance	core.docs.agents.plans.35	core	file	global/docs/agents/plans.md	Plans > Human version	bda66f970f9eab8609da76202c27bad369b5963cc3282aa30ee7f6c78de0acd1	base		always	keep
+instance	core.docs.agents.plans.36	core	file	global/docs/agents/plans.md	Plans > Human version	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base		always	keep
+instance	core.docs.agents.plans.38	core	file	global/docs/agents/plans.md	Plans > Human version	2f06c5b2899f992f4acb2675753ebddb60996b79bcb116aee0d5b4e7d50e9ad6	base		always	keep
+instance	core.docs.agents.plans.40	core	file	global/docs/agents/plans.md	Plans > Human version	307c96a4d2abd4a915cf3dc801305c45100fb9ae2bc984d6525beb0a1478a8f5	base		always	keep
+instance	core.docs.agents.plans.41	core	file	global/docs/agents/plans.md	Plans > Human version	e0bded966948f8209e9094720ce8d21d5894d64815c0c7dd67e82a1075350edc	base		always	keep
+instance	core.docs.agents.plans.42	core	file	global/docs/agents/plans.md	Plans > Human version	55ab26b54369313689bce149fcc54d352b7dc34a5766fba4bfe9f422ca2fc6e0	base		always	keep
+instance	core.docs.agents.plans.43	core	file	global/docs/agents/plans.md	Plans > Human version	36bb194bed83513c487136f0995a59435767cf986dfc0832ecf3d16d661acb31	base		always	keep
+instance	core.docs.agents.plans.44	core	file	global/docs/agents/plans.md	Plans > Human version	c22da11efc3961dcc1120a15fb92b32f04a3f6e40d0a2df76af7ff592ea78c6a	base		always	keep
+instance	core.docs.agents.plans.45	core	file	global/docs/agents/plans.md	Plans > Human version	df40fae23bab21e21609f7693a7fd9eac7283e68b0fcbcf7c7725b4bfa0c867e	base		always	keep
+instance	core.docs.agents.plans.46	core	file	global/docs/agents/plans.md	Plans > Human version	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base		always	keep
+instance	core.docs.agents.plans.48	core	file	global/docs/agents/plans.md	Plans > Open visually	26c2eafabca1b5813b72c40fb99673fc8bbd478e455f80cd42339c91d0884764	base		always	keep
+instance	core.docs.agents.plans.50	core	file	global/docs/agents/plans.md	Plans > Open visually	9aafaa2a3ec509536a57fdbfc0d80f6f2de8d48d207d4de9e52bae8249a20df8	base		always	keep
+instance	core.docs.agents.plans.52	core	file	global/docs/agents/plans.md	Plans > Open visually	b463698cedd7dbdf338f1657ac039aadc91068e84ddab7754c609d7e381d9f55	base		always	keep
+instance	core.docs.agents.plans.54	core	file	global/docs/agents/plans.md	Plans > Open visually	e6b34c1827dfefcf79565bea2a383428bd438b4c89038d8d0fe77b0ce253f697	base		always	keep
+instance	core.docs.agents.plans.55	core	file	global/docs/agents/plans.md	Plans > Open visually	42e6bbe18813181e2991895e47af58863251c301521995e1c016522e73aa7d87	base		always	keep
+instance	core.docs.agents.plans.56	core	file	global/docs/agents/plans.md	Plans > Open visually	e30b0f1a07bd5396347556f32d31dd53d452665f930100a5ebc4482300cad90f	base		always	keep
+instance	core.docs.agents.plans.57	core	file	global/docs/agents/plans.md	Plans > Open visually	8b226b65be448a92e800e77b048484f4b50e4a5f4cdae4a20220be756102179f	base		always	keep
+instance	core.docs.agents.plans.59	core	file	global/docs/agents/plans.md	Plans > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.plans.61	core	file	global/docs/agents/plans.md	Plans > Done	94cc91568fb0805dc67d81f1fdaa6981d0ff846994199ff276c0d509333887ea	base		always	keep
+instance	core.docs.agents.policy-loading.1	core	file	global/docs/agents/policy-loading.md	How agents load GAP	4ec5084c7f8c275627e6e39fd0d602c802b471b8e2ca0c6a7c3a258c15715584	base		always	keep
+instance	core.docs.agents.policy-loading.3	core	file	global/docs/agents/policy-loading.md	How agents load GAP	9ebd57eb133b2354393d7b283ddbbcbbcc13a12d883068a7be49f8997c782405	base		always	keep
+instance	core.docs.agents.policy-loading.5	core	file	global/docs/agents/policy-loading.md	How agents load GAP	8b55a573a01ce60a695548ae57e72320139ad905eb9c24bd80fd12030fb38a41	base		always	keep
+instance	core.docs.agents.policy-loading.6	core	file	global/docs/agents/policy-loading.md	How agents load GAP	8e9315b289f3494bf4e11614853eff748279b98b0d3081602d70ff0aa2a1d93a	base		always	keep
+instance	core.docs.agents.policy-loading.7	core	file	global/docs/agents/policy-loading.md	How agents load GAP	7c62bf2794842565df6e394f2fcd5e8ff9104450a26ac2a54201cdb39a7b2ae0	base		always	keep
+instance	core.docs.agents.policy-loading.8	core	file	global/docs/agents/policy-loading.md	How agents load GAP	2a8425e73c368c25ad69d22b61c6c8f34d3ccfb90bd2cd7b7b37be835e4cdde0	base		always	keep
+instance	core.docs.agents.policy-loading.9	core	file	global/docs/agents/policy-loading.md	How agents load GAP	2e650175a7ee856ecd3fd4d8bd3fb663e12a0692e7bb6ee7673a75bcdb1bd586	base		always	keep
+instance	core.docs.agents.policy-loading.10	core	file	global/docs/agents/policy-loading.md	How agents load GAP	6f6d33d414e3021045e8593d60ea645ba3019236aee7c8f48bf0fc13574aed79	base		always	keep
+instance	core.docs.agents.policy-loading.11	core	file	global/docs/agents/policy-loading.md	How agents load GAP	e0f406f2f746ffa890095dea0950db92687552347f6e7acbcc40e15c343e7cad	base		always	keep
+instance	core.docs.agents.policy-loading.12	core	file	global/docs/agents/policy-loading.md	How agents load GAP	eef5a24ef9d51137a001b84902729553dae736ba72e98229104b78823d5fc07b	base		always	keep
+instance	core.docs.agents.policy-loading.14	core	file	global/docs/agents/policy-loading.md	How agents load GAP	db2987289d078fa55b586312a7f7351127d164a9af2a014b745906f55c1d3073	base		always	keep
+instance	core.docs.agents.pr-bodies.1	core	file	global/docs/agents/pr-bodies.md	PR bodies	46d2b35a8a852c4367b2f218f7767cf943b300a7cbbbcc7c68c9b0c990ec9e7a	base		always	keep
+instance	core.docs.agents.pr-bodies.3	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.pr-bodies.5	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	1c3675f10161cc726cfd55da4ee5055e8ea331faa9a2b4c41eeb61448e2861cc	base		always	keep
+instance	core.docs.agents.pr-bodies.6	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	9d8ee64731e3899b359f2f039869a0d35295557c3b274c1c9141a7e9fa730439	base		always	keep
+instance	core.docs.agents.pr-bodies.7	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	a8eb07d8a79a489a561dadcd5df3fbcedf2698482ec78c4203a9d87041a625a5	base		always	keep
+instance	core.docs.agents.pr-bodies.8	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	fa26836af73e553eeeafc3e062f0e7fd36febd5a5c2f3276616444a10f9a1ae4	base		always	keep
+instance	core.docs.agents.pr-bodies.9	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	539bfdd3fcdbea316b9fd2e53f51e821ce85baad56095ba0f6e6b4fa92550e48	base		always	keep
+instance	core.docs.agents.pr-bodies.10	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	e02a2588f6302a9c81819ad034e7bef1692cb0ac783ce26f8e340000bf630679	base		always	keep
+instance	core.docs.agents.pr-bodies.11	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	82f207493b49e898b3474d4db6e1555da6d466c9e21148852b92f4c1718d12bf	base		always	keep
+instance	core.docs.agents.pr-bodies.12	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	782d2da32af40993eb312e65af508412f606ea1d41386440926995a7c9625a5b	base		always	keep
+instance	core.docs.agents.pr-bodies.14	core	file	global/docs/agents/pr-bodies.md	PR bodies > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.pr-bodies.16	core	file	global/docs/agents/pr-bodies.md	PR bodies > Done	5836c08e51704f7f5c1c669addf3e26291b8cf7b3a57236bb39821fb2fe74b34	base		always	keep
+instance	core.docs.agents.recall.1	core	file	global/docs/agents/recall.md	Memory / Recall	65a5943d22567a1a7e7b15159120e342a3be2d28be87fb34bed3659124eecc36	base		always	keep
+instance	core.docs.agents.recall.3	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.recall.5	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	1c83847801fa8085eb350e76db7e7b494942ff45ea378317109999a7a69c8491	base		always	keep
+instance	core.docs.agents.recall.6	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	686c04283b07a7a0e875f2e81ffaba126f613b8b93a4312dac229184406b8f5b	base		always	keep
+instance	core.docs.agents.recall.7	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	faf302225b059ab4cabe08c4b6e687ce4bb74157d1c79e703a93333119041bfe	base		always	keep
+instance	core.docs.agents.recall.8	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	06cbc7f902104a06a542ce35d9c11b2997afefc9c7c57ad7145dc9d6324b613f	base		always	keep
+instance	core.docs.agents.recall.9	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	525d62c352b4763ff3565a54818166378b124893e3599d0743f408a40728693f	base		always	keep
+instance	core.docs.agents.recall.11	core	file	global/docs/agents/recall.md	Memory / Recall > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.recall.13	core	file	global/docs/agents/recall.md	Memory / Recall > Done	18491b175fc0eb8554cb3f987e5a2c893c06f1c18d13f74480c427f9a7a2eab1	base		always	keep
+instance	core.docs.agents.replies.1	core	file	global/docs/agents/replies.md	Replies	de10b6758fc5f81d53dde0d5f84b5b546c3e2dd06fc543e0be85c26c947ab829	base		always	keep
+instance	core.docs.agents.replies.3	core	file	global/docs/agents/replies.md	Replies > Order	0f9ac4576cdc77767f886406bf83706309d3aa7fbd5d0a3442b48f95fb9cd4a5	base		always	keep
+instance	core.docs.agents.replies.5	core	file	global/docs/agents/replies.md	Replies > Order	170370490f8c249899f5468dd83b451a316c8ea5d9acdf64c8e6f4a9054a81de	base		always	keep
+instance	core.docs.agents.replies.6	core	file	global/docs/agents/replies.md	Replies > Order	579adb69b87b50680942c41a2057445f5c944ea56704329d545dc9a094cfc619	base		always	keep
+instance	core.docs.agents.replies.7	core	file	global/docs/agents/replies.md	Replies > Order	b699dcd5a847fa818ef36a98ef1e4729d57f023779d837f30f03803b084373e6	base		always	keep
+instance	core.docs.agents.replies.8	core	file	global/docs/agents/replies.md	Replies > Order	c7843e4fcde268452f344579526ec29ece2f650e2a644299bdb59d5f4356a3bc	base		always	keep
+instance	core.docs.agents.replies.10	core	file	global/docs/agents/replies.md	Replies > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.replies.12	core	file	global/docs/agents/replies.md	Replies > Rules	88a3740816eb55d9374c9d3a60ee4ebf519d250b4928b8fdc890b8a0712ca52a	base		always	keep
+instance	core.docs.agents.replies.13	core	file	global/docs/agents/replies.md	Replies > Rules	7f05fccbe848fc0b1134583582fdb7acf121b1f7a45c89aaf336b3763187c54c	base		always	keep
+instance	core.docs.agents.replies.14	core	file	global/docs/agents/replies.md	Replies > Rules	81bd8912ae65ee5838b39699275e69ececccac047a196bcf6f25ecde2e484c32	base		always	keep
+instance	core.docs.agents.replies.15	core	file	global/docs/agents/replies.md	Replies > Rules	ee09a40d595604c59067206390b682e86bc95777540a47d1afe97800ac713606	base		always	keep
+instance	core.docs.agents.replies.17	core	file	global/docs/agents/replies.md	Replies > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.replies.19	core	file	global/docs/agents/replies.md	Replies > Done	a9f047aeb0c264feea7032aea7959c80b7346c5ffcfb783d9820bb254ac86384	base		always	keep
+instance	core.docs.agents.scout.1	core	file	global/docs/agents/scout.md	SCOUT / read-only missions	516aaa6bc50c7638a17cba249494c6520678f88563b7759b65b226317cf4f8b1	base		always	keep
+instance	core.docs.agents.scout.3	core	file	global/docs/agents/scout.md	SCOUT / read-only missions	3b579ac47e3674dc43f82397691ca28d7f351e2ecdf30a9de840e5edb1485a44	base		always	keep
+instance	core.docs.agents.scout.5	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.scout.7	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Rules	d0e1d20598d99da1cbb3bb11243215d22583fc30ba770e2eb379b3b696630653	base		always	keep
+instance	core.docs.agents.scout.8	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Rules	a3db996524a888226fe695b60af0ac273abacf10a7a08028737096d13af16968	base		always	keep
+instance	core.docs.agents.scout.9	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Rules	ba4d71491ee011f7ac2bf96571c0bfe03f0130d3f5ddbd3dc0b4b15c63d2610b	base		always	keep
+instance	core.docs.agents.scout.10	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Rules	e5e4ac47968cadc5e861c79c7f7fcc222602a573491e11e13985fdd8c8f11513	base		always	keep
+instance	core.docs.agents.scout.12	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.scout.14	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Done	1023b2f8f8728c9c641eb4d54f0c91b5f289dd8663810eadbe330d50acd2b42c	base		always	keep
+instance	core.docs.agents.skills-honesty.1	core	file	global/docs/agents/skills-honesty.md	Skills honesty	eea67a65d1d53889148c923342aa5b292f5bf2540d84f06edcd0b421d4e13ac7	base		always	keep
+instance	core.docs.agents.skills-honesty.3	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.skills-honesty.5	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	cd1bab44787de005f53dd27d2cdd366009a707889c99ca10423e3ffccd131788	base		always	keep
+instance	core.docs.agents.skills-honesty.6	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	6241e1fcace3dd8f80e35a3e015041ddb7b4892fa6d9cf84a146bbed3f9240fb	base		always	keep
+instance	core.docs.agents.skills-honesty.7	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	022904fe18915b7ff60e80103c1e4cda2b8b3f0133a149796ec9ecdd70c7efbc	base		always	keep
+instance	core.docs.agents.skills-honesty.8	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	b984b46f263ed575d51d8d0990da724d902044d5d929680011120fe282334a87	base		always	keep
+instance	core.docs.agents.skills-honesty.10	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.skills-honesty.12	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Done	0e0c5af896e7da90f13db775c6c8458d969cd8fa81bada0ce81185e624b447e1	base		always	keep
+instance	core.docs.agents.todo-txt.1	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo	4342c2c4b5c8c433f8a48dd7a7579f2d9c17c881eb9c2efcb4de612ad9f93a73	base		always	keep
+instance	core.docs.agents.todo-txt.3	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo	7647a8d83e2593d4b6323896625f9c2b1360739d03fb9ad746b6795adac6dd9a	base		always	keep
+instance	core.docs.agents.todo-txt.5	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.todo-txt.7	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	856edc4d179be2866983680f5a18c51a821bc8870ab12ddd22e01e852b3965ce	base		always	keep
+instance	core.docs.agents.todo-txt.8	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	c4d84adfe851da29fe89136cb289acd4db8d7bb2359a0192575f57fc46ba0d9a	base		always	keep
+instance	core.docs.agents.todo-txt.9	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	5b70f6e56bc1547cd306e840ada5e1d43e49ff4ed809acb5c3db9954f8d2403c	base		always	keep
+instance	core.docs.agents.todo-txt.10	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	eb281944bdf6d765b0e16c06e2d0cfa40ec89cc9c13afd30b30559f3c61ae658	base		always	keep
+instance	core.docs.agents.todo-txt.11	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	44b3c01c807cb0fd01ad7d1aabf0c4adc73088150d5fbaa55da5cb9befde384a	base		always	keep
+instance	core.docs.agents.todo-txt.12	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	6de703ba46c65b7da3139454e28a465c7278bb21e2ce7d25ddc5e5c899824967	base		always	keep
+instance	core.docs.agents.todo-txt.13	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	399c18ba18d0d2ee2ad7279d6fb0a2f65ec73dbb0771d4b443ebf186936ada16	base		always	keep
+instance	core.docs.agents.todo-txt.14	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	52a4295b34de311067210ec83262ea2a8d27f19c0b33a84b3fb5121d304b27c9	base		always	keep
+instance	core.docs.agents.todo-txt.15	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	65673641ded81cb65d9d90c66415c71e83c52f0ad73b1c08465c7f200162f7d6	base		always	keep
+instance	core.docs.agents.todo-txt.16	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	b5696625f0f124773d727a74c8fe14571a282ce09a4cfe269175638d4eb29d7c	base		always	keep
+instance	core.docs.agents.todo-txt.17	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	05927820917a98a1f368adbf8fd64af2b8c1e7c12e139d9787e6a723598a8946	base		always	keep
+instance	core.docs.agents.todo-txt.18	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	208159b25f9d049c6bc9940b2d9da0d666d0aeae79488a8d9fd0f3a94bd48c4e	base		always	keep
+instance	core.docs.agents.todo-txt.19	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	bacf208dbfbd7c0b8e0db1e231dd1a441c683b0c0b2b031468412f6adfe8c706	base		always	keep
+instance	core.docs.agents.todo-txt.20	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	a9d7f680765c9cc751696cb194fb8e988108c750f36002a45777042e14093e17	base		always	keep
+instance	core.docs.agents.todo-txt.21	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	5444252ec915db34d7fc0795d7692d0ac6396db4f87bfd343d04a1e2a35f3e03	base		always	keep
+instance	core.docs.agents.todo-txt.23	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.todo-txt.25	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Done	0a56b6c09eaeb002ec0c75447abc79e5e6c15818ce059726896de10ec69c6c42	base		always	keep
+instance	core.docs.agents.vcs-project-wins.1	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins	2879e60c285293a3d82fa99ce9806c6b2d0f8b7db6ed43fa1d12391e470792fe	base		always	keep
+instance	core.docs.agents.vcs-project-wins.3	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > New repositories	7379c55494869616326ceab1179957d57f6e11cdc8bad0e35fa141802f3c6de3	base		always	keep
+instance	core.docs.agents.vcs-project-wins.5	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > New repositories	a02b38828025319cc05cc3414491e12a4da85cfbbf40e9309b5f786bb79fb59a	base		always	keep
+instance	core.docs.agents.vcs-project-wins.7	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.vcs-project-wins.9	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	795298414f95f12e5787a047b58cb3b0f7e421744a0f70c2880064ce7c640068	base		always	keep
+instance	core.docs.agents.vcs-project-wins.10	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	981503f25777f5d7a5db71399cfaeda5830b03cdbef6b320998e29f46157f330	base		always	keep
+instance	core.docs.agents.vcs-project-wins.11	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	ac126449c87269ac3a00330e5f29a8428a6cc3413134e31a265bcdabc638835a	base		always	keep
+instance	core.docs.agents.vcs-project-wins.12	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	e9e56d716d55cb3804d69e97a19cb8ddb50a87dd280d8d3e4139d25fc3c63fa5	base		always	keep
+instance	core.docs.agents.vcs-project-wins.13	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	74f95d33c9b099ce51ee2c2b2e82de258ccd2a013b64f21a4820d3d1bcf304cc	base		always	keep
+instance	core.docs.agents.vcs-project-wins.14	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	661f1861fb7fcb2b8529db56fd7178d5c4942abe7e38d769396dafbb7c5bf6ce	base		always	keep
+instance	core.docs.agents.vcs-project-wins.15	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	e894bfc1c1c23b186f01baeaa3119db4a2c4afb3f8c4b2c89d4e9474d3dacb66	base		always	keep
+instance	core.docs.agents.vcs-project-wins.16	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	eb89c780359b67638c40df3dbadde70e1058d9b2a059597de97a68d95b822c55	base		always	keep
+instance	core.docs.agents.vcs-project-wins.18	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.vcs-project-wins.20	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Done	f07bce59ddb9839e4e52b26728138b17bb44ba2d82919b2ca658ee0b490a7cfc	base		always	keep
+instance	core.docs.agents.verification.1	core	file	global/docs/agents/verification.md	Verification / adversarial gate	251d2f6406b50fe7f7ecdab8d281b69e9e4877533230772c6e9d108d810c4e16	base		always	keep
+instance	core.docs.agents.verification.3	core	file	global/docs/agents/verification.md	Verification / adversarial gate	278bcaf20a9960630103e6210d0456bf48c94b5f54153373a222919b7a762d01	base		always	keep
+instance	core.docs.agents.verification.5	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.verification.7	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	e7a4ee78d65d85a5da130934a737761cd409e8647342c21a04a27ff849d2100d	base		always	keep
+instance	core.docs.agents.verification.8	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	2498f1d5d2d32f582923637a855ccaec78ee081e2a1f59dc8199286eb3461171	base		always	keep
+instance	core.docs.agents.verification.9	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	1ab2b2fb69b3f2107b8a37a2559c63d018f4d205cf20fd23813b533b771b26ea	base		always	keep
+instance	core.docs.agents.verification.10	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	792fb5fa053721991a9e64b7ba417afa449442bf6d9d3e774d56609122298cf4	base		always	keep
+instance	core.docs.agents.verification.11	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	598bf8328e75371c0c2138ba73fdc4c1eb0c79437a140632dc91a5aaea494d1b	base		always	keep
+instance	core.docs.agents.verification.12	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	5bdcf15430ee292d9882090cbe882936b1f819273a079c36e3a5e1926e0702d9	base		always	keep
+instance	core.docs.agents.verification.14	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	571f5fc3dbd264f3f11e8dbd9100e26667c9fea468a4100c4546f675ca252e16	base		always	keep
+instance	core.docs.agents.verification.16	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	0ddb8b5f7f84a4254cb453f8558cdbfd69c398e83559c61f05a87fefd7799194	base		always	keep
+instance	core.docs.agents.verification.17	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	b5cd1d6f5179d03011da508ba47e923aa04b651cca3a1d09e7a197d39b3145a6	base		always	keep
+instance	core.docs.agents.verification.18	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	398d32603814a58f50788746fb8c4aa97339985f240cdfa6a22700042ef68ba6	base		always	keep
+instance	core.docs.agents.website.1	core	file	global/docs/agents/website.md	Website pass	a446e435e39742a0e924ea6313f41575c4fbc70f1ef2145b1210f5f4e68beac0	base		always	keep
+instance	core.docs.agents.website.3	core	file	global/docs/agents/website.md	Website pass	473040f5eef3d6b8699207d7c5bce6590df40a76eee7e0428851e87c4b7ea336	base		always	keep
+instance	core.docs.agents.website.5	core	file	global/docs/agents/website.md	Website pass > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
+instance	core.docs.agents.website.7	core	file	global/docs/agents/website.md	Website pass > Rules	11ba8642e11cae0fa1a0450a84776c91361c3ecd7e8c4195590e44babc62a9f1	base		always	keep
+instance	core.docs.agents.website.8	core	file	global/docs/agents/website.md	Website pass > Rules	d56694cec30a38d218b87952470f2402b25a869182892307171f28e9dc9caf79	base		always	keep
+instance	core.docs.agents.website.9	core	file	global/docs/agents/website.md	Website pass > Rules	9a84ba3668e64b6785b7103f9e45fca5c87f0bea3f2a0e710a55e29af3d89446	base		always	keep
+instance	core.docs.agents.website.10	core	file	global/docs/agents/website.md	Website pass > Rules	1effb6867cc28d5eeeace235c7735f76b101751d2c6b571cce2e562e81b22646	base		always	keep
+instance	core.docs.agents.website.11	core	file	global/docs/agents/website.md	Website pass > Rules	87fe0fb5cd6af90c2dc33cdf49725057e326d00d515ed48cf95e5ecd58802ac5	base		always	keep
+instance	core.docs.agents.website.12	core	file	global/docs/agents/website.md	Website pass > Rules	23263a1ede83710a900b113d5b9f722d5e7a78e97d40bdc2a64a505ee2d83528	base		always	keep
+instance	core.docs.agents.website.13	core	file	global/docs/agents/website.md	Website pass > Rules	62a68beb4d78baf8a94fb1c7aaef54ce33c72472a3401662a8ff3ae2ac8356eb	base		always	keep
+instance	core.docs.agents.website.15	core	file	global/docs/agents/website.md	Website pass > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
+instance	core.docs.agents.website.17	core	file	global/docs/agents/website.md	Website pass > Done	acaf29de27dacfee0fdce8131cb0201c0d09412c8a5b795ecf0e1ee77c1c0235	base		always	keep
+instance	gen.outer.begin	generated	published	<block>		e3597c28395cfecd48401638180eca54f003217a0055f564aaba2d184f4cbd1b	base		always	keep
+instance	gen.outer.end	generated	published	<block>		9d12c6e9a3d2bb98935203d89e03fa88bb09bbf241ef798f513e688bb2e8236a	base		always	keep
+instance	gen.personal.begin	generated	published	<block>		e8453b577e6bfde8d7981b0830bfcc4b2a649ffe2cea070268d93006c2750c71	B		personal=on	keep
+instance	gen.personal.label	generated	published	<block>		ca1a6ed0c7c3217be31962799edeb17264d91756021f1ae888219674861febb8	B		personal=on	keep
+instance	gen.personal.end	generated	published	<block>		286c05ab2dc5545a163a48d19714fae222f3d650a0c866b47c07d4fd551870f9	B		personal=on	keep
+instance	tpl.AGENTS.md	template	file	templates/AGENTS.md	<file>	501e78585f418f8c105bb14bb8a21246a655421cf0862ed2657ec587e852a3c2	B		always	keep
+instance	tpl.personal-config.MANIFEST.tsv	template	file	templates/personal-config/MANIFEST.tsv	<file>	2f42a691cd7b31acd8f4ced9a66ff2e5807f7fa09a3df83704ad95022a66cc5a	B		always	keep
+instance	tpl.personal-config.README.md	template	file	templates/personal-config/README.md	<file>	d58ed9d7e6dca9aaad09e03f1ff79b0071edab2ee5bca0ef304b452110bd6cea	B		always	keep
+instance	tpl.personal-config.catalog.toml.example	template	file	templates/personal-config/catalog.toml.example	<file>	4507365d0336f22addfddfccb2fb88e1f02455921a0eebf86b7aa9673fcab02c	B		always	keep
+instance	tpl.personal-config.gap.toml.example	template	file	templates/personal-config/gap.toml.example	<file>	fe99fd10e0865e8f19d12c0439e6b071393dd8091ad5a53dc1875dd9cfabaf41	B		always	keep
+instance	tpl.personal-config.policy.AGENTS.md.example	template	file	templates/personal-config/policy/AGENTS.md.example	<file>	4f4373ff6c0851385022464dee4f0a7a70cf45e8539e3b69f66622e3787a8515	B		always	keep
+instance	tpl.personal-config.policy.docs.codegraph.md.example	template	file	templates/personal-config/policy/docs/codegraph.md.example	<file>	3b961814301c8566808a1e7078053940c547e873655c66e3aff5b2b456bdcfa2	B		always	keep
+instance	tpl.personal-config.policy.docs.comments.md.example	template	file	templates/personal-config/policy/docs/comments.md.example	<file>	a4b2fdbaca1c0542b5d573fd765a9bec0da75604af9b4f2f7fc9c67da89ca22b	B		always	keep
+instance	tpl.personal-config.policy.docs.dry.md.example	template	file	templates/personal-config/policy/docs/dry.md.example	<file>	0ccb5603b1fc5387804630c5d6eeaf8f5ebc9dd87505055a9e058435dc3299e8	B		always	keep
+instance	tpl.personal-config.policy.docs.language-and-stack.md.example	template	file	templates/personal-config/policy/docs/language-and-stack.md.example	<file>	38c9f195b23d6d0ec214fe1eadcc7e348259934d70162e9f77bb97ecf482da42	B		always	keep
+instance	tpl.personal-config.policy.docs.naming.md.example	template	file	templates/personal-config/policy/docs/naming.md.example	<file>	0b4f516b783289b9bb530fd545d7d16f6aa5aaa179ae55aee08a1ae7927b4c07	B		always	keep
+instance	tpl.personal-config.policy.docs.plans.md.example	template	file	templates/personal-config/policy/docs/plans.md.example	<file>	7991b4e3831053216006ee3f64c85a659e41e757fe0680650f4ad7e00929134f	B		always	keep
+instance	tpl.personal-config.policy.docs.pr-bodies.md.example	template	file	templates/personal-config/policy/docs/pr-bodies.md.example	<file>	f6c046d0e3b7210020abcb9e5caf8038347f699df1e1dcd81cb09aad26de2e2e	B		always	keep
+instance	tpl.personal-config.policy.docs.replies.md.example	template	file	templates/personal-config/policy/docs/replies.md.example	<file>	949765d34582cd6478b72e4d0e0d44fc9cab3cbaabcb1977036bb90eb98e1a92	B		always	keep
+instance	tpl.personal-config.policy.docs.review.md.example	template	file	templates/personal-config/policy/docs/review.md.example	<file>	0982aaee69d5d2bac70e8aeffa4d63a22cda55f9df5573dc5355cde709c6eb49	B		always	keep
+instance	tpl.personal-config.policy.docs.tasks-todo-txt.md.example	template	file	templates/personal-config/policy/docs/tasks-todo-txt.md.example	<file>	b672f2df4bd3f0e946fada7777cb3a4b4d217cda9094a4742ba6d1bee02a4c9e	B		always	keep
+instance	tpl.personal-config.policy.docs.vcs.md.example	template	file	templates/personal-config/policy/docs/vcs.md.example	<file>	c265a42b82f926011b240d357dead97ae5c44deec4529f1a72496e77512a65ec	B		always	keep
