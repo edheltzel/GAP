@@ -30,7 +30,7 @@ func writeTldrPackage(t *testing.T, repo string) {
 	}
 }
 
-func writeFindPackage(t *testing.T, repo string) {
+func writeInternalPackages(t *testing.T, repo string) {
 	t.Helper()
 	for _, pkg := range []string{"find", "tomlsubset"} {
 		sources, err := filepath.Glob(filepath.Join("..", "..", "internal", pkg, "*.go"))
@@ -813,7 +813,7 @@ func TestSyncEndToEnd(t *testing.T) {
 		write(t, filepath.Join(clone, "cmd", "gap", rel), readString(t, src))
 	}
 	writeTldrPackage(t, clone)
-	writeFindPackage(t, clone)
+	writeInternalPackages(t, clone)
 	bin := filepath.Join(tmp, "gap")
 	build := exec.Command("go", "build", "-o", bin, "./cmd/gap")
 	build.Dir = clone
