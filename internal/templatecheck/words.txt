@@ -445,6 +445,7 @@ step
 steps
 still
 stop
+stores
 style
 such
 suffix

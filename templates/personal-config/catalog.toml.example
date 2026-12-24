@@ -2,6 +2,6 @@
 # Uncomment and edit to add one. An id that the GAP catalog already uses is refused.
 
 # [utilities.<id>]
-# repo = "<repo>"  # the repo, in the form gap add takes
+# repo = "<repo>"  # the full repo value gap.toml stores for a package, not the short owner and name form the add command takes
 # description = "What the package gives you"
 # tags = ["skills"]
