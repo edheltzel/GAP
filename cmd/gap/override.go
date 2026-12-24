@@ -99,6 +99,9 @@ func mergeOverrideText(d distro, path string, user bool, text string) (distro, e
 	if err != nil {
 		return distro{}, configParseError(path, err)
 	}
+	if _, ok := doc["policy"]; ok && !user {
+		return distro{}, fmt.Errorf("%s: [policy] belongs in ~/.config/gap/gap.toml, not a project or profile file", path)
+	}
 	if profile, ok := doc["profile"].(string); ok {
 		d.Profile = profile
 	}

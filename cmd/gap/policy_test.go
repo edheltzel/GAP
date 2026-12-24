@@ -17,7 +17,7 @@ func TestEffectivePolicyGoldenPerHarness(t *testing.T) {
 	repo := t.TempDir()
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "# Policy\n\nSee [DOX](docs/agents/dox.md) and [scout](docs/agents/scout.md#done).\nLast line")
 	docs := filepath.Join(repo, "global", "docs", "agents")
-	got, err := effectivePolicy(repoReader(repo), docs)
+	got, err := effectivePolicy(policyInput{read: repoReader(repo), docs: docs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestEffectivePolicyGoldenPerHarness(t *testing.T) {
 }
 
 func TestEffectivePolicyMissingSourceKeepsNotExist(t *testing.T) {
-	_, err := effectivePolicy(repoReader(t.TempDir()), "/docs")
+	_, err := effectivePolicy(policyInput{read: repoReader(t.TempDir()), docs: "/docs"})
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("err = %v, want fs.ErrNotExist", err)
 	}

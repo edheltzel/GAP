@@ -48,7 +48,7 @@ func TestComponentCommandSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owned, ok, err := publishComponentCommands(repo, home, d, ledger, ledgerPath)
+	owned, ok, err := publishComponentCommands(repo, home, d, personalPolicy{}, ledger, ledgerPath)
 	if err != nil || !ok {
 		t.Fatalf("publish: %v %v", ok, err)
 	}
@@ -76,7 +76,7 @@ func TestComponentCommandSync(t *testing.T) {
 	}
 
 	write(t, filepath.Join(repo, "global", "commands", "util-cmd.md"), "global\n")
-	if _, _, err := publishComponentCommands(repo, home, d, ledger, ledgerPath); err == nil || !strings.Contains(err.Error(), "published by both") {
+	if _, _, err := publishComponentCommands(repo, home, d, personalPolicy{}, ledger, ledgerPath); err == nil || !strings.Contains(err.Error(), "published by both") {
 		t.Fatalf("clash: %v", err)
 	}
 }

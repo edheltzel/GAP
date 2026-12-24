@@ -500,7 +500,7 @@ func TestUtilityReviewCollisionPreflight(t *testing.T) {
 	write(t, filepath.Join(store, "a.md"), "first")
 	write(t, filepath.Join(store, "z.md"), "collision")
 	d := distro{Components: map[string]component{"util": {ID: "util", Store: store, Commands: []string{"a.md", "z.md"}}}}
-	if _, _, err := publishComponentCommands(repo, home, d, map[string]string{}, filepath.Join(home, ".gap", "published.json")); err == nil {
+	if _, _, err := publishComponentCommands(repo, home, d, personalPolicy{}, map[string]string{}, filepath.Join(home, ".gap", "published.json")); err == nil {
 		t.Fatal("collision succeeded")
 	}
 	if exists(commandDests(home, "a.md")[0]) {

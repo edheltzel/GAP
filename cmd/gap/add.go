@@ -1747,7 +1747,7 @@ func (r *addRun) persist() error {
 		return err
 	}
 	probe.Store = r.store
-	if err := checkCommandOwners(r.repoRoot, r.home, distro{Components: map[string]component{r.id: probe}}); err != nil {
+	if err := checkCommandOwners(r.repoRoot, r.home, distro{Components: map[string]component{r.id: probe}}, localPersonal(r.home, r.repoRoot)); err != nil {
 		return err
 	}
 	ref := r.ref

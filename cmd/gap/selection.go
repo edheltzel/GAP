@@ -20,6 +20,7 @@ type syncOptions struct {
 	Profile      string
 	Only, Skip   []string
 	Yes          bool
+	NoOverlay    bool
 }
 
 // syncGroup is one unit the user can include in or leave out of a sync run.

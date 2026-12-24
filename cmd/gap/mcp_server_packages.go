@@ -479,15 +479,35 @@ func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[strin
 	return c.file(ctx, label, p.Home, path, text, true)
 }
 func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string]string, publication map[string][]byte) error {
-	policy, err := effectivePolicy(func(rel string) ([]byte, error) {
+	personal, err := resolvePersonal(p.Home, p.Source, false)
+	if err != nil {
+		return &axiError{Code: codeInteraction, Message: "The personal policy needs local approval: " + err.Error()}
+	}
+	if cmds, err := policyCommands(p.Source, personal); err != nil || slices.ContainsFunc(cmds, func(c policyCommand) bool { return c.owner == "personal" }) {
+		return &axiError{Code: codeInteraction, Message: "Personal commands publish only through a local gap sync."}
+	}
+	policy, err := effectivePolicy(policyInput{read: func(rel string) ([]byte, error) {
 		raw, ok := publication[rel]
 		if !ok {
 			return nil, errors.New("policy is not in the verified revision")
 		}
 		return raw, nil
-	}, filepath.Join(p.Source, "global", "docs", "agents"))
+	}, docs: filepath.Join(p.Source, "global", "docs", "agents"), personal: personal})
 	if err != nil {
 		return err
+	}
+	if personal.enabled() {
+		path := personalMemoryPath(p.Home)
+		old, e := gapLocalBytes(p.Home, path)
+		if e != nil && !os.IsNotExist(e) {
+			return e
+		}
+		if err := c.rememberFile(path, old, e == nil); err != nil {
+			return err
+		}
+		if err := c.file(ctx, "policy:sources", p.Home, path, personalMemoryText(personal.dir), true); err != nil {
+			return err
+		}
 	}
 	body := policy.body
 	for _, h := range harnesses {

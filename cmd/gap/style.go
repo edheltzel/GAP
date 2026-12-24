@@ -280,7 +280,34 @@ func printHarnessLines() error {
 		}
 		out.printf("harness=%s installed=%t policy=%s\n", s.name, s.installed, s.policy)
 	}
+	return printPolicySources(home, repoRoot)
+}
+
+// printPolicySources names the personal policy status compared against, when there is one.
+func printPolicySources(home, repoRoot string) error {
+	newReport(os.Stdout).personalSource(home, repoRoot)
 	return nil
+}
+
+// personalSource prints the personal policy layer: key=value lines when piped, one labeled line on a terminal.
+func (r *report) personalSource(home, repoRoot string) {
+	p, err := resolvePersonal(home, repoRoot, false)
+	if err != nil {
+		if r.tty {
+			r.printf("%s  %s\n", r.tone("Personal policy", colorAccent), r.tone("error: "+err.Error(), colorWarn))
+			return
+		}
+		r.printf("policy personal=error detail=%q\n", err.Error())
+		return
+	}
+	if p.state() == personalOff {
+		return
+	}
+	if r.tty {
+		r.printf("%s  %s  %s\n", r.tone("Personal policy", colorAccent), p.state(), p.entryPath())
+		return
+	}
+	r.printf("policy personal=%s source=%s\n", p.state(), p.entryPath())
 }
 
 // doctorTable prints "name: detail" lines, as a table on a terminal.

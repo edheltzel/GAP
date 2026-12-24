@@ -1,0 +1,193 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func policySyncFixture(t *testing.T) (home, repo string) {
+	t.Helper()
+	home = t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	unsetEnv(t, "JCODE_HOME")
+	isolateHarnesses(t)
+	repo = t.TempDir()
+	write(t, filepath.Join(repo, "global", "AGENTS.md"), "# Core\n\nSee [DOX](docs/agents/dox.md).\n")
+	write(t, filepath.Join(repo, "global", "docs", "agents", "dox.md"), "dox\n")
+	write(t, filepath.Join(repo, "global", "commands", "core.md"), "core command\n")
+	write(t, filepath.Join(repo, "templates", "personal-config", "policy", "AGENTS.md.example"), "## Example\n")
+	commitPolicyRepo(t, repo)
+	sourceRootFor = repo
+	old := docsDir
+	t.Cleanup(func() { sourceRootFor, docsDir = "", old })
+	return home, repo
+}
+
+func commitPolicyRepo(t *testing.T, repo string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(repo, ".git")); err != nil {
+		if _, err := git(repo, "init", "-q", "-b", "master"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, args := range [][]string{
+		{"add", "-A"},
+		{"-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit", "-q", "--allow-empty", "-m", "fixture"},
+		{"update-ref", "refs/remotes/origin/master", "HEAD"},
+		{"symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master"},
+	} {
+		if _, err := git(repo, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func syncPolicy(t *testing.T, args ...string) int {
+	t.Helper()
+	return run(append([]string{"sync", "--yes", "--only", "policy"}, args...))
+}
+
+func policyFiles(t *testing.T, home string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	dests, err := policyDests(home, filepath.Join(home, ".codex", "gap", "global-agent-policy.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range dests {
+		b, _ := os.ReadFile(d.dest)
+		out[d.dest] = string(b)
+	}
+	for _, name := range []string{"core.md", "mine.md"} {
+		for _, d := range commandDests(home, name) {
+			b, _ := os.ReadFile(d)
+			out[d] = string(b)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(home, ".gap", "published.json"))
+	out["published.json"] = string(b)
+	return out
+}
+
+func assertPolicyCurrent(t *testing.T, home, repo string) {
+	t.Helper()
+	for _, s := range harnessReport(home, repo) {
+		if s.policy != policyCurrent {
+			t.Fatalf("%s policy = %s (%s), want current", s.name, s.policy, s.detail)
+		}
+	}
+}
+
+func TestPolicySyncPersonalLifecycle(t *testing.T) {
+	home, repo := policySyncFixture(t)
+	claude := filepath.Join(home, ".claude", "rules", "global-agent-policy.md")
+	core := adaptDocs("# Core\n\nSee [DOX](docs/agents/dox.md).\n", filepath.Join(repo, "global", "docs", "agents"))
+
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("core sync exit %d", code)
+	}
+	if got := readString(t, claude); got != marked(core) {
+		t.Fatalf("core-only publish = %q", got)
+	}
+	assertPolicyCurrent(t, home, repo)
+
+	write(t, filepath.Join(repo, "templates", "personal-config", "policy", "AGENTS.md.example"), "## Changed example\n")
+	commitPolicyRepo(t, repo)
+	before := policyFiles(t, home)
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("template change sync exit %d", code)
+	}
+	if after := policyFiles(t, home); !mapsEqual(before, after) {
+		t.Fatal("a templates/ change changed published output")
+	}
+
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(personal, "commands", "mine.md"), "my command\n")
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("personal sync exit %d", code)
+	}
+	got := readString(t, claude)
+	if !strings.Contains(got, "<!-- gap:personal:begin source=~/.config/gap/policy/AGENTS.md") || !strings.Contains(got, "## Mine\n<!-- gap:personal:end -->\n<!-- gap:end -->\n") {
+		t.Fatalf("personal fragment missing: %q", got)
+	}
+	if readString(t, filepath.Join(home, ".claude", "commands", "mine.md")) != "my command\n" {
+		t.Fatal("personal command not published")
+	}
+	if hooks := readString(t, filepath.Join(home, ".codex", "hooks.json")); !strings.Contains(hooks, "global-agent-policy.md") {
+		t.Fatalf("codex hooks = %q", hooks)
+	}
+	assertPolicyCurrent(t, home, repo)
+
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine, edited\n")
+	for _, s := range harnessReport(home, repo) {
+		if s.policy != policyStale {
+			t.Fatalf("%s after a personal edit = %s, want stale", s.name, s.policy)
+		}
+	}
+	if code := syncPolicy(t); code != 0 || !strings.Contains(readString(t, claude), "## Mine, edited\n") {
+		t.Fatalf("personal edit sync exit %d", code)
+	}
+
+	refusals := []struct {
+		name  string
+		setup func()
+		undo  func()
+	}{
+		{"marker in personal", func() { write(t, filepath.Join(personal, "AGENTS.md"), "<!-- gap:begin -->\n") }, func() { write(t, filepath.Join(personal, "AGENTS.md"), "## Mine, edited\n") }},
+		{"command bytes differ", func() { write(t, filepath.Join(personal, "commands", "core.md"), "other\n") }, func() { os.Remove(filepath.Join(personal, "commands", "core.md")) }},
+		{"configured overlay missing", func() {
+			write(t, userConfigFile(home), "[policy]\noverlay = \"~/gone\"\n")
+		}, func() { os.Remove(userConfigFile(home)) }},
+		{"remembered source gone", func() {
+			if err := os.Rename(personal, personal+".away"); err != nil {
+				t.Fatal(err)
+			}
+		}, func() {
+			if err := os.Rename(personal+".away", personal); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, r := range refusals {
+		before := policyFiles(t, home)
+		r.setup()
+		if code := syncPolicy(t); code == 0 {
+			t.Fatalf("%s: sync succeeded", r.name)
+		}
+		if after := policyFiles(t, home); !mapsEqual(before, after) {
+			t.Fatalf("%s: a refused sync wrote", r.name)
+		}
+		r.undo()
+	}
+
+	if err := os.Rename(personal, personal+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if code := syncPolicy(t, "--no-overlay"); code != 0 || readString(t, claude) != marked(core) {
+		t.Fatalf("--no-overlay sync exit %d: %q", code, readString(t, claude))
+	}
+	if err := os.Rename(personal+".away", personal); err != nil {
+		t.Fatal(err)
+	}
+	write(t, userConfigFile(home), "[policy]\noverlay = false\n")
+	if code := syncPolicy(t); code != 0 || readString(t, claude) != marked(core) {
+		t.Fatalf("overlay = false sync exit %d: %q", code, readString(t, claude))
+	}
+	assertPolicyCurrent(t, home, repo)
+}
+
+func mapsEqual(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if w, ok := b[k]; !ok || w != v {
+			return false
+		}
+	}
+	return true
+}
