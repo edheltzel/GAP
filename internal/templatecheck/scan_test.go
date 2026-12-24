@@ -92,6 +92,13 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/e.md.example": "edit ~fixtureperson/work\n",
 		"policy/docs/f.md.example": "ask `@fixtureperson`\n",
 		"policy/docs/g.md.example": "see fixture.md for notes\n",
+		"policy/docs/m.md.example": "ask @waiting_fixture\n",
+		"policy/docs/n.md.example": "hostname = privatebox\n",
+		"policy/docs/k.md.example": "token_value = \"shortpass\"\n",
+		"policy/docs/l.md.example": "login-name = \"fixtureperson\"\n",
+		"policy/docs/i.md.example": "home = /root\n",
+		"policy/docs/j.md.example": "see `~/.config/gap/../../privateperson/key`\n",
+		"catalog.toml.example  ":   "# <selectedcontent>\n",
 	} {
 		if p := Scan(name, text); len(p) == 0 {
 			t.Errorf("%s: %q passed", name, text)

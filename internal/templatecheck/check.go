@@ -279,7 +279,7 @@ header hgroup hr html i iframe image img input ins isindex kbd keygen label lege
 math menu menuitem meta meter multicol nav nextid nobr noembed noframes noscript object ol optgroup option output p param
 picture plaintext pre progress q rb rp rt rtc ruby s samp script search section select shadow slot small source spacer
 span strike strong style sub summary sup svg table tbody td template textarea tfoot th thead time title tr track tt u ul
-var video wbr xmp`)
+var video wbr xmp selectedcontent selectedoption fencedframe portal permission geolocation`)
 
 var htmlAttributes = strings.Fields(`accept action alt async autofocus autoplay charset checked class cols content
 contenteditable controls defer dir disabled download draggable enctype for form formaction height hidden high href id is
@@ -410,10 +410,10 @@ var (
 	hostPattern    = regexp.MustCompile(`(?i)\b((?:[a-z0-9-]+\.)+[a-z]{2,24})\b`)
 	ipv4Pattern    = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`)
 	ipv6Token      = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
-	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?["']?\s*[:=]\s*["']?([^\s"']+)`)
-	accountPattern = regexp.MustCompile(`(?i)\b(user|username|account|owner|handle|login)["']?\s*[:=]\s*["']?([A-Za-z0-9_.-]+)`)
+	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z_-]*["']?\s*[:=]\s*["']?([^\s"']+)`)
+	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z_-]*["']?\s*[:=]\s*["']?([A-Za-z0-9_.-]+)`)
 	accountWord    = regexp.MustCompile(`(?i)\b[a-z0-9]+[_.](account|user|username|handle|login)\b|\b(account|user|username|handle|login)[_.][a-z0-9]+\b`)
-	absPath        = regexp.MustCompile(`(^|[\s("'` + "`" + `=\[])(/[A-Za-z0-9._-]+/[^\s)"'` + "`" + `\]]*|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
+	absPath        = regexp.MustCompile(`(^|[\s("'` + "`" + `=\[])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
 	tokenSplit     = regexp.MustCompile(`[^A-Za-z0-9+=_-]+`)
 	placeholder    = regexp.MustCompile(`^<[^<>]+>$`)
 	hexRun         = regexp.MustCompile(`(?i)\b[0-9a-f]{32,}\b`)
@@ -468,12 +468,13 @@ func Scan(name, text string) []string {
 		}
 	}
 	for _, i := range tildeAt.FindAllStringIndex(rest, -1) {
-		if !strings.HasPrefix(rest[i[0]:], "~/.config/gap") {
+		if tail := rest[i[0]:]; !strings.HasPrefix(tail, "~/.config/gap") || strings.Contains(strings.Fields(tail)[0], "..") {
 			add("~ other than ~/.config/gap (a home path?)", rest[i[0]:min(i[0]+16, len(rest))])
 		}
 	}
 	for _, i := range atSign.FindAllStringIndex(text, -1) {
-		if !strings.HasPrefix(text[i[0]:], "@waiting") || i[0] > 0 && isWordByte(text[i[0]-1]) {
+		end := i[0] + len("@waiting")
+		if !strings.HasPrefix(text[i[0]:], "@waiting") || i[0] > 0 && isWordByte(text[i[0]-1]) || end < len(text) && (isWordByte(text[end]) || text[end] == '-' || text[end] == '.' && end+1 < len(text) && isWordByte(text[end+1])) {
 			add("@ other than the todo.txt tag @waiting (an email or handle?)", text[max(0, i[0]-8):min(i[0]+16, len(text))])
 		}
 	}
@@ -486,7 +487,7 @@ func Scan(name, text string) []string {
 		}
 	}
 	for _, p := range absPath.FindAllStringSubmatch(rest, -1) {
-		if path := p[2]; !strings.HasPrefix(path, "~/.config/gap/") && path != "~/.config/gap" {
+		if path := p[2]; !strings.HasPrefix(path, "~/.config/gap/") && path != "~/.config/gap" || strings.Contains(path, "..") {
 			add("absolute or home path", path)
 		}
 	}
