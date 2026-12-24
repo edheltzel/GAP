@@ -478,7 +478,7 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 			}
 		}
 	}
-	return ok, retirePersonalCommands(ledger, ledgerPath, keep, []string{userConfigDir(home), personal.dir})
+	return ok, retirePersonalCommands(ledger, ledgerPath, keep)
 }
 
 func globalCommandNames(repoRoot string) ([]string, error) {

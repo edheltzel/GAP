@@ -251,8 +251,21 @@ func syncPolicyOutput(t *testing.T, args ...string) (int, string) {
 	return code, <-done
 }
 
+// assertNamesNoUserPath fails when out names any of the paths, or a file that is or resolves to one.
+func assertNamesNoUserPath(t *testing.T, out string, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		if strings.Contains(out, p) {
+			t.Errorf("output names %s:\n%s", p, out)
+		}
+		if canon, err := filepath.EvalSymlinks(p); err == nil && strings.Contains(out, canon) {
+			t.Errorf("output names %s (%s):\n%s", canon, p, out)
+		}
+	}
+}
+
 // Opting out never removes a file. Each personal command copy GAP published stays where it is, GAP stops
-// tracking it, and sync names every one so the user can retire it.
+// tracking it, and sync says how many and in which command folders, naming no file.
 func TestPolicyOptOutListsPublishedPersonalCommands(t *testing.T) {
 	for _, optOut := range []string{"--no-overlay", "overlay = false"} {
 		t.Run(optOut, func(t *testing.T) {
@@ -288,13 +301,20 @@ func TestPolicyOptOutListsPublishedPersonalCommands(t *testing.T) {
 				if got, err := os.ReadFile(d); err != nil || string(got) != body {
 					t.Errorf("opt-out changed %s: %q %v", d, got, err)
 				}
-				if !strings.Contains(out, d) {
-					t.Errorf("opt-out did not name %s:\n%s", d, out)
-				}
+
 			}
 			for _, d := range commandDests(home, "core.md") {
 				if readString(t, d) != "core command\n" {
 					t.Errorf("shared command %s changed on opt-out", d)
+				}
+			}
+			assertNamesNoUserPath(t, out, dests...)
+			if !strings.Contains(out, "1 personal command") {
+				t.Errorf("opt-out did not say how many personal commands it stopped publishing:\n%s", out)
+			}
+			for _, d := range dests {
+				if !strings.Contains(out, filepath.Dir(d)) {
+					t.Errorf("opt-out did not name the command folder %s:\n%s", filepath.Dir(d), out)
 				}
 			}
 			ledger, err := readLedger(filepath.Join(home, ".gap", "published.json"))
@@ -328,9 +348,7 @@ func TestPolicyOptOutKeepsAFileMovedOverItsCopy(t *testing.T) {
 	if got, err := os.ReadFile(dest); err != nil || string(got) != "my command\n" {
 		t.Fatalf("the user's moved command was deleted: %q %v", got, err)
 	}
-	if !strings.Contains(out, retireWarning) {
-		t.Fatalf("the list does not warn that a path may be the user's original:\n%s", out)
-	}
+	assertNamesNoUserPath(t, out, dest)
 }
 func optOutFixture(t *testing.T) (home, personal string) {
 	t.Helper()
@@ -361,9 +379,7 @@ func TestPolicyOptOutKeepsFilesBehindASymlinkedParent(t *testing.T) {
 	if got := readString(t, filepath.Join(personal, "commands", "mine.md")); got != "my command\n" {
 		t.Fatalf("the user's own command was deleted through a linked parent: %q", got)
 	}
-	if strings.Contains(out, filepath.Join(dir, "mine.md")) {
-		t.Fatalf("the list names the personal source behind a linked folder as a copy to delete:\n%s", out)
-	}
+	assertNamesNoUserPath(t, out, filepath.Join(dir, "mine.md"), filepath.Join(personal, "commands", "mine.md"))
 }
 
 // Opting out never deletes a link the user put where GAP's copy was.
@@ -380,9 +396,7 @@ func TestPolicyOptOutKeepsAReplacementLink(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("opt-out exit %d", code)
 	}
-	if strings.Contains(out, dest) {
-		t.Fatalf("the list names a link to the personal source as a copy to delete:\n%s", out)
-	}
+	assertNamesNoUserPath(t, out, dest, filepath.Join(personal, "commands", "mine.md"))
 	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("the user's link was removed: %v", err)
 	}
@@ -450,9 +464,7 @@ func TestPolicyOptOutNeverListsAnOverlayFile(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("opt-out exit %d", code)
 	}
-	if strings.Contains(out, filepath.Join(dir, "mine.md")) {
-		t.Fatalf("the list names the overlay source as a copy to delete:\n%s", out)
-	}
+	assertNamesNoUserPath(t, out, filepath.Join(dir, "mine.md"), filepath.Join(overlay, "commands", "mine.md"))
 }
 
 // A personal command that core starts to publish loses its personal record in the same write, so MCP apply
@@ -484,4 +496,35 @@ func TestPolicyCommandPromotedToCoreDropsPersonalKey(t *testing.T) {
 			t.Errorf("published.json lost the core digest for %s", dest)
 		}
 	}
+}
+
+// The round 9 repro: the personal commands folder and a harness command folder both link to the same notes
+// folder. Opt-out must not name the user's file.
+func TestPolicyOptOutNamesNoFileThroughLinkedCommandFolders(t *testing.T) {
+	home, _ := policySyncFixture(t)
+	notes := filepath.Join(home, "notes")
+	write(t, filepath.Join(notes, "mine.md"), "my command\n")
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	if err := os.Symlink(notes, filepath.Join(personal, "commands")); err != nil {
+		t.Fatal(err)
+	}
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("personal sync exit %d", code)
+	}
+	dir := filepath.Join(home, ".pi", "agent", "prompts")
+	if err := os.Rename(dir, dir+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(notes, dir); err != nil {
+		t.Fatal(err)
+	}
+	code, out := syncPolicyOutput(t, "--no-overlay")
+	if code != 0 {
+		t.Fatalf("opt-out exit %d", code)
+	}
+	if got := readString(t, filepath.Join(notes, "mine.md")); got != "my command\n" {
+		t.Fatalf("the user's file changed: %q", got)
+	}
+	assertNamesNoUserPath(t, out, append(commandDests(home, "mine.md"), filepath.Join(notes, "mine.md"))...)
 }
