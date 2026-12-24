@@ -346,6 +346,40 @@ func placeholderProblems(name, text string) []string {
 	return out
 }
 
+// tomlKeys and tomlTables are the only TOML keys and table headers the starter uses. Any other assignment,
+// table or inline table could hold a value no pattern names, so it fails.
+var (
+	tomlKeys   = []string{"overlay", "repo", "description", "tags"}
+	tomlTables = []string{"[policy]", "[utilities.<id>]"}
+	tomlKey    = regexp.MustCompile(`^\s*(?:#\s*)?([^\s=#]+)\s*=`)
+	tomlTable  = regexp.MustCompile(`^\s*(?:#\s*)?(\[[^\]]*\]?\]?)`)
+)
+
+// structureProblems lists braces anywhere, any = outside a TOML file, and in a TOML file every key or table
+// header, commented or not, that is not in tomlKeys or tomlTables.
+func structureProblems(name, text string) []string {
+	var out []string
+	if strings.ContainsAny(text, "{}") {
+		out = append(out, "brace (no inline tables or templating)")
+	}
+	toml := strings.Contains(strings.TrimPrefix(name, "history "), ".toml")
+	for _, line := range strings.Split(text, "\n") {
+		if !toml {
+			if strings.Contains(line, "=") {
+				out = append(out, "= outside a TOML file: "+line[:min(len(line), 24)])
+			}
+			continue
+		}
+		if k := tomlKey.FindStringSubmatch(line); k != nil && !slices.Contains(tomlKeys, k[1]) {
+			out = append(out, "TOML key "+k[1])
+		}
+		if h := tomlTable.FindStringSubmatch(line); h != nil && !slices.Contains(tomlTables, h[1]) {
+			out = append(out, "TOML table "+h[1])
+		}
+	}
+	return out
+}
+
 // lineCodeSpans pairs backticks in order within each line. A line with an odd number of backticks pairs none,
 // and Scan fails it, so a span can never open on one line and close on another.
 func lineCodeSpans(text string) [][]int {
@@ -493,6 +527,11 @@ func Scan(name, text string) []string {
 	}
 	if isMarkdownName(name) && strings.Contains(text, "``") {
 		add("double backtick (only single-backtick code spans)", "``")
+	}
+	if !strings.Contains(name, "MANIFEST.tsv") && !strings.HasPrefix(name, "history path") && name != "history templates entry" {
+		for _, p := range structureProblems(name, text) {
+			add("structure the starter does not use", p)
+		}
 	}
 	for _, line := range strings.Split(text, "\n") {
 		if isMarkdownName(name) && strings.Count(line, "`")%2 == 1 {
