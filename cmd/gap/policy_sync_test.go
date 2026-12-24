@@ -321,11 +321,15 @@ func TestPolicyOptOutKeepsAFileMovedOverItsCopy(t *testing.T) {
 	if err := os.Rename(filepath.Join(personal, "commands", "mine.md"), dest); err != nil {
 		t.Fatal(err)
 	}
-	if code := syncPolicy(t, "--no-overlay"); code != 0 {
+	code, out := syncPolicyOutput(t, "--no-overlay")
+	if code != 0 {
 		t.Fatalf("opt-out exit %d", code)
 	}
 	if got, err := os.ReadFile(dest); err != nil || string(got) != "my command\n" {
 		t.Fatalf("the user's moved command was deleted: %q %v", got, err)
+	}
+	if !strings.Contains(out, retireWarning) {
+		t.Fatalf("the list does not warn that a path may be the user's original:\n%s", out)
 	}
 }
 func optOutFixture(t *testing.T) (home, personal string) {
@@ -350,11 +354,15 @@ func TestPolicyOptOutKeepsFilesBehindASymlinkedParent(t *testing.T) {
 	if err := os.Symlink(filepath.Join(personal, "commands"), dir); err != nil {
 		t.Fatal(err)
 	}
-	if code := syncPolicy(t, "--no-overlay"); code != 0 {
+	code, out := syncPolicyOutput(t, "--no-overlay")
+	if code != 0 {
 		t.Fatalf("opt-out exit %d", code)
 	}
 	if got := readString(t, filepath.Join(personal, "commands", "mine.md")); got != "my command\n" {
 		t.Fatalf("the user's own command was deleted through a linked parent: %q", got)
+	}
+	if strings.Contains(out, filepath.Join(dir, "mine.md")) {
+		t.Fatalf("the list names the personal source behind a linked folder as a copy to delete:\n%s", out)
 	}
 }
 
@@ -368,8 +376,12 @@ func TestPolicyOptOutKeepsAReplacementLink(t *testing.T) {
 	if err := os.Symlink(filepath.Join(personal, "commands", "mine.md"), dest); err != nil {
 		t.Fatal(err)
 	}
-	if code := syncPolicy(t, "--no-overlay"); code != 0 {
+	code, out := syncPolicyOutput(t, "--no-overlay")
+	if code != 0 {
 		t.Fatalf("opt-out exit %d", code)
+	}
+	if strings.Contains(out, dest) {
+		t.Fatalf("the list names a link to the personal source as a copy to delete:\n%s", out)
 	}
 	if info, err := os.Lstat(dest); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("the user's link was removed: %v", err)
@@ -415,4 +427,30 @@ func TestPolicyCaseOnlyRenameKeepsPublishedCopies(t *testing.T) {
 		}
 	}
 	t.Logf("case-insensitive volume: %v", insensitive)
+}
+
+// An overlay folder elsewhere is protected the same way: a published path that resolves into it is never listed.
+func TestPolicyOptOutNeverListsAnOverlayFile(t *testing.T) {
+	home, _ := policySyncFixture(t)
+	overlay := filepath.Join(home, "notes", "policy")
+	write(t, filepath.Join(overlay, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(overlay, "commands", "mine.md"), "my command\n")
+	write(t, userConfigFile(home), "[policy]\noverlay = \""+overlay+"\"\n")
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("overlay sync exit %d", code)
+	}
+	dir := filepath.Join(home, ".pi", "agent", "prompts")
+	if err := os.Rename(dir, dir+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(overlay, "commands"), dir); err != nil {
+		t.Fatal(err)
+	}
+	code, out := syncPolicyOutput(t, "--no-overlay")
+	if code != 0 {
+		t.Fatalf("opt-out exit %d", code)
+	}
+	if strings.Contains(out, filepath.Join(dir, "mine.md")) {
+		t.Fatalf("the list names the overlay source as a copy to delete:\n%s", out)
+	}
 }

@@ -70,18 +70,23 @@ func recordPersonalSource(ledger map[string]string, path string, p personalPolic
 	return writeLedger(path, ledger)
 }
 
+const retireWarning = "GAP cannot tell whether each file is its old copy or your own original, so check each one before you delete it."
+
 // retirePersonalCommands handles the personal-only command copies published.json records that this run does
 // not publish, as after an opt-out. It never removes or moves a file: a recorded path cannot prove the file
 // there is still the one GAP wrote, because the user may have moved their own command over it. GAP stops
-// tracking each copy and names every one that is still on disk, so the user can retire it. A copy that is the
-// same file as one this run publishes, as after a case-only rename, is simply dropped from the record.
-func retirePersonalCommands(ledger map[string]string, path string, keep map[string]bool) error {
+// tracking each copy and names the ones it can still classify as copies, so the user can retire them, with a
+// warning to check each first. It never names a link, a path that resolves into a protected folder (the GAP
+// config folder, the personal folder, or the one published.json last recorded), a file that is the same file
+// as anything in those folders, or one this run publishes, as after a case-only rename.
+func retirePersonalCommands(ledger map[string]string, path string, keep map[string]bool, protected []string) error {
 	var published []os.FileInfo
 	for dest := range keep {
 		if info, err := os.Lstat(dest); err == nil {
 			published = append(published, info)
 		}
 	}
+	guard := protectedFiles(append(protected, ledger[ledgerPersonalSource]))
 	var left []string
 	changed := false
 	for _, key := range slices.Sorted(maps.Keys(ledger)) {
@@ -89,7 +94,7 @@ func retirePersonalCommands(ledger map[string]string, path string, keep map[stri
 		if !ok || keep[dest] {
 			continue
 		}
-		if info, err := os.Lstat(dest); err == nil && !slices.ContainsFunc(published, func(o os.FileInfo) bool { return os.SameFile(info, o) }) {
+		if listableCopy(dest, published, guard) {
 			left = append(left, dest)
 		}
 		delete(ledger, key)
@@ -100,12 +105,57 @@ func retirePersonalCommands(ledger map[string]string, path string, keep map[stri
 		return nil
 	}
 	if len(left) > 0 {
-		fmt.Println("Personal commands GAP published earlier are still installed. GAP no longer manages them and did not remove them; delete each one you no longer want:")
+		fmt.Println("Personal commands GAP published earlier may still be installed. GAP no longer manages them and did not remove them. " + retireWarning)
 		for _, dest := range left {
 			fmt.Println("  " + dest)
 		}
 	}
 	return writeLedger(path, ledger)
+}
+
+type protectedSet struct {
+	dirs  []string
+	files []os.FileInfo
+}
+
+// protectedFiles resolves each protected folder and records every file under it, followed through links.
+func protectedFiles(dirs []string) protectedSet {
+	var p protectedSet
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		canon, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			continue
+		}
+		p.dirs = append(p.dirs, canon)
+		filepath.WalkDir(canon, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				if info, err := os.Stat(path); err == nil {
+					p.files = append(p.files, info)
+				}
+			}
+			return nil
+		})
+	}
+	return p
+}
+
+// listableCopy reports whether dest can be named as a former copy: it is a plain file, it does not resolve into
+// a protected folder, and it is not the same file as a protected file or one this run publishes. Anything that
+// cannot be classified is left out.
+func listableCopy(dest string, published []os.FileInfo, guard protectedSet) bool {
+	info, err := os.Lstat(dest)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	canon, err := filepath.EvalSymlinks(dest)
+	if err != nil || slices.ContainsFunc(guard.dirs, func(dir string) bool { return sameDirOrBelow(canon, dir) }) {
+		return false
+	}
+	same := func(o os.FileInfo) bool { return os.SameFile(info, o) }
+	return !slices.ContainsFunc(published, same) && !slices.ContainsFunc(guard.files, same)
 }
 
 // policyOverlay reads [policy] overlay from ~/.config/gap/gap.toml: a folder path, false, or unset.
