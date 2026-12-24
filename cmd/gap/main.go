@@ -455,25 +455,21 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 		personalOnly := !slices.Contains(global, c.name)
 		for _, dest := range commandDests(home, c.name) {
 			keep[dest] = true
-			wrote, err := publish(string(c.body), dest, ledger, ledgerPath, true, home)
+			key := ledgerPersonalCommand + dest
+			wrote, err := publishThen(string(c.body), dest, ledger, ledgerPath, true, home, func(l map[string]string) {
+				if personalOnly {
+					l[key] = digest(string(c.body))
+				} else {
+					delete(l, key)
+				}
+			})
 			if err != nil {
 				return false, err
 			}
-			switch {
-			case wrote && personalOnly:
-				ledger[ledgerPersonalCommand+dest] = digest(string(c.body))
-				if err := writeLedger(ledgerPath, ledger); err != nil {
-					return false, err
-				}
-			case wrote && ledger[ledgerPersonalCommand+dest] != "":
-				delete(ledger, ledgerPersonalCommand+dest)
-				if err := writeLedger(ledgerPath, ledger); err != nil {
-					return false, err
-				}
-			case !wrote:
+			if !wrote {
 				ok = false
 				if personalOnly && ledger[dest] != digest(string(c.body)) {
-					delete(ledger, ledgerPersonalCommand+dest)
+					delete(ledger, key)
 				}
 			}
 		}
@@ -1056,12 +1052,15 @@ func readLedger(path string) (map[string]string, error) {
 	return ledger, nil
 }
 
+// ledgerWrite writes published.json. Tests replace it to interrupt a run between writes.
+var ledgerWrite = writeAtomic
+
 func writeLedger(path string, ledger map[string]string) error {
 	b, err := json.MarshalIndent(ledger, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, string(b)+"\n")
+	return ledgerWrite(path, string(b)+"\n")
 }
 
 func backupPath(dest, root string) string {
@@ -1700,6 +1699,12 @@ func commitPublish(dest, text, body string, ledger map[string]string, ledgerFile
 }
 
 func publish(payload, dest string, ledger map[string]string, ledgerFile string, allowPrompt bool, backupRoot string) (bool, error) {
+	return publishThen(payload, dest, ledger, ledgerFile, allowPrompt, backupRoot, nil)
+}
+
+// publishThen is publish with a ledger change that lands in the same published.json write as dest's digest,
+// applied only after dest was written.
+func publishThen(payload, dest string, ledger map[string]string, ledgerFile string, allowPrompt bool, backupRoot string, then func(map[string]string)) (bool, error) {
 	var existing string
 	exists, symlink := false, false
 	info, err := os.Lstat(dest)
@@ -1743,6 +1748,9 @@ func publish(payload, dest string, ledger map[string]string, ledgerFile string, 
 		return false, err
 	}
 	ledger[dest] = digest(payload)
+	if then != nil {
+		then(ledger)
+	}
 	if err := writeLedger(ledgerFile, ledger); err != nil {
 		return false, err
 	}

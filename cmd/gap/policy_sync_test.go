@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -527,4 +529,45 @@ func TestPolicyOptOutNamesNoFileThroughLinkedCommandFolders(t *testing.T) {
 		t.Fatalf("the user's file changed: %q", got)
 	}
 	assertNamesNoUserPath(t, out, append(commandDests(home, "mine.md"), filepath.Join(notes, "mine.md"))...)
+}
+
+// An interrupted promotion never persists a published.json in which a copy core just wrote is still marked
+// personal: the digest and the removal of the personal key land in one atomic write.
+func TestPolicyPromotionIsOneLedgerWrite(t *testing.T) {
+	home, repo := policySyncFixture(t)
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(personal, "commands", "mine.md"), "my command\n")
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("personal sync exit %d", code)
+	}
+	write(t, filepath.Join(repo, "global", "commands", "mine.md"), "core version\n")
+	commitPolicyRepo(t, repo)
+	claude := commandDests(home, "mine.md")[0]
+	coreWritten := false
+	old := ledgerWrite
+	ledgerWrite = func(path, text string) error {
+		if coreWritten {
+			return errors.New("interrupted")
+		}
+		var ledger map[string]string
+		if err := json.Unmarshal([]byte(text), &ledger); err != nil {
+			t.Fatal(err)
+		}
+		coreWritten = ledger[claude] == digest("core version\n")
+		return old(path, text)
+	}
+	t.Cleanup(func() { ledgerWrite = old })
+	syncPolicy(t, "--no-overlay")
+	ledgerWrite = old
+	if !coreWritten {
+		t.Fatal("core never published mine.md")
+	}
+	ledger, err := readLedger(filepath.Join(home, ".gap", "published.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ledger[ledgerPersonalCommand+claude]; ok {
+		t.Fatal("the persisted published.json marks the copy core just wrote as personal")
+	}
 }
