@@ -23,11 +23,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - run: go test ./internal/templatecheck/...
-      # Checks the recorded review, not a first review: the payload is reviewed before any push.
-      - run: sh scripts/template-privacy.sh --record
+      # Checks the recorded review, not a first review: the payload is reviewed before any push. A pull request
+      # is checked at its own head, not GitHub's test merge, whose merge commit is not part of the reviewed history.
+      - if: github.event_name == 'pull_request'
+        run: sh scripts/template-privacy.sh --record
         env:
-          TEMPLATE_PRIVACY_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          TEMPLATE_PRIVACY_BASE: origin/${{ github.base_ref }}
+      # A squash merge leaves the reviewed commits off master, so a push checks the review row against the payload.
+      - if: github.event_name == 'push'
+        run: go run ./internal/templatecheck/cmd check --final templates/personal-config

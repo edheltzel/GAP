@@ -18,4 +18,4 @@ What it checks, with `internal/templatecheck`:
 
 The scanner judges form, not meaning: an approved word used as a name ("ask Mark") passes it. The different-family review of the exact payload bytes, bound by `--final`, is the check for meaning.
 
-`TEMPLATE_PRIVACY_BASE` changes the base (default `origin/master`). CI (`.github/workflows/templates.yml`) runs `--record`: the manifest checks and the `--final` review binding and range coverage, with git only, against the pull request base or the commit before the push. The scans and gitleaks run on the reviewer's machine before any push.
+`TEMPLATE_PRIVACY_BASE` changes the base (default `origin/master`). CI (`.github/workflows/templates.yml`) runs `--record` on a pull request, checked out at the PR head rather than GitHub's test merge commit: the manifest checks and the `--final` review binding and range coverage, with git only, against the PR base. A push to master, where a squash merge leaves the reviewed commits off the branch, runs `templatecheck check --final`, which binds the review row to the payload tree. The scans and gitleaks run on the reviewer's machine before any push.
