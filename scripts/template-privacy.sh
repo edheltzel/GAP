@@ -3,12 +3,14 @@
 #   scripts/template-privacy.sh           pre-review: manifest, digests, category scan, unpushed history, secret scan
 #   scripts/template-privacy.sh --final   also needs a MANIFEST.tsv review row for the current payload tree,
 #                                          and no template commit after the reviewed range
+#   scripts/template-privacy.sh --record  CI: the manifest checks and the --final review binding, with git only
 set -eu
 GIT_NO_REPLACE_OBJECTS=1
 export GIT_NO_REPLACE_OBJECTS
 unset GIT_GRAFT_FILE
 root=$(git rev-parse --show-toplevel)
 cd "$root"
+mode=${1:-}
 dir=templates/personal-config
 base=${TEMPLATE_PRIVACY_BASE:-origin/master}
 check="go run ./internal/templatecheck/cmd"
@@ -25,15 +27,19 @@ if [ "$(git rev-parse --is-shallow-repository)" != "false" ]; then
   exit 1
 fi
 
+if [ "$mode" != "--record" ]; then
 echo "== category canaries and manifest checks (go test)"
 go test -short -count=1 ./internal/templatecheck/... >/dev/null || { echo "FAIL the templatecheck tests, including the category canaries"; fail=1; }
 
 echo "== every payload file resolves in the split ledger (go test)"
 go test -count=1 -run 'TemplateManifestResolvesInLedger|SplitLedgerMatchesTree' ./cmd/gap >/dev/null || { echo "FAIL a MANIFEST.tsv ledger_id does not resolve to its public, active ledger instance"; fail=1; }
 
-echo "== manifest, digests and category scan"
-if [ "${1:-}" = "--final" ]; then $check check --final "$dir" || fail=1; else $check check "$dir" || fail=1; fi
+fi
 
+echo "== manifest, digests and category scan"
+if [ -n "$mode" ]; then $check check --final "$dir" || fail=1; else $check check "$dir" || fail=1; fi
+
+if [ "$mode" != "--record" ]; then
 echo "== every committed version of templates/ since $base (trees and raw blobs, no patch text)"
 $check history "$base" || fail=1
 
@@ -50,8 +56,9 @@ else
   echo "FAIL gitleaks is not installed; the secret scan is part of the gate"
   fail=1
 fi
+fi
 
-if [ "${1:-}" = "--final" ]; then
+if [ -n "$mode" ]; then
   echo "== the review covers this exact candidate"
   if [ -n "$(git status --porcelain -- templates)" ]; then
     echo "FAIL templates/ has uncommitted changes; commit them and review the result"
@@ -69,7 +76,11 @@ if [ "${1:-}" = "--final" ]; then
     else
       all=$(git rev-list --full-history "$base..$end" -- templates)
       covered=$(git rev-list --full-history "$start..$end" -- templates)
-      if [ -z "$covered" ] || [ "$all" != "$covered" ]; then
+      missing=
+      for c in $all; do
+        printf '%s\n' "$covered" | grep -qxF "$c" || missing="$missing $c"
+      done
+      if [ -z "$covered" ] || [ -n "$missing" ]; then
         echo "FAIL the review range $range does not cover every template commit since $base"
         fail=1
       fi

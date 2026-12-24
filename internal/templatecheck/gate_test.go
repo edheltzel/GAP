@@ -176,6 +176,26 @@ func finalGate(t *testing.T, dir string) (string, bool) {
 	return string(out), err == nil
 }
 
+// CI runs --record: the review binding and range coverage with git alone, without the scans a reviewer's
+// machine already ran.
+func TestRecordGateChecksTheReviewRange(t *testing.T) {
+	dir := gateClone(t)
+	record := func() (string, bool) {
+		cmd := exec.Command("sh", "scripts/template-privacy.sh", "--record")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE=0297479c")
+		out, err := cmd.CombinedOutput()
+		return string(out), err == nil
+	}
+	if out, ok := record(); !ok {
+		t.Fatalf("an attested candidate failed --record:\n%s", out)
+	}
+	setReviewRange(t, dir, func(start, end string) string { return start + ".." + start })
+	if out, ok := record(); ok || !strings.Contains(out, "does not cover every template commit") {
+		t.Fatalf("--record passed an empty review range:\n%s", out)
+	}
+}
+
 func TestFinalGateBindsReviewToCandidate(t *testing.T) {
 	base := gateClone(t)
 	if out, ok := finalGate(t, base); !ok {

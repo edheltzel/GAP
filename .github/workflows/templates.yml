@@ -4,12 +4,16 @@ on:
     paths:
       - templates/**
       - internal/templatecheck/**
+      - internal/tomlsubset/**
+      - scripts/template-privacy.sh
       - .github/workflows/templates.yml
   push:
     branches: [master]
     paths:
       - templates/**
       - internal/templatecheck/**
+      - internal/tomlsubset/**
+      - scripts/template-privacy.sh
 permissions:
   contents: read
 jobs:
@@ -17,9 +21,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - run: go test ./internal/templatecheck/...
       # Checks the recorded review, not a first review: the payload is reviewed before any push.
-      - run: go run ./internal/templatecheck/cmd check --final templates/personal-config
+      - run: sh scripts/template-privacy.sh --record
+        env:
+          TEMPLATE_PRIVACY_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}

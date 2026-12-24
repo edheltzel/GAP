@@ -125,6 +125,8 @@ func TestReviewEscapesFail(t *testing.T) {
 		"catalog.toml.example    ":    "[account]\nname = \"mark\"\n",
 		"gap.toml.example         ":   "# [account]\n# name = \"mark\"\n",
 		"policy/docs/ad.md.example":   "name = mark\n",
+		"policy/docs/ai.md.example":   "see `$()/Users/owner`\n",
+		"policy/docs/ak.md.example":   "see `$(true)/Users/owner`\n",
 		"gap.toml.example          ":  "\"your name\" = \"mark\"\n",
 		"gap.toml.example           ": "# policy . name = \"mark\"\n",
 		"catalog.toml.example     ":   "# user . name = \"mark\"\n",

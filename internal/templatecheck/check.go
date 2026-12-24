@@ -497,7 +497,7 @@ var dottedToken = regexp.MustCompile(`[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+`)
 
 var dottedNumber = regexp.MustCompile(`[0-9]\.[0-9]`)
 
-var placeholderEnd = regexp.MustCompile(`<[a-z]+(?:[- ][a-z]+)*>$`)
+var placeholderEnd = regexp.MustCompile("(<[a-z]+(?:[- ][a-z]+)*>|`\\$\\(git rev-parse --git-common-dir\\))$")
 
 var homeVar = regexp.MustCompile(`\$\{?(HOME|USER|USERPROFILE|LOGNAME)\b`)
 
@@ -518,7 +518,7 @@ var (
 	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z0-9_-]*["']*\s*[:=][\s\["']*([^\s"']+)`)
 	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z0-9_-]*["']*\s*[:=][\s\["']*([A-Za-z0-9_.-]+)`)
 	accountWord    = regexp.MustCompile(`(?i)\b[a-z0-9]+[_.](account|user|username|handle|login)\b|\b(account|user|username|handle|login)[_.][a-z0-9]+\b`)
-	absPath        = regexp.MustCompile(`(^|[^A-Za-z0-9._~/)-])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
+	absPath        = regexp.MustCompile(`(^|[^A-Za-z0-9._~/-])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
 	tokenSplit     = regexp.MustCompile(`[^A-Za-z0-9+=_-]+`)
 	placeholder    = regexp.MustCompile(`^<[^<>]+>$`)
 	hexRun         = regexp.MustCompile(`(?i)\b[0-9a-f]{32,}\b`)
