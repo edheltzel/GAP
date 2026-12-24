@@ -11,7 +11,7 @@ const approvedSetupBlock = "```bash\ngap policy init --dry-run   # list what it 
 
 var (
 	fenceLine    = regexp.MustCompile("(?m)^ {0,3}(```|~~~)")
-	indentedCode = regexp.MustCompile("(?m)^(    |\t)\\S")
+	indentedCode = regexp.MustCompile("(?m)^( {4,}|\t)[ \t]*\\S")
 )
 
 // setupDocProblems lists every code block in a setup doc other than the approved one: the manual fallback is
@@ -62,9 +62,14 @@ func TestSetupDocProblemsCatchesEveryCodeForm(t *testing.T) {
 		"chained gap command":  "```bash\ngap source && echo extra\n```\n",
 		"bare echo":            "```bash\necho hi\n```\n",
 		"indented code":        "steps:\n\n    cp -R x y\n",
+		"five-space code":      "steps:\n\n     echo extra\n",
+		"tab and spaces code":  "steps:\n\n\t  echo extra\n",
 		"second approved copy": approvedSetupBlock + approvedSetupBlock,
 		"edited approved":      strings.Replace(approvedSetupBlock, "--dry-run", "--dry-run; rm -rf x", 1),
 	} {
+		if name != "second approved copy" && name != "edited approved" {
+			text = approvedSetupBlock + "\n" + text
+		}
 		if p := setupDocProblems(text, approvedSetupBlock); len(p) == 0 {
 			t.Errorf("%s passed", name)
 		}
