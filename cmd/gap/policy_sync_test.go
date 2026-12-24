@@ -571,3 +571,64 @@ func TestPolicyPromotionIsOneLedgerWrite(t *testing.T) {
 		t.Fatal("the persisted published.json marks the copy core just wrote as personal")
 	}
 }
+
+// optOutCount publishes the named personal commands, runs prepare, opts out and returns the output.
+func optOutCount(t *testing.T, names []string, prepare func(home string)) string {
+	t.Helper()
+	home, _ := policySyncFixture(t)
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	for _, name := range names {
+		write(t, filepath.Join(personal, "commands", name), name+" command\n")
+	}
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("personal sync exit %d", code)
+	}
+	prepare(home)
+	code, out := syncPolicyOutput(t, "--no-overlay")
+	if code != 0 {
+		t.Fatalf("opt-out exit %d", code)
+	}
+	return out
+}
+
+// The round 10 repro: the count is the number of personal commands GAP stopped publishing, read from
+// published.json, whatever is still on disk.
+func TestPolicyOptOutCountsRetiredCommandsFromTheLedger(t *testing.T) {
+	out := optOutCount(t, []string{"one.md", "two.md"}, func(home string) {
+		for _, dest := range commandDests(home, "two.md") {
+			if err := os.Rename(dest, dest+".aside"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if !strings.Contains(out, "no longer publishes 2 personal commands") {
+		t.Fatalf("want a count of 2 with every two.md copy moved aside:\n%s", out)
+	}
+	out = optOutCount(t, []string{"one.md"}, func(home string) {
+		for _, dest := range commandDests(home, "one.md") {
+			if err := os.Rename(dest, dest+".aside"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if !strings.Contains(out, "no longer publishes 1 personal command.") {
+		t.Fatalf("want a count of 1 with no copy left on disk:\n%s", out)
+	}
+	if strings.Contains(out, "command folders") {
+		t.Fatalf("named folders with no copy left in them:\n%s", out)
+	}
+}
+
+// On a case-sensitive volume Mine.md and mine.md are two commands, and the count says so.
+func TestPolicyOptOutCountsExactNames(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "a"), "x")
+	if _, err := os.Stat(filepath.Join(dir, "A")); err == nil {
+		t.Skip("this volume is case-insensitive")
+	}
+	out := optOutCount(t, []string{"Mine.md", "mine.md"}, func(string) {})
+	if !strings.Contains(out, "no longer publishes 2 personal commands") {
+		t.Fatalf("want 2 commands for Mine.md and mine.md:\n%s", out)
+	}
+}

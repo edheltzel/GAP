@@ -73,9 +73,10 @@ func recordPersonalSource(ledger map[string]string, path string, p personalPolic
 // retirePersonalCommands handles the personal-only command copies published.json records that this run does
 // not publish, as after an opt-out. It never removes or moves a file, and it names no file: a recorded path
 // cannot prove the file there is GAP's old copy rather than the user's own command, moved or linked into
-// place. GAP stops tracking each copy and says how many personal commands it stopped publishing and which
-// harness command folders held them, so the user can look there. A copy that is the same file as one this run
-// publishes, as after a case-only rename, is dropped from the record without a note.
+// place. GAP stops tracking each copy and says how many personal commands it stopped publishing, counted by
+// exact name from the dropped keys whatever is on disk, and which harness command folders still hold a file at
+// a retired path. A copy that is the same file as one this run publishes, as after a case-only rename, is
+// dropped from the record without counting.
 func retirePersonalCommands(ledger map[string]string, path string, keep map[string]bool) error {
 	var published []os.FileInfo
 	for dest := range keep {
@@ -83,17 +84,22 @@ func retirePersonalCommands(ledger map[string]string, path string, keep map[stri
 			published = append(published, info)
 		}
 	}
-	names, folders := map[string]bool{}, map[string]bool{}
+	retired, folders := map[string]bool{}, map[string]bool{}
 	changed := false
 	for _, key := range slices.Sorted(maps.Keys(ledger)) {
 		dest, ok := strings.CutPrefix(key, ledgerPersonalCommand)
 		if !ok || keep[dest] {
 			continue
 		}
+		name := filepath.Base(dest)
 		info, err := os.Lstat(dest)
-		if err == nil && !slices.ContainsFunc(published, func(o os.FileInfo) bool { return os.SameFile(info, o) }) {
-			names[strings.ToLower(filepath.Base(dest))] = true
+		switch {
+		case err == nil && slices.ContainsFunc(published, func(o os.FileInfo) bool { return os.SameFile(info, o) }):
+		case err == nil:
+			retired[name] = true
 			folders[filepath.Dir(dest)] = true
+		default:
+			retired[name] = true
 		}
 		delete(ledger, key)
 		delete(ledger, dest)
@@ -102,14 +108,17 @@ func retirePersonalCommands(ledger map[string]string, path string, keep map[stri
 	if !changed {
 		return nil
 	}
-	if len(names) > 0 {
+	if len(retired) > 0 {
 		noun := "commands"
-		if len(names) == 1 {
+		if len(retired) == 1 {
 			noun = "command"
 		}
-		fmt.Printf("GAP no longer publishes %d personal %s. It removed nothing and no longer manages them; any copies may still be in these command folders, so check them yourself:\n", len(names), noun)
-		for _, dir := range slices.Sorted(maps.Keys(folders)) {
-			fmt.Println("  " + dir)
+		fmt.Printf("GAP no longer publishes %d personal %s. It removed nothing and no longer manages them.\n", len(retired), noun)
+		if len(folders) > 0 {
+			fmt.Println("Any copies may still be in these command folders, so check them yourself:")
+			for _, dir := range slices.Sorted(maps.Keys(folders)) {
+				fmt.Println("  " + dir)
+			}
 		}
 	}
 	return writeLedger(path, ledger)
