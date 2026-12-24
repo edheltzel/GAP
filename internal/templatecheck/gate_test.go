@@ -46,8 +46,12 @@ func gateClone(t *testing.T) string {
 	tree := strings.TrimSpace(runChecker(t, clone, "tree", Dir))
 	head := strings.TrimSpace(gitRun(t, clone, "rev-parse", "--short", "HEAD"))
 	manifest := filepath.Join(clone, Dir, "MANIFEST.tsv")
+	who := "model\tfamily"
+	if m := regexp.MustCompile(`(?m)^review\t([^\t]+\t[^\t]+)\t`).FindStringSubmatch(readFile(t, manifest)); m != nil {
+		who = m[1]
+	}
 	text := regexp.MustCompile(`(?m)^review\t.*\n`).ReplaceAllString(readFile(t, manifest), "")
-	writeFile(t, manifest, text+"review\tmodel\tfamily\t"+tree+"\t0297479c.."+head+"\t2026-12-23\n")
+	writeFile(t, manifest, text+"review\t"+who+"\t"+tree+"\t0297479c.."+head+"\t2026-12-23\n")
 	syncLedgerDigest(t, clone, "tpl.personal-config.MANIFEST.tsv", readFile(t, manifest))
 	commitAll(t, clone, "attest")
 	return clone
