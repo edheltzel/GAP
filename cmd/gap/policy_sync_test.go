@@ -705,11 +705,10 @@ func TestLocalCommandKeyNeverFoldsOnNormalizationAlone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if insensitive, ok := probeCaseInsensitive(home); !ok || insensitive {
-		t.Skip("this volume is case-insensitive, so folding is confirmed")
-	}
-	if key := localCommandNameKey(home); key("Caf\u00e9.md") == key("Cafe\u0301.md") {
-		t.Fatal("distinct NFC and NFD names were merged on a case-sensitive volume")
+	dir := filepath.Dir(commandDests(home, "x.md")[0])
+	alias := probeAlias(dir, "Caf\u00e9.md", "Cafe\u0301.md")
+	if key := localCommandNameKey(home); (key("Caf\u00e9.md") == key("Cafe\u0301.md")) != alias {
+		t.Fatalf("NFC and NFD names merged = %v, filesystem alias = %v", !alias, alias)
 	}
 }
 
@@ -725,10 +724,7 @@ func TestLocalCommandKeyAsksTheFilesystem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	insensitive, ok := probeCaseInsensitive(home)
-	if !ok {
-		t.Fatal("the probe could not run in a temp folder")
-	}
+	insensitive := probeAlias(filepath.Dir(commandDests(home, "x.md")[0]), "guide.md", "Guide.md")
 	key := localCommandNameKey(home)
 	if folded := key("Guide.md") == key("guide.md"); folded != insensitive {
 		t.Fatalf("folded = %v on a folder whose probe says insensitive = %v", folded, insensitive)
@@ -761,10 +757,32 @@ func TestLocalCommandKeyKeepsExactNamesInUnwritableFolders(t *testing.T) {
 			os.Chmod(d, 0o755)
 		}
 	})
-	if _, ok := probeCaseInsensitive(dirs[0]); ok {
+	if f, err := os.CreateTemp(dirs[0], "w"); err == nil {
+		f.Close()
+		os.Remove(f.Name())
 		t.Skip("this user can write a read-only folder")
 	}
 	if key := localCommandNameKey(home); key("Guide.md") == key("guide.md") {
 		t.Fatal("an unwritable command folder folded distinct names")
+	}
+}
+
+// A pair merges only when the filesystem confirms that exact pair aliases: strasse.md and straße.md fold to
+// one key but are distinct files on most filesystems.
+func TestLocalCommandKeyMergesOnlyConfirmedPairs(t *testing.T) {
+	home := t.TempDir()
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Dir(commandDests(home, "x.md")[0])
+	alias := probeAlias(dir, "strasse.md", "stra\u00dfe.md")
+	if key := localCommandNameKey(home); (key("strasse.md") == key("stra\u00dfe.md")) != alias {
+		t.Fatalf("strasse.md and straße.md merged = %v, filesystem alias = %v", !alias, alias)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("the probe left files behind: %v", entries)
 	}
 }

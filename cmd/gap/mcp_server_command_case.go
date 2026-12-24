@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/text/cases"
@@ -92,12 +93,12 @@ func commandNameKey(home string) func(string) string {
 	return func(name string) string { return name }
 }
 
-// localCommandNameKey is the case rule for the local owner check. It resolves each command folder through
-// links, since a local publish writes through linked folders, and asks the filesystem directly: it creates a
-// lowercase temp file there, looks it up in upper case, and removes it. Names fold only when a folder confirms
-// the alias. A folder that cannot be probed cannot be written either, so no two names can collide in it, and
-// names stay exact. It never folds on Unicode normalization alone.
+// localCommandNameKey is the name key for the local owner check. Names keep their exact spelling, and a name
+// takes the key of an earlier one only when the filesystem confirms the two alias: for a pair whose folded forms
+// match, it creates a temp file named with the earlier name in each resolved command folder, looks it up under
+// the new name, and removes it. A folder that cannot be probed cannot be published to, so it confirms nothing.
 func localCommandNameKey(home string) func(string) string {
+	var dirs []string
 	for _, dest := range commandDests(home, "command.md") {
 		dir := filepath.Dir(dest)
 		for {
@@ -106,37 +107,39 @@ func localCommandNameKey(home string) func(string) string {
 			}
 			dir = filepath.Dir(dir)
 		}
-		resolved, err := filepath.EvalSymlinks(dir)
-		if err != nil {
-			continue
-		}
-		if insensitive, _ := probeCaseInsensitive(resolved); insensitive {
-			return foldedCommandName
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil && !slices.Contains(dirs, resolved) {
+			dirs = append(dirs, resolved)
 		}
 	}
-	return func(name string) string { return name }
+	var seen []string
+	return func(name string) string {
+		for _, prev := range seen {
+			if prev == name {
+				return prev
+			}
+			if foldedCommandName(prev) == foldedCommandName(name) && slices.ContainsFunc(dirs, func(dir string) bool { return probeAlias(dir, prev, name) }) {
+				return prev
+			}
+		}
+		seen = append(seen, name)
+		return name
+	}
 }
 
-// probeCaseInsensitive reports whether dir treats a name and its upper-case spelling as one file, and whether
-// the probe could run at all.
-func probeCaseInsensitive(dir string) (insensitive, ok bool) {
-	f, err := os.CreateTemp(dir, ".gap-case-probe-")
+// probeAlias reports whether dir resolves name b to the file named a.
+func probeAlias(dir, a, b string) bool {
+	f, err := os.CreateTemp(dir, ".gap-case-probe-*-"+a)
 	if err != nil {
-		return false, false
+		return false
 	}
-	name := f.Name()
+	path := f.Name()
 	f.Close()
-	defer os.Remove(name)
-	a, err := os.Lstat(name)
+	defer os.Remove(path)
+	other := strings.TrimSuffix(path, a) + b
+	x, err := os.Lstat(path)
 	if err != nil {
-		return false, false
+		return false
 	}
-	b, err := os.Lstat(filepath.Join(dir, strings.ToUpper(filepath.Base(name))))
-	if os.IsNotExist(err) {
-		return false, true
-	}
-	if err != nil {
-		return false, false
-	}
-	return os.SameFile(a, b), true
+	y, err := os.Lstat(other)
+	return err == nil && os.SameFile(x, y)
 }
