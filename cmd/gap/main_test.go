@@ -173,6 +173,11 @@ func TestOurs(t *testing.T) {
 	}
 }
 
+// adapt is the published body for one source and harness, built the way effectivePolicy builds it.
+func adapt(source string, cursor bool) string {
+	return policyFor(adaptDocs(source, docsDir), cursor)
+}
+
 func TestAdapt(t *testing.T) {
 	old := docsDir
 	docsDir = "/repo/global/docs/agents"
@@ -370,11 +375,11 @@ func TestForeignSkipOnlyItself(t *testing.T) {
 	foreign, other := filepath.Join(dir, "foreign.md"), filepath.Join(dir, "other.md")
 	write(t, foreign, "nope\n")
 	ledger := map[string]string{}
-	wroteForeign, err := publishPolicy(source, foreign, false, ledger, ledgerFile, false, dir)
+	wroteForeign, err := publishPolicy(adapt(source, false), foreign, false, ledger, ledgerFile, false, dir)
 	if err != nil || wroteForeign {
 		t.Fatalf("foreign must be refused: %v %v", wroteForeign, err)
 	}
-	wroteOther, err := publishPolicy(source, other, false, ledger, ledgerFile, false, dir)
+	wroteOther, err := publishPolicy(adapt(source, false), other, false, ledger, ledgerFile, false, dir)
 	if err != nil || !wroteOther {
 		t.Fatalf("foreign skip blocked the next write: %v", err)
 	}
@@ -441,7 +446,7 @@ func TestSpliceKeepsForeignContent(t *testing.T) {
 	write(t, dest, head)
 	ledger := map[string]string{}
 	withYes(t)
-	wrote, err := publishPolicy(source, dest, false, ledger, ledgerFile, true, dir)
+	wrote, err := publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, true, dir)
 	if err != nil || !wrote {
 		t.Fatalf("first splice: wrote %v err %v", wrote, err)
 	}
@@ -453,7 +458,7 @@ func TestSpliceKeepsForeignContent(t *testing.T) {
 	tail := "user tail\n"
 	write(t, dest, first+tail)
 	termReady = func() bool { return false }
-	wrote, err = publishPolicy(source, dest, false, ledger, ledgerFile, true, dir)
+	wrote, err = publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, true, dir)
 	if err != nil || !wrote {
 		t.Fatalf("second sync: wrote %v err %v", wrote, err)
 	}
@@ -475,7 +480,7 @@ func TestSpliceUpdatesBlockWhenPolicyChanges(t *testing.T) {
 	write(t, dest, head+gapMarked(body)+tail)
 	ledger := map[string]string{dest: digest(body)}
 	next := "See [y](docs/agents/dox.md).\n"
-	wrote, err := publishPolicy(next, dest, false, ledger, ledgerFile, false, dir)
+	wrote, err := publishPolicy(adapt(next, false), dest, false, ledger, ledgerFile, false, dir)
 	if err != nil || !wrote {
 		t.Fatalf("policy change: wrote %v err %v", wrote, err)
 	}
@@ -630,7 +635,7 @@ func TestSpliceMigratesLegacyPublish(t *testing.T) {
 	old := "old publish\n"
 	write(t, dest, old)
 	ledger := map[string]string{dest: digest(old)}
-	wrote, err := publishPolicy(source, dest, false, ledger, ledgerFile, false, dir)
+	wrote, err := publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, false, dir)
 	if err != nil || !wrote {
 		t.Fatalf("legacy migrate: wrote %v err %v", wrote, err)
 	}
@@ -651,7 +656,7 @@ func TestSpliceRefusesWithoutTerminal(t *testing.T) {
 	dest := filepath.Join(dir, "foreign.md")
 	ledgerFile := filepath.Join(dir, "published.json")
 	write(t, dest, "mine\n")
-	wrote, err := publishPolicy(source, dest, false, map[string]string{}, ledgerFile, true, dir)
+	wrote, err := publishPolicy(adapt(source, false), dest, false, map[string]string{}, ledgerFile, true, dir)
 	if err != nil || wrote {
 		t.Fatalf("non-terminal must refuse: wrote %v err %v", wrote, err)
 	}
@@ -665,7 +670,7 @@ func TestSpliceCursorFrontmatterStaysFirst(t *testing.T) {
 	dest := filepath.Join(dir, "global-agent-policy.mdc")
 	ledgerFile := filepath.Join(dir, "published.json")
 	ledger := map[string]string{}
-	wrote, err := publishPolicy(source, dest, true, ledger, ledgerFile, false, dir)
+	wrote, err := publishPolicy(adapt(source, false), dest, true, ledger, ledgerFile, false, dir)
 	if err != nil || !wrote {
 		t.Fatalf("missing mdc: wrote %v err %v", wrote, err)
 	}
@@ -679,7 +684,7 @@ func TestSpliceCursorFrontmatterStaysFirst(t *testing.T) {
 	legacy := filepath.Join(dir, "legacy.mdc")
 	write(t, legacy, old)
 	ledger[legacy] = digest(old)
-	wrote, err = publishPolicy(source, legacy, true, ledger, ledgerFile, false, dir)
+	wrote, err = publishPolicy(adapt(source, false), legacy, true, ledger, ledgerFile, false, dir)
 	if err != nil || !wrote || readString(t, legacy) != front+gapMarked(body) {
 		t.Fatalf("legacy mdc must keep frontmatter first: %q err %v", readString(t, legacy), err)
 	}
@@ -688,7 +693,7 @@ func TestSpliceCursorFrontmatterStaysFirst(t *testing.T) {
 	other := filepath.Join(dir, "other.mdc")
 	write(t, other, foreign)
 	withYes(t)
-	wrote, err = publishPolicy(source, other, true, ledger, ledgerFile, true, dir)
+	wrote, err = publishPolicy(adapt(source, false), other, true, ledger, ledgerFile, true, dir)
 	if err != nil || !wrote || readString(t, other) != foreign+gapMarked(body) {
 		t.Fatalf("foreign mdc frontmatter moved: %q err %v", readString(t, other), err)
 	}
@@ -706,7 +711,7 @@ func TestCodexCleanupGates(t *testing.T) {
 	write(t, policy, "foreign policy\n")
 	write(t, agents, "keep agents\n")
 	write(t, hooks, `{"hooks":{"Stop":[]}}`+"\n")
-	wrote, err := publishPolicy(source, policy, false, map[string]string{}, ledgerFile, false, dir)
+	wrote, err := publishPolicy(adapt(source, false), policy, false, map[string]string{}, ledgerFile, false, dir)
 	if err != nil || wrote {
 		t.Fatal("foreign policy must be refused")
 	}
@@ -1136,7 +1141,7 @@ func TestJcodeOverlay(t *testing.T) {
 	write(t, dest, foreign)
 	ledgerFile := filepath.Join(home, ".gap", "published.json")
 	ledger := map[string]string{}
-	if _, err := publishPolicy(source, dest, false, ledger, ledgerFile, true, home); err != nil {
+	if _, err := publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, true, home); err != nil {
 		t.Fatal(err)
 	}
 	got := readString(t, dest)
@@ -1144,7 +1149,7 @@ func TestJcodeOverlay(t *testing.T) {
 		t.Fatalf("overlay = %q", got)
 	}
 	info, _ := os.Stat(dest)
-	wrote, err := publishPolicy(source, dest, false, ledger, ledgerFile, true, home)
+	wrote, err := publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, true, home)
 	after, _ := os.Stat(dest)
 	if err != nil || wrote && !info.ModTime().Equal(after.ModTime()) || readString(t, dest) != got {
 		t.Fatalf("second publish changed the overlay: %v %v", wrote, err)
@@ -1176,7 +1181,7 @@ func TestEmpryoSpliceKeepsSoulStack(t *testing.T) {
 	ledgerFile := filepath.Join(home, ".gap", "published.json")
 	ledger := map[string]string{}
 	withYes(t)
-	wrote, err := publishPolicy(source, dest, false, ledger, ledgerFile, true, home)
+	wrote, err := publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, true, home)
 	if err != nil || !wrote {
 		t.Fatalf("splice: wrote %v err %v", wrote, err)
 	}
@@ -1187,7 +1192,7 @@ func TestEmpryoSpliceKeepsSoulStack(t *testing.T) {
 	}
 	sum := ledger[dest]
 	termReady = func() bool { return false }
-	wrote, err = publishPolicy(source, dest, false, ledger, ledgerFile, true, home)
+	wrote, err = publishPolicy(adapt(source, false), dest, false, ledger, ledgerFile, true, home)
 	if err != nil || !wrote {
 		t.Fatalf("re-sync: wrote %v err %v", wrote, err)
 	}
@@ -1830,7 +1835,7 @@ func TestEmpryoForeignRefusedWithoutTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, d := range dests {
-		wrote, err := publishPolicy(source, d.dest, d.cursor, ledger, ledgerFile, true, home)
+		wrote, err := publishPolicy(adapt(source, false), d.dest, d.cursor, ledger, ledgerFile, true, home)
 		if err != nil {
 			t.Fatal(err)
 		}

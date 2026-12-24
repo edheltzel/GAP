@@ -355,7 +355,7 @@ func TestAXIForeignPolicyNeverPrompts(t *testing.T) {
 	inAgentMode(t)
 	axiRun.args = []string{"sync", "--format", "json"}
 	_, stderr := captureStd(t, func() {
-		wrote, err := publishPolicy(source, dest, false, map[string]string{}, filepath.Join(dir, "published.json"), true, dir)
+		wrote, err := publishPolicy(adapt(source, false), dest, false, map[string]string{}, filepath.Join(dir, "published.json"), true, dir)
 		if err != nil || wrote {
 			t.Fatalf("agent mode must refuse: wrote %v err %v", wrote, err)
 		}

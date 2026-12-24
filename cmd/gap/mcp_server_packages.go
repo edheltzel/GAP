@@ -479,11 +479,17 @@ func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[strin
 	return c.file(ctx, label, p.Home, path, text, true)
 }
 func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string]string, publication map[string][]byte) error {
-	raw, ok := publication["global/AGENTS.md"]
-	if !ok {
-		return errors.New("policy is not in the verified revision")
+	policy, err := effectivePolicy(func(rel string) ([]byte, error) {
+		raw, ok := publication[rel]
+		if !ok {
+			return nil, errors.New("policy is not in the verified revision")
+		}
+		return raw, nil
+	}, filepath.Join(p.Source, "global", "docs", "agents"))
+	if err != nil {
+		return err
 	}
-	body := adaptDocs(string(raw), filepath.Join(p.Source, "global", "docs", "agents"), false)
+	body := policy.body
 	for _, h := range harnesses {
 		path, e := harnessPolicyPath(h, p.Home)
 		if e != nil {
@@ -501,7 +507,7 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 		}
 		next, marked := replaceBlock(string(old), body)
 		if !marked {
-			if !ours(string(old), e == nil, adaptDocs(string(raw), filepath.Join(p.Source, "global", "docs", "agents"), h.cursor), ledger[path]) {
+			if !ours(string(old), e == nil, policyFor(body, h.cursor), ledger[path]) {
 				return &axiError{Code: codeInteraction, Message: "A foreign policy requires local approval."}
 			}
 			next = canonical(body, h.cursor)

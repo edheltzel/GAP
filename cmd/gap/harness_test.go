@@ -63,7 +63,7 @@ func TestHarnessReport(t *testing.T) {
 	isolateHarnesses(t)
 	installHarnesses(t, "claude", "codex")
 	write(t, filepath.Join(repo, "global", "AGENTS.md"), "policy [x](docs/agents/x.md)")
-	payload := adaptDocs("policy [x](docs/agents/x.md)", filepath.Join(repo, "global", "docs", "agents"), false)
+	payload := adaptDocs("policy [x](docs/agents/x.md)", filepath.Join(repo, "global", "docs", "agents"))
 	block := func(inner string) string { return "head\n" + gapBegin + "\n" + inner + gapEnd + "\n" }
 	write(t, filepath.Join(home, ".claude", "rules", "global-agent-policy.md"), block(payload))
 	write(t, filepath.Join(home, ".pi", "agent", "APPEND_SYSTEM.md"), block("old policy\n"))
