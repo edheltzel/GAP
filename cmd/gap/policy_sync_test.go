@@ -696,20 +696,45 @@ func TestLocalCommandKeyFollowsLinkedFolders(t *testing.T) {
 	}
 }
 
-// The local owner check never merges names on normalization alone, so Café.md in NFC and NFD stay distinct
-// where folders are case-sensitive but the normalization probe cannot tell.
+// The local owner check never merges names on normalization alone: where folders are case-sensitive, Café.md in
+// NFC and NFD stay distinct.
 func TestLocalCommandKeyNeverFoldsOnNormalizationAlone(t *testing.T) {
-	oldCase, oldNorm := commandDirCaseSensitive, commandDirNormalizationSensitive
-	commandDirCaseSensitive = func(*os.Root) bool { return true }
-	commandDirNormalizationSensitive = func(*os.Root) bool { return false }
-	t.Cleanup(func() { commandDirCaseSensitive, commandDirNormalizationSensitive = oldCase, oldNorm })
 	home := t.TempDir()
 	for _, dest := range commandDests(home, "x.md") {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if insensitive, ok := probeCaseInsensitive(home); !ok || insensitive {
+		t.Skip("this volume is case-insensitive, so folding is confirmed")
+	}
 	if key := localCommandNameKey(home); key("Caf\u00e9.md") == key("Cafe\u0301.md") {
-		t.Fatal("distinct NFC and NFD names were merged on an unconfirmed normalization probe")
+		t.Fatal("distinct NFC and NFD names were merged on a case-sensitive volume")
+	}
+}
+
+// The local owner check keeps exact names where a probe file shows the folder is case-sensitive, whatever the
+// directory-listing probe says, and folds where the probe shows an alias.
+func TestLocalCommandKeyAsksTheFilesystem(t *testing.T) {
+	old := commandDirCaseSensitive
+	commandDirCaseSensitive = func(*os.Root) bool { return false }
+	t.Cleanup(func() { commandDirCaseSensitive = old })
+	home := t.TempDir()
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insensitive, ok := probeCaseInsensitive(home)
+	if !ok {
+		t.Fatal("the probe could not run in a temp folder")
+	}
+	key := localCommandNameKey(home)
+	if folded := key("Guide.md") == key("guide.md"); folded != insensitive {
+		t.Fatalf("folded = %v on a folder whose probe says insensitive = %v", folded, insensitive)
+	}
+	entries, err := os.ReadDir(filepath.Dir(commandDests(home, "x.md")[0]))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("the probe left files behind: %v %v", entries, err)
 	}
 }

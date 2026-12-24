@@ -92,10 +92,10 @@ func commandNameKey(home string) func(string) string {
 	return func(name string) string { return name }
 }
 
-// localCommandNameKey is the case rule for the local owner check: it resolves each command folder through
-// links before probing it, since a local publish writes through linked folders, and folds names only when a
-// folder is case-insensitive. It never folds by Unicode normalization alone: that probe cannot tell an
-// unknown filesystem from a normalization-insensitive one, and a false merge would refuse distinct names.
+// localCommandNameKey is the case rule for the local owner check. It resolves each command folder through
+// links, since a local publish writes through linked folders, and asks the filesystem directly: it creates a
+// lowercase temp file there, looks it up in upper case, and removes it. Names fold only when a folder confirms
+// the alias, or when it cannot be probed. It never folds on Unicode normalization alone.
 func localCommandNameKey(home string) func(string) string {
 	for _, dest := range commandDests(home, "command.md") {
 		dir := filepath.Dir(dest)
@@ -109,15 +109,33 @@ func localCommandNameKey(home string) func(string) string {
 		if err != nil {
 			return foldedCommandName
 		}
-		r, err := os.OpenRoot(resolved)
-		if err != nil {
-			return foldedCommandName
-		}
-		sensitive := commandDirCaseSensitive(r)
-		r.Close()
-		if !sensitive {
+		if insensitive, ok := probeCaseInsensitive(resolved); !ok || insensitive {
 			return foldedCommandName
 		}
 	}
 	return func(name string) string { return name }
+}
+
+// probeCaseInsensitive reports whether dir treats a name and its upper-case spelling as one file, and whether
+// the probe could run at all.
+func probeCaseInsensitive(dir string) (insensitive, ok bool) {
+	f, err := os.CreateTemp(dir, ".gap-case-probe-")
+	if err != nil {
+		return false, false
+	}
+	name := f.Name()
+	f.Close()
+	defer os.Remove(name)
+	a, err := os.Lstat(name)
+	if err != nil {
+		return false, false
+	}
+	b, err := os.Lstat(filepath.Join(dir, strings.ToUpper(filepath.Base(name))))
+	if os.IsNotExist(err) {
+		return false, true
+	}
+	if err != nil {
+		return false, false
+	}
+	return os.SameFile(a, b), true
 }
