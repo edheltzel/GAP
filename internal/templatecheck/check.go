@@ -410,10 +410,10 @@ var (
 	hostPattern    = regexp.MustCompile(`(?i)\b((?:[a-z0-9-]+\.)+[a-z]{2,24})\b`)
 	ipv4Pattern    = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`)
 	ipv6Token      = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
-	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z_-]*["']?\s*[:=]\s*["']?([^\s"']+)`)
-	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z_-]*["']?\s*[:=]\s*["']?([A-Za-z0-9_.-]+)`)
+	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z0-9_-]*["']?\s*[:=]\s*["']?([^\s"']+)`)
+	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z0-9_-]*["']?\s*[:=]\s*["']?([A-Za-z0-9_.-]+)`)
 	accountWord    = regexp.MustCompile(`(?i)\b[a-z0-9]+[_.](account|user|username|handle|login)\b|\b(account|user|username|handle|login)[_.][a-z0-9]+\b`)
-	absPath        = regexp.MustCompile(`(^|[\s("'` + "`" + `=\[])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
+	absPath        = regexp.MustCompile(`(^|[^A-Za-z0-9._~/>)-])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
 	tokenSplit     = regexp.MustCompile(`[^A-Za-z0-9+=_-]+`)
 	placeholder    = regexp.MustCompile(`^<[^<>]+>$`)
 	hexRun         = regexp.MustCompile(`(?i)\b[0-9a-f]{32,}\b`)
@@ -463,7 +463,7 @@ func Scan(name, text string) []string {
 	}
 	rest := emailPattern.ReplaceAllString(text, " ")
 	for _, loc := range hostPattern.FindAllStringIndex(rest, -1) {
-		if h := rest[loc[0]:loc[1]]; !starterName(h) && !(loc[0] > 0 && rest[loc[0]-1] == '>' && strings.HasSuffix(h, ".md")) {
+		if h := rest[loc[0]:loc[1]]; !starterName(h) {
 			add("dotted name that is not one of the starter's file names (a hostname?)", h)
 		}
 	}
@@ -474,7 +474,7 @@ func Scan(name, text string) []string {
 	}
 	for _, i := range atSign.FindAllStringIndex(text, -1) {
 		end := i[0] + len("@waiting")
-		if !strings.HasPrefix(text[i[0]:], "@waiting") || i[0] > 0 && isWordByte(text[i[0]-1]) || end < len(text) && (isWordByte(text[end]) || text[end] == '-' || text[end] == '.' && end+1 < len(text) && isWordByte(text[end+1])) {
+		if !strings.HasPrefix(text[i[0]:], "@waiting") || i[0] > 0 && !strings.ContainsRune(" \t\n(`", rune(text[i[0]-1])) || end < len(text) && (isWordByte(text[end]) || text[end] == '-' || text[end] == '.' && end+1 < len(text) && isWordByte(text[end+1])) {
 			add("@ other than the todo.txt tag @waiting (an email or handle?)", text[max(0, i[0]-8):min(i[0]+16, len(text))])
 		}
 	}

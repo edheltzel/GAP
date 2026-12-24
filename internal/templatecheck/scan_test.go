@@ -99,6 +99,11 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/i.md.example": "home = /root\n",
 		"policy/docs/j.md.example": "see `~/.config/gap/../../privateperson/key`\n",
 		"catalog.toml.example  ":   "# <selectedcontent>\n",
+		"policy/docs/o.md.example": "see |/Users/fixtureperson/private|\n",
+		"policy/docs/p.md.example": "token2 = \"shortpass\"\n",
+		"policy/docs/q.md.example": "account2 = \"fixtureperson\"\n",
+		"policy/docs/r.md.example": "see `<name>private.md`\n",
+		"policy/docs/s.md.example": "mail \"ops\"@waiting\n",
 	} {
 		if p := Scan(name, text); len(p) == 0 {
 			t.Errorf("%s: %q passed", name, text)
