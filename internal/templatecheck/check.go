@@ -497,6 +497,9 @@ var dottedToken = regexp.MustCompile(`[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+`)
 
 var dottedNumber = regexp.MustCompile(`[0-9]\.[0-9]`)
 
+// plainPath is a run of plain /name segments with an optional closing slash and closing punctuation.
+var plainPath = regexp.MustCompile(`^(/[A-Za-z0-9][A-Za-z0-9._-]*)*/?[.,:]?$`)
+
 var placeholderEnd = regexp.MustCompile("(<[a-z]+(?:[- ][a-z]+)*>|`\\$\\(git rev-parse --git-common-dir\\))$")
 
 var homeVar = regexp.MustCompile(`\$\{?(HOME|USER|USERPROFILE|LOGNAME)\b`)
@@ -618,13 +621,21 @@ func Scan(name, text string) []string {
 		}
 	}
 	for _, p := range absPath.FindAllStringSubmatchIndex(rest, -1) {
-		if placeholderEnd.MatchString(rest[:p[4]]) {
-			continue
+		path, before := rest[p[4]:p[5]], rest[:p[4]]
+		var ok bool
+		switch {
+		case strings.HasSuffix(before, "`$(git rev-parse --git-common-dir)"):
+			ok = path == "/info/exclude"
+		case placeholderEnd.MatchString(before):
+			ok = plainPath.MatchString(path)
+		default:
+			ok = path == "~/.config/gap" || strings.HasPrefix(path, "~/.config/gap/") && plainPath.MatchString(strings.TrimPrefix(path, "~/.config/gap"))
 		}
-		if path := rest[p[4]:p[5]]; !strings.HasPrefix(path, "~/.config/gap/") && path != "~/.config/gap" || strings.Contains(path, "..") {
+		if !ok || strings.Contains(path, "..") {
 			add("absolute or home path", path)
 		}
 	}
+
 	for _, s := range secretPattern.FindAllStringSubmatch(rest, -1) {
 		if !placeholder.MatchString(strings.TrimRight(s[2], ",.;")) {
 			add("secret assignment", s[0])
