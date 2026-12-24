@@ -665,3 +665,33 @@ func TestPolicySyncRefusesCaseFoldedCommandCollision(t *testing.T) {
 		t.Fatal("the refused sync wrote")
 	}
 }
+
+// The local owner check follows linked command folders when it probes case rules, so a linked folder on a
+// case-sensitive volume keeps Guide.md and guide.md distinct.
+func TestLocalCommandKeyFollowsLinkedFolders(t *testing.T) {
+	home := t.TempDir()
+	probe := filepath.Join(home, "probe")
+	write(t, filepath.Join(probe, "a"), "x")
+	if _, err := os.Stat(filepath.Join(probe, "A")); err == nil {
+		t.Skip("this volume is case-insensitive")
+	}
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claude := filepath.Dir(commandDests(home, "x.md")[0])
+	if err := os.Remove(claude); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(home, "notes", "commands")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, claude); err != nil {
+		t.Fatal(err)
+	}
+	if key := localCommandNameKey(home); key("Guide.md") == key("guide.md") {
+		t.Fatal("a linked command folder on a case-sensitive volume folded command names")
+	}
+}

@@ -91,3 +91,38 @@ func commandNameKey(home string) func(string) string {
 	}
 	return func(name string) string { return name }
 }
+
+// localCommandNameKey is commandNameKey for local commands: it resolves each command folder through links
+// before probing its case rules, since a local publish writes through linked folders.
+func localCommandNameKey(home string) func(string) string {
+	normalizationSensitive := true
+	for _, dest := range commandDests(home, "command.md") {
+		dir := filepath.Dir(dest)
+		for {
+			if _, err := os.Lstat(dir); err == nil || dir == home || filepath.Dir(dir) == dir {
+				break
+			}
+			dir = filepath.Dir(dir)
+		}
+		resolved, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return foldedCommandName
+		}
+		r, err := os.OpenRoot(resolved)
+		if err != nil {
+			return foldedCommandName
+		}
+		sensitive := commandDirCaseSensitive(r)
+		if sensitive && normalizationSensitive {
+			normalizationSensitive = commandDirNormalizationSensitive(r)
+		}
+		r.Close()
+		if !sensitive {
+			return foldedCommandName
+		}
+	}
+	if !normalizationSensitive {
+		return norm.NFD.String
+	}
+	return func(name string) string { return name }
+}
