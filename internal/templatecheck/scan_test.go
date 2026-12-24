@@ -118,6 +118,8 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/aa.md.example": "`\na` <my-policy> `code`\n",
 		"policy/docs/ab.md.example": "ssh 10.1\n",
 		"policy/docs/ae.md.example": "Use 1.1\n",
+		"policy/docs/ag.md.example": "use todo.txt-private\n",
+		"policy/docs/ah.md.example": "use private_todo.todo.txt\n",
 		"policy/docs/af.md.example": "Use 1.1.1\n",
 		"catalog.toml.example   ":   "account = { name = \"mark\" }\n",
 		"catalog.toml.example    ":  "[account]\nname = \"mark\"\n",

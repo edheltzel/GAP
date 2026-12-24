@@ -470,6 +470,8 @@ func isDigits(s string) bool {
 	return strings.Trim(s, "0123456789") == ""
 }
 
+var dottedToken = regexp.MustCompile(`[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+`)
+
 var dottedNumber = regexp.MustCompile(`[0-9]\.[0-9]`)
 
 var placeholderEnd = regexp.MustCompile(`<[a-z]+(?:[- ][a-z]+)*>$`)
@@ -565,8 +567,8 @@ func Scan(name, text string) []string {
 		add("email address", e)
 	}
 	rest := emailPattern.ReplaceAllString(text, " ")
-	for _, loc := range hostPattern.FindAllStringIndex(rest, -1) {
-		if h := rest[loc[0]:loc[1]]; !starterName(h) {
+	for _, h := range dottedToken.FindAllString(rest, -1) {
+		if !starterName(h) {
 			add("dotted name that is not one of the starter's file names (a hostname?)", h)
 		}
 	}
