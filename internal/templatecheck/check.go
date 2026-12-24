@@ -470,6 +470,8 @@ func isDigits(s string) bool {
 	return strings.Trim(s, "0123456789") == ""
 }
 
+var dottedNumber = regexp.MustCompile(`[0-9]\.[0-9]`)
+
 var placeholderEnd = regexp.MustCompile(`<[a-z]+(?:[- ][a-z]+)*>$`)
 
 var homeVar = regexp.MustCompile(`\$\{?(HOME|USER|USERPROFILE|LOGNAME)\b`)
@@ -581,6 +583,9 @@ func Scan(name, text string) []string {
 	}
 	for _, ip := range ipv4Pattern.FindAllString(rest, -1) {
 		add("IP address", ip)
+	}
+	for _, d := range dottedNumber.FindAllString(rest, -1) {
+		add("dotted number (a short IP address?)", d)
 	}
 	for _, tok := range ipv6Token.FindAllString(rest, -1) {
 		if trimmed := strings.Trim(tok, "."); strings.Count(trimmed, ":") >= 2 && (net.ParseIP(trimmed) != nil || net.ParseIP(strings.TrimSuffix(trimmed, ":")) != nil) {
