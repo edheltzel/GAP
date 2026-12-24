@@ -461,11 +461,7 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 			}
 			switch {
 			case wrote && personalOnly:
-				record, err := personalCopyRecord(dest, string(c.body))
-				if err != nil {
-					return false, err
-				}
-				ledger[ledgerPersonalCommand+dest] = record
+				ledger[ledgerPersonalCommand+dest] = digest(string(c.body))
 				if err := writeLedger(ledgerPath, ledger); err != nil {
 					return false, err
 				}
@@ -477,7 +473,7 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 			}
 		}
 	}
-	return ok, retirePersonalCommands(ledger, ledgerPath, keep, filepath.Join(personal.dir, "commands"))
+	return ok, retirePersonalCommands(ledger, ledgerPath, keep)
 }
 
 func globalCommandNames(repoRoot string) ([]string, error) {

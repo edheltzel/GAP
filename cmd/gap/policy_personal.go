@@ -70,48 +70,27 @@ func recordPersonalSource(ledger map[string]string, path string, p personalPolic
 	return writeLedger(path, ledger)
 }
 
-// personalCopyRecord is the published.json value for a personal-only command copy: the digest GAP wrote and
-// the resolved folder it wrote it in.
-func personalCopyRecord(dest, body string) (string, error) {
-	parent, err := filepath.EvalSymlinks(filepath.Dir(dest))
-	if err != nil {
-		return "", err
-	}
-	return digest(body) + " " + parent, nil
-}
-
-// retirePersonalCommands removes the personal-only command copies published.json records that this run does
-// not publish. A recorded path is not proof that the file there is the one GAP wrote, so a copy is removed
-// only when its folder still resolves where GAP wrote it, it is still a plain file with the bytes GAP wrote,
-// and it is neither a file this run publishes under another spelling nor one of the user's own commands.
-// Anything else is kept and named. Either way GAP stops tracking it.
-func retirePersonalCommands(ledger map[string]string, path string, keep map[string]bool, sources string) error {
-	var published, own []os.FileInfo
+// retirePersonalCommands handles the personal-only command copies published.json records that this run does
+// not publish, as after an opt-out. It never removes or moves a file: a recorded path cannot prove the file
+// there is still the one GAP wrote, because the user may have moved their own command over it. GAP stops
+// tracking each copy and names every one that is still on disk, so the user can retire it. A copy that is the
+// same file as one this run publishes, as after a case-only rename, is simply dropped from the record.
+func retirePersonalCommands(ledger map[string]string, path string, keep map[string]bool) error {
+	var published []os.FileInfo
 	for dest := range keep {
 		if info, err := os.Lstat(dest); err == nil {
 			published = append(published, info)
 		}
 	}
-	if entries, err := os.ReadDir(sources); err == nil {
-		for _, e := range entries {
-			if info, err := os.Stat(filepath.Join(sources, e.Name())); err == nil {
-				own = append(own, info)
-			}
-		}
-	}
+	var left []string
 	changed := false
 	for _, key := range slices.Sorted(maps.Keys(ledger)) {
 		dest, ok := strings.CutPrefix(key, ledgerPersonalCommand)
 		if !ok || keep[dest] {
 			continue
 		}
-		switch reason, err := removePersonalCopy(dest, ledger[key], ledger[dest], published, own); {
-		case err != nil:
-			return err
-		case reason == "":
-			fmt.Printf("Removed personal command %s\n", dest)
-		case reason != aliasOfKept:
-			fmt.Printf("Kept %s: %s, so GAP did not delete it; it no longer tracks it\n", dest, reason)
+		if info, err := os.Lstat(dest); err == nil && !slices.ContainsFunc(published, func(o os.FileInfo) bool { return os.SameFile(info, o) }) {
+			left = append(left, dest)
 		}
 		delete(ledger, key)
 		delete(ledger, dest)
@@ -120,51 +99,13 @@ func retirePersonalCommands(ledger map[string]string, path string, keep map[stri
 	if !changed {
 		return nil
 	}
+	if len(left) > 0 {
+		fmt.Println("Personal commands GAP published earlier are still installed. GAP no longer manages them and did not remove them; delete each one you no longer want:")
+		for _, dest := range left {
+			fmt.Println("  " + dest)
+		}
+	}
 	return writeLedger(path, ledger)
-}
-
-const aliasOfKept = "it is a command this run publishes under another spelling"
-
-// removePersonalCopy deletes one recorded copy through its pinned folder, or returns why it keeps it.
-func removePersonalCopy(dest, record, ledgerDigest string, published, own []os.FileInfo) (string, error) {
-	want, parent, ok := strings.Cut(record, " ")
-	if !ok || want != ledgerDigest {
-		return "published.json does not show GAP wrote these bytes there", nil
-	}
-	if canon, err := filepath.EvalSymlinks(filepath.Dir(dest)); err != nil || canon != parent {
-		return "its folder now resolves to a different place than the one GAP wrote to", nil
-	}
-	root, err := os.OpenRoot(parent)
-	if err != nil {
-		return "its folder could not be opened", nil
-	}
-	defer root.Close()
-	name := filepath.Base(dest)
-	info, err := root.Lstat(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil || !info.Mode().IsRegular() {
-		return "it is no longer the plain file GAP wrote", nil
-	}
-	same := func(set []os.FileInfo) bool {
-		return slices.ContainsFunc(set, func(o os.FileInfo) bool { return os.SameFile(info, o) })
-	}
-	if same(published) {
-		return aliasOfKept, nil
-	}
-	if same(own) {
-		return "it is the same file as one of your own commands", nil
-	}
-	b, err := root.ReadFile(name)
-	if err != nil || digest(string(b)) != want {
-		return "it was edited after GAP published it", nil
-	}
-	if err := root.Remove(name); err != nil {
-		return "", err
-	}
-	markMutated()
-	return "", nil
 }
 
 // policyOverlay reads [policy] overlay from ~/.config/gap/gap.toml: a folder path, false, or unset.

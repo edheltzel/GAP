@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -230,7 +231,29 @@ func TestPolicySyncPartialRunRemembersPersonalSource(t *testing.T) {
 	}
 }
 
-func TestPolicyOptOutRemovesPublishedPersonalCommands(t *testing.T) {
+// syncPolicyOutput runs a policy sync and returns its exit code and what it printed.
+func syncPolicyOutput(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	done := make(chan string)
+	go func() {
+		b, _ := io.ReadAll(r)
+		done <- string(b)
+	}()
+	code := syncPolicy(t, args...)
+	os.Stdout = old
+	w.Close()
+	return code, <-done
+}
+
+// Opting out never removes a file. Each personal command copy GAP published stays where it is, GAP stops
+// tracking it, and sync names every one so the user can retire it.
+func TestPolicyOptOutListsPublishedPersonalCommands(t *testing.T) {
 	for _, optOut := range []string{"--no-overlay", "overlay = false"} {
 		t.Run(optOut, func(t *testing.T) {
 			home, _ := policySyncFixture(t)
@@ -245,30 +268,29 @@ func TestPolicyOptOutRemovesPublishedPersonalCommands(t *testing.T) {
 			if len(dests) < 2 {
 				t.Fatalf("command destinations = %v", dests)
 			}
-			edited := dests[0]
-			write(t, edited, "my command, edited by hand\n")
-			mine := filepath.Join(home, "notes", "mine.md")
-			write(t, mine, "the user's own file\n")
+			write(t, dests[0], "my command, edited by hand\n")
 			var code int
+			var out string
 			if optOut == "--no-overlay" {
-				code = syncPolicy(t, "--no-overlay")
+				code, out = syncPolicyOutput(t, "--no-overlay")
 			} else {
 				write(t, userConfigFile(home), "[policy]\noverlay = false\n")
-				code = syncPolicy(t)
+				code, out = syncPolicyOutput(t)
 			}
 			if code != 0 {
 				t.Fatalf("opt-out sync exit %d", code)
 			}
+			want := map[string]string{dests[0]: "my command, edited by hand\n"}
 			for _, d := range dests[1:] {
-				if _, err := os.Lstat(d); !os.IsNotExist(err) {
-					t.Errorf("personal command %s is still published after opt-out", d)
+				want[d] = "my command\n"
+			}
+			for d, body := range want {
+				if got, err := os.ReadFile(d); err != nil || string(got) != body {
+					t.Errorf("opt-out changed %s: %q %v", d, got, err)
 				}
-			}
-			if readString(t, edited) != "my command, edited by hand\n" {
-				t.Error("opt-out removed a personal command the user edited")
-			}
-			if readString(t, mine) != "the user's own file\n" {
-				t.Error("opt-out touched a file GAP did not publish")
+				if !strings.Contains(out, d) {
+					t.Errorf("opt-out did not name %s:\n%s", d, out)
+				}
 			}
 			for _, d := range commandDests(home, "core.md") {
 				if readString(t, d) != "core command\n" {
@@ -279,15 +301,33 @@ func TestPolicyOptOutRemovesPublishedPersonalCommands(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, d := range dests[1:] {
+			for _, d := range dests {
 				if _, ok := ledger[d]; ok {
-					t.Errorf("published.json still records the removed command %s", d)
+					t.Errorf("published.json still tracks %s", d)
+				}
+				if _, ok := ledger[ledgerPersonalCommand+d]; ok {
+					t.Errorf("published.json still records %s as a personal copy", d)
 				}
 			}
 		})
 	}
 }
 
+// The review round 7 repro: the user moves their own command over GAP's copy, then opts out. The file must
+// survive.
+func TestPolicyOptOutKeepsAFileMovedOverItsCopy(t *testing.T) {
+	home, personal := optOutFixture(t)
+	dest := filepath.Join(home, ".claude", "commands", "mine.md")
+	if err := os.Rename(filepath.Join(personal, "commands", "mine.md"), dest); err != nil {
+		t.Fatal(err)
+	}
+	if code := syncPolicy(t, "--no-overlay"); code != 0 {
+		t.Fatalf("opt-out exit %d", code)
+	}
+	if got, err := os.ReadFile(dest); err != nil || string(got) != "my command\n" {
+		t.Fatalf("the user's moved command was deleted: %q %v", got, err)
+	}
+}
 func optOutFixture(t *testing.T) (home, personal string) {
 	t.Helper()
 	home, _ = policySyncFixture(t)
@@ -337,7 +377,8 @@ func TestPolicyOptOutKeepsAReplacementLink(t *testing.T) {
 }
 
 // A case-only rename of a personal command keeps the renamed copies published. On a case-insensitive volume
-// the old spelling is the same file, so nothing is deleted; on a case-sensitive one the old copies go.
+// the old spelling is the same file and is dropped from the record; on a case-sensitive one the old copies
+// stay on disk for the user to retire, as after any opt-out.
 func TestPolicyCaseOnlyRenameKeepsPublishedCopies(t *testing.T) {
 	home, personal := optOutFixture(t)
 	old := filepath.Join(personal, "commands", "mine.md")
@@ -369,8 +410,8 @@ func TestPolicyCaseOnlyRenameKeepsPublishedCopies(t *testing.T) {
 		if insensitive {
 			continue
 		}
-		if _, err := os.Lstat(dest); !os.IsNotExist(err) {
-			t.Errorf("the old spelling %s is still published on a case-sensitive volume", dest)
+		if got, err := os.ReadFile(dest); err != nil || string(got) != "my command\n" {
+			t.Errorf("the old spelling %s was removed on a case-sensitive volume; GAP never removes a copy", dest)
 		}
 	}
 	t.Logf("case-insensitive volume: %v", insensitive)
