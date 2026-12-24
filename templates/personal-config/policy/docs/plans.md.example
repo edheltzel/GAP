@@ -1,0 +1,16 @@
+# Plans
+
+## Two versions
+
+- Every plan and spec produces two files with the same stem.
+- `<name>.md` is for agents: full detail, plus the task list.
+- `<name>.human.md` is for the human: the same plan, short and visual.
+- Revise the agent version, then refresh the human version in the same change.
+
+## Human version
+
+Put a diagram or table first. Then goal, now, next, and risks. It fits one screen. Open it in your visual tool when the human asks to review it.
+
+## Done
+
+Both versions exist, match each other, and the human version reads in about a minute.

@@ -1,0 +1,11 @@
+# Reuse before adding
+
+## Rules
+
+- Search for an existing helper, skill, doc, or pattern before adding a new one.
+- Prefer extending a clear owner over a parallel copy.
+- Delete or fold duplicates when you find them in scope.
+
+## Done
+
+You either reused something real or justified the new piece in one line.

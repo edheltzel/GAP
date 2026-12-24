@@ -1,0 +1,15 @@
+# Comments
+
+Adapted from the no-comments skill in pstack, a public skill collection by cursor.
+
+## Rules
+
+- Write no comments in code. Names, types, and tests carry the intent.
+- A comment that explains a workaround in our own code is a smell. Fix the root cause, then delete the comment.
+- Keep a comment only when it is about something we cannot change: an external API quirk, a required doc comment, a license header, a tool directive, a generated-file marker. The kept comment names that thing.
+- Lint and type suppressions are comments too. A suppression that hides a correctness problem gets the real fix.
+- Scope is the diff or the files you were given.
+
+## Done
+
+You reported the comments you deleted, the ones you kept and why.

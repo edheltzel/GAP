@@ -1,0 +1,16 @@
+kind	fields
+file	catalog.toml.example	327d92b70823d215969cfd891001584ddf860119e848a353bd2eb39f38090d32	tpl.personal-config.catalog.toml.example	new	pending
+file	gap.toml.example	fe99fd10e0865e8f19d12c0439e6b071393dd8091ad5a53dc1875dd9cfabaf41	tpl.personal-config.gap.toml.example	new	pending
+file	policy/AGENTS.md.example	4f4373ff6c0851385022464dee4f0a7a70cf45e8539e3b69f66622e3787a8515	tpl.personal-config.policy.AGENTS.md.example	0297479c:global/AGENTS.md:9-41	pending
+file	policy/docs/codegraph.md.example	3b961814301c8566808a1e7078053940c547e873655c66e3aff5b2b456bdcfa2	tpl.personal-config.policy.docs.codegraph.md.example	0297479c:global/docs/agents/codegraph-blast.md:1-29	pending
+file	policy/docs/comments.md.example	a4b2fdbaca1c0542b5d573fd765a9bec0da75604af9b4f2f7fc9c67da89ca22b	tpl.personal-config.policy.docs.comments.md.example	0297479c:global/docs/agents/comments.md:1-16	pending
+file	policy/docs/dry.md.example	0ccb5603b1fc5387804630c5d6eeaf8f5ebc9dd87505055a9e058435dc3299e8	tpl.personal-config.policy.docs.dry.md.example	0297479c:global/docs/agents/dry.md:1-12	pending
+file	policy/docs/language-and-stack.md.example	38c9f195b23d6d0ec214fe1eadcc7e348259934d70162e9f77bb97ecf482da42	tpl.personal-config.policy.docs.language-and-stack.md.example	new	pending
+file	policy/docs/naming.md.example	0b4f516b783289b9bb530fd545d7d16f6aa5aaa179ae55aee08a1ae7927b4c07	tpl.personal-config.policy.docs.naming.md.example	0297479c:global/docs/agents/naming.md:1-12	pending
+file	policy/docs/plans.md.example	7991b4e3831053216006ee3f64c85a659e41e757fe0680650f4ad7e00929134f	tpl.personal-config.policy.docs.plans.md.example	0297479c:global/docs/agents/plans.md:1-61	pending
+file	policy/docs/pr-bodies.md.example	f6c046d0e3b7210020abcb9e5caf8038347f699df1e1dcd81cb09aad26de2e2e	tpl.personal-config.policy.docs.pr-bodies.md.example	0297479c:global/docs/agents/pr-bodies.md:1-16	pending
+file	policy/docs/replies.md.example	949765d34582cd6478b72e4d0e0d44fc9cab3cbaabcb1977036bb90eb98e1a92	tpl.personal-config.policy.docs.replies.md.example	0297479c:global/docs/agents/replies.md:1-19	pending
+file	policy/docs/review.md.example	0982aaee69d5d2bac70e8aeffa4d63a22cda55f9df5573dc5355cde709c6eb49	tpl.personal-config.policy.docs.review.md.example	0297479c:global/AGENTS.md:35	pending
+file	policy/docs/tasks-todo-txt.md.example	b672f2df4bd3f0e946fada7777cb3a4b4d217cda9094a4742ba6d1bee02a4c9e	tpl.personal-config.policy.docs.tasks-todo-txt.md.example	0297479c:global/docs/agents/todo-txt.md:1-25	pending
+file	policy/docs/vcs.md.example	c265a42b82f926011b240d357dead97ae5c44deec4529f1a72496e77512a65ec	tpl.personal-config.policy.docs.vcs.md.example	0297479c:global/docs/agents/vcs-project-wins.md:1-20	pending
+review	gpt	openai	783f8d33d8529e7ddea1510ce9fae5190ec0510adbb6c69cd6ea3eec9af86cbd	0297479c..d4a76742	2026-12-24

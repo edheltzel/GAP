@@ -1,0 +1,11 @@
+# Language and stack
+
+## Rules
+
+- Use `<your preferred languages>` for new code unless the project or the user says otherwise.
+- Use `<your preferred stack>` for new projects unless the user asks for something else.
+- In an existing project, follow the stack it already uses.
+
+## Done
+
+New code matches the project's stack, or the user's stated choice.

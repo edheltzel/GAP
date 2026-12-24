@@ -1,0 +1,11 @@
+# Naming
+
+## Rules
+
+- Names match the project's existing vocabulary.
+- Prefer boring, searchable names over clever ones.
+- Do not leave half-renames or two names for one thing without a deprecation path.
+
+## Done
+
+A sweep found no stale names in the blast radius you claimed.

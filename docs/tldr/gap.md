@@ -15,6 +15,14 @@
 
 `gap sync --only {{policy,package_id}} --yes`
 
+- Start a personal config in `~/.config/gap`, creating only missing files:
+
+`gap policy init`
+
+- Print the policy `gap sync` would publish, or the files it is built from:
+
+`gap policy show {{--sources}}`
+
 - Add skills from a GitHub repository for every project:
 
 `gap add -g {{owner}}/{{repo}}`

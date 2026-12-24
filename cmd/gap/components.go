@@ -1022,6 +1022,7 @@ func statusAll() error {
 		work.end()
 		out.statusSummary(rows)
 		out.harnessTable(states)
+		out.personalSource(home, repoRoot)
 	}
 	work.end()
 	var steps []string

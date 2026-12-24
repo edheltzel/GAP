@@ -79,10 +79,13 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | --- | --- |
 | `gap sync` | Preview what will sync, ask on a terminal, then publish `global/AGENTS.md` and each `global/commands/*.md`, install missing skills, and check skills for drift. See [Choose what syncs](#choose-what-syncs) |
 | `gap sync --skip <groups>` / `--only <groups>` / `--yes` | Leave groups out, sync only some, or sync without asking. Groups: `policy` or a package id |
+| `gap sync --no-overlay` | Publish core policy only for this run, leaving your personal config out |
 | `gap sync --profile crew` | Prepare project files for cloud agents without fetching packages or writing to the home directory |
 | `gap sync --remove-codex-legacy` | Same, then strip the old policy copy from Codex home's `AGENTS.md`; see [Set up Codex](#set-up-codex-once-per-machine) |
 | `gap status` | Show each package's locked version, its store copy, and drift in its selected skills. A missing project-skill folder counts as drift. With `recall` on `PATH`, also prints `recall: N promotion candidates` (skipped after 5 seconds or on any Recall error). Writes nothing; exits `1` on skill drift or an unpinned, missing, changed, or unreadable source checkout |
 | `gap source` | Print the GAP checkout `gap sync` publishes from. Writes nothing |
+| `gap policy show [--core\|--personal\|--sources]` | Print the policy `gap sync` would publish, one layer of it, or the files it comes from. Writes nothing. See [How sync layers it](#how-sync-layers-it) |
+| `gap policy init [--dry-run]` | Copy the starter personal config into `~/.config/gap/`, creating only missing files. See [Set up a personal config](#set-up-a-personal-config) |
 | `gap restore [id]` | Back up and replace selected drifted package skills at the locked commit, reusing a verified store copy. A global skill whose copies are all absent is skipped; `gap sync` places it |
 | `gap check [id]` | List the commits waiting on each package's ref after its locked version. Changes no locked version; `gap status` shows the counts from the last check as `new=N`. See [Update packages](#update-packages) |
 | `gap pin <id>@<ref>` | Resolve a default package's branch, tag, or commit and write it to GAP's `gap.lock` |
@@ -222,6 +225,58 @@ Each item shows in its group color. Set `color = "#RRGGBB"` in a package's table
 Plain `gap` with no subcommand opens the TUI when stdin and stdout are terminals and `NO_COLOR` and `TERM=dumb` are unset. Otherwise it prints help and exits `2`. `gap tui` without a terminal prints `gap tui needs a terminal ...` and exits `2`.
 
 A successful `gap init`, `gap add --project` (including a project package added to another repo), `gap sync` in a repo with `.gap/gap.toml` once its selection goes ahead, and a `gap sync` that leaves a project-scope skill installed and matching its locked version record that repo's root in `~/.gap/projects.json`. A quit or crew sync writes nothing there. Roots are stored with symlinks resolved, so one repo reached through a link has one entry. The file is sorted, has one entry per root, and keeps the date each root was first seen. Home is never recorded, through a link either. A failed registry write prints a warning and never fails the command. Until the file exists, the Projects view shows the roots recorded under `projectSkills` in `~/.gap/state.json`. Folders are never scanned.
+
+## Three layers
+
+GAP keeps three kinds of rules apart:
+
+| Layer | Lives in | Holds |
+| --- | --- | --- |
+| Core policy | `global/AGENTS.md` and `global/docs/agents/` in the GAP checkout | Neutral duties every user shares |
+| Personal config | `~/.config/gap/` on your machine | Your own style, review, plan, version-control and task rules |
+| Repo config | This repository: the `gap` code, its docs, the site and the starter template | How GAP itself is built; never published as policy |
+
+The project's own `AGENTS.md` still wins over both published layers.
+
+## Set up a personal config
+
+Your personal config is a folder on your machine. GAP never uploads or fetches it.
+
+```bash
+gap policy init --dry-run   # list what it would create
+gap policy init             # copy the starter into ~/.config/gap
+```
+
+`gap policy init` copies each `*.example` file from [`templates/personal-config/`](templates/personal-config/README.md) into `~/.config/gap/` without the suffix. A path that already holds anything, even a dangling link, is kept and named. A linked `~/.config/gap`, `policy` or `policy/docs` folder is refused. It never writes `~/.config/gap/gap.toml`; it prints the starter keys for you to merge by hand.
+
+Without the command, do the same by hand:
+
+1. Run `gap source` to find the GAP checkout. The starter is in its `templates/personal-config/` folder.
+2. Make the folder `~/.config/gap/policy/docs/` if it does not exist.
+3. Copy `templates/personal-config/policy/AGENTS.md.example` to `~/.config/gap/policy/AGENTS.md`, and each file in `templates/personal-config/policy/docs/` to `~/.config/gap/policy/docs/`, dropping the `.example` suffix. Skip any file you already have.
+4. Merge any keys you want from `templates/personal-config/gap.toml.example` into `~/.config/gap/gap.toml` by hand.
+5. Edit `~/.config/gap/policy/AGENTS.md`, check it with `gap policy show --sources`, then run `gap sync`.
+
+## How sync layers it
+
+`gap sync` writes one GAP block per harness file. Core comes first. When `~/.config/gap/policy/AGENTS.md` exists, its text follows inside the same block, between its own markers:
+
+```
+<!-- gap:begin -->
+<core policy>
+
+<!-- gap:personal:begin source=~/.config/gap/policy/AGENTS.md sha256=<digest> -->
+Personal policy for this machine. The project's AGENTS.md still wins.
+<your personal AGENTS.md>
+<!-- gap:personal:end -->
+<!-- gap:end -->
+```
+
+- Links like `](docs/name.md)` in your personal file point at `~/.config/gap/policy/docs/`. Each `~/.config/gap/policy/commands/*.md` publishes with the core commands; the same name with the same bytes is one command, different bytes refuse.
+- With no personal file, the block is exactly the core policy and has no personal markers.
+- `[policy] overlay = "<folder>"` in `~/.config/gap/gap.toml` publishes another folder instead. `overlay = false`, or `gap sync --no-overlay` for one run, publishes core only and leaves your files in `~/.config/gap` alone. Opting out never removes or moves a file. The personal commands GAP published earlier stay installed and GAP stops managing them. Sync names no file: a path cannot show whether the file there is GAP's old copy or your own command moved or linked into place. It says how many personal commands it stopped publishing and which harness command folders held them, so you can check those folders yourself.
+- It fails closed. Sync refuses before writing when a configured overlay folder has no `AGENTS.md`, when the folder it published from has gone, even after a run that stopped part way (it does not fall back to `~/.config/gap/policy`; name the folder you want with `[policy] overlay`, or turn overlay off), when your file contains a `gap:` marker, or when the folder resolves inside the GAP checkout or a `templates` folder. `~/.gap/published.json` is the one record of what GAP published: each run merges into it, including the personal folder and each personal command copy. MCP apply publishes a personal fragment only from the folder a local `gap sync` already recorded, never publishes a package command over a personal one, and leaves personal commands to a local `gap sync`.
+- `gap policy show` prints the block `gap sync` would publish; `--core`, `--personal` and `--sources` print one part, and `--sources` lists each file's sha256. It writes nothing. The sync preview names the personal file, and `gap status` names it too: a `Personal policy` line under the harness table on a terminal, `policy personal=<on|stored-off> source=<file>` when piped. `gap status`, Codex and MCP apply use the same builder.
 
 ## Change the policy
 

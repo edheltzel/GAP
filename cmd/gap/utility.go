@@ -401,7 +401,8 @@ func installUtilityKeepingSkills(home, repoRoot, projectRoot, id, prevStore stri
 	if err := prepareComponentSources(home, d, pins); err != nil {
 		return err
 	}
-	if err := checkCommandOwners(repoRoot, home, d); err != nil {
+	personal := localPersonal(home, repoRoot)
+	if err := checkCommandOwners(repoRoot, home, d, personal); err != nil {
 		return err
 	}
 	entries, hooksOK, err := componentEntries(home, projectRoot, d, pins)
@@ -421,7 +422,7 @@ func installUtilityKeepingSkills(home, repoRoot, projectRoot, id, prevStore stri
 	if err != nil {
 		return err
 	}
-	owned, commandsOK, err := publishComponentCommands(repoRoot, home, d, ledger, ledgerPath)
+	owned, commandsOK, err := publishComponentCommands(repoRoot, home, d, personal, ledger, ledgerPath)
 	if err != nil {
 		return err
 	}

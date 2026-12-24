@@ -233,7 +233,7 @@ gap reindex rebuilds the local index that gap find searches.`,
 	for _, g := range commandGroups {
 		root.AddGroup(&cobra.Group{ID: g.id, Title: g.title})
 	}
-	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), findCmd(), reindexCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd())
+	root.AddCommand(tuiCmd(), syncCmd(), statusCmd(), sourceCmd(), restoreCmd(), pinCmd(), doctorCmd(), initCommand(), addCmd(), checkCmd(), updateCmd(), removeCmd(), listCmd(), uninstallCmd(), searchCmd(), findCmd(), reindexCmd(), selfUpdateCmd(), completionCmd(), readOnly(conceptsCmd()), axiCmd(), describeCmd(), policyCmd())
 	root.SetHelpCommandGroupID("inspect")
 	root.AddCommand(manCmd(), tldrCmd(), newGapMCPCommand())
 	root.InitDefaultHelpCmd()
@@ -263,7 +263,7 @@ var commandGroups = []struct {
 	{"start", "get started", []string{"sync", "status", "tui", "add"}},
 	{"manage", "manage", []string{"update", "remove", "check", "pin", "restore"}},
 	{"inspect", "inspect", []string{"list", "source", "doctor", "search", "find", "reindex", "axi", "describe"}},
-	{"setup", "setup", []string{"init", "completion", "self-update", "uninstall"}},
+	{"setup", "setup", []string{"init", "policy", "completion", "self-update", "uninstall"}},
 }
 
 func conceptsCmd() *cobra.Command {
@@ -385,6 +385,7 @@ flags picks the groups; with the crew profile it needs --yes.`,
 	_ = cmd.RegisterFlagCompletionFunc("skip", completeSyncGroups)
 	_ = cmd.RegisterFlagCompletionFunc("profile", completeProfiles)
 	cmd.Flags().BoolVarP(&opts.Yes, "yes", "y", false, "sync every selected group without asking")
+	cmd.Flags().BoolVar(&opts.NoOverlay, "no-overlay", false, "publish core policy only, leaving your personal config in ~/.config/gap out of this run")
 	cmd.MarkFlagsMutuallyExclusive("only", "skip")
 	return cmd
 }
@@ -692,7 +693,7 @@ func searchCmd() *cobra.Command {
 		Short:   "Search the skill index for a skill to add",
 		Long: `search asks skills.sh for skills matching the query and prints a gap add line for
 each one. With no query, or with --packages, it searches the package catalog in
-catalog.toml instead. --local searches the skills installed on this machine through
+catalog.toml, plus your own ~/.config/gap/catalog.toml, instead. --local searches the skills installed on this machine through
 the local index, the same search as gap find.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

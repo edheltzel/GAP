@@ -1,0 +1,30 @@
+# My GAP policy
+
+These are my personal rules. GAP publishes them after core, and the project's `AGENTS.md` still wins. Keep only what you want; each linked file is optional.
+
+## Style
+
+- Write plainly. Lead with the answer. Follow [reply order](docs/replies.md).
+- No em dashes. Use a plain hyphen.
+- Never auto-add an agent name as a commit co-author.
+- Never hand-edit `CHANGELOG.md` or any file marked generated.
+- Make the smallest change that works. Favor maintainability over cost.
+- When asked to delete, use a recoverable delete such as `<your trash tool>`.
+- [Comments](docs/comments.md): only for constraints you cannot change.
+- [Reuse before adding](docs/dry.md) and [complete renames](docs/naming.md).
+- [Language and stack](docs/language-and-stack.md) choices.
+
+## Reviews and PRs
+
+- Before any PR, get a [review](docs/review.md) from a different model family than the one that wrote the change.
+- PR bodies follow [my template](docs/pr-bodies.md).
+
+## Plans and version control
+
+- [Plans](docs/plans.md) come as an agent version and a short human version.
+- [Version control](docs/vcs.md): plain branches and worktrees unless the project says otherwise.
+- [Blast radius](docs/codegraph.md) before non-trivial edits, with my code-index tool.
+
+## Tasks
+
+- [Tasks](docs/tasks-todo-txt.md) live in the project's `todo.txt`.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -29,6 +30,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		return err
 	}
 	selected := map[string]component{}
+	var personalNames map[string]bool
 	touchLedger := false
 	checkClaims := false
 	touchState := false
@@ -303,7 +305,15 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				if e != nil {
 					return e
 				}
+				if personalNames == nil {
+					if personalNames, e = personalCommandKeys(p.Home, p.Source, ledger, changes.commandNames(p.Home)); e != nil {
+						return e
+					}
+				}
 				for j, path := range commandDests(p.Home, filepath.Base(rel)) {
+					if personalNames[changes.commandNames(p.Home)(filepath.Base(rel))] {
+						return &axiError{Code: codeInteraction, Message: "A package command has the same name as a personal command; resolve it with a local gap sync."}
+					}
 					if e = changes.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("%s:command:%d:%d", id, i, j)); e != nil {
 						return e
 					}
@@ -464,6 +474,36 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	}
 	return candidate, c.file(ctx, id+":project config", p.Root, projectConfigFile(p.Root), project, true)
 }
+
+// personalCommandKeys is the destination key of every personal command name: the active personal layer's
+// commands/*.md entries and the basename of each recorded personal copy. It reads names only, never file
+// contents, so no core or personal file can block it.
+func personalCommandKeys(home, source string, ledger map[string]string, key func(string) string) (map[string]bool, error) {
+	keys := map[string]bool{}
+	for k := range ledger {
+		if dest, ok := strings.CutPrefix(k, ledgerPersonalCommand); ok {
+			keys[key(filepath.Base(dest))] = true
+		}
+	}
+	personal, err := resolvePersonal(home, source, false)
+	if err != nil {
+		return nil, &axiError{Code: codeInteraction, Message: "The personal policy needs local approval: " + err.Error()}
+	}
+	if !personal.enabled() {
+		return keys, nil
+	}
+	entries, err := os.ReadDir(filepath.Join(personal.dir, "commands"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".md") {
+			keys[key(e.Name())] = true
+		}
+	}
+	return keys, nil
+}
+
 func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[string]string, path, text, label string) error {
 	old, e := gapLocalBytes(p.Home, path)
 	if e != nil && !os.IsNotExist(e) {
@@ -479,15 +519,31 @@ func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[strin
 	return c.file(ctx, label, p.Home, path, text, true)
 }
 func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string]string, publication map[string][]byte) error {
-	policy, err := effectivePolicy(func(rel string) ([]byte, error) {
+	personal, err := resolvePersonal(p.Home, p.Source, false)
+	if err != nil {
+		return &axiError{Code: codeInteraction, Message: "The personal policy needs local approval: " + err.Error()}
+	}
+	if cmds, err := policyCommands(p.Source, personal); err != nil || slices.ContainsFunc(cmds, func(c policyCommand) bool { return c.owner == "personal" }) {
+		return &axiError{Code: codeInteraction, Message: "Personal commands publish only through a local gap sync."}
+	}
+	if slices.ContainsFunc(slices.Collect(maps.Keys(ledger)), func(key string) bool { return strings.HasPrefix(key, ledgerPersonalCommand) }) {
+		return &axiError{Code: codeInteraction, Message: "Published personal commands are retired only through a local gap sync."}
+	}
+	policy, err := effectivePolicy(policyInput{read: func(rel string) ([]byte, error) {
 		raw, ok := publication[rel]
 		if !ok {
 			return nil, errors.New("policy is not in the verified revision")
 		}
 		return raw, nil
-	}, filepath.Join(p.Source, "global", "docs", "agents"))
+	}, docs: filepath.Join(p.Source, "global", "docs", "agents"), personal: personal})
 	if err != nil {
 		return err
+	}
+	if personal.enabled() && ledger[ledgerPersonalSource] != personal.dir {
+		return &axiError{Code: codeInteraction, Message: "A new personal policy source is recorded only by a local gap sync; run gap sync once, then apply again."}
+	}
+	if !personal.enabled() {
+		delete(ledger, ledgerPersonalSource)
 	}
 	body := policy.body
 	for _, h := range harnesses {

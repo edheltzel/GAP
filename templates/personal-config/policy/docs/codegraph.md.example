@@ -1,0 +1,11 @@
+# Code index and blast radius
+
+## Rules
+
+- Before the first non-trivial edit, check that the code index covers this checkout's root. Initialize a local index if it is missing.
+- Before editing, use the index to find callers and affected code, then confirm the list against the source.
+- After a major merge into `<default-branch>`, rebuild the whole index, then check it is current.
+
+## Done
+
+You named the blast radius from the index, or said why you skipped it.

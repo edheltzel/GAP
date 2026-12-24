@@ -103,15 +103,29 @@ func syncAll(opts syncOptions) error {
 		return errors.New(refusal)
 	}
 
-	policy, err := effectivePolicy(repoReader(repoRoot), docsDir)
+	personal, personalErr := resolvePersonal(home, repoRoot, opts.NoOverlay)
+	policy, err := effectivePolicy(policyInput{read: repoReader(repoRoot), docs: docsDir, personal: personal})
 	if err != nil {
 		return err
 	}
-	groups := syncGroups(d, pins, projectRoot, len(dests), commandCount(repoRoot))
+	cmds, err := policyCommands(repoRoot, personal)
+	if err != nil && personalErr == nil {
+		personalErr = err
+	}
+	groups := syncGroups(d, pins, projectRoot, len(dests), len(cmds))
+	switch personal.state() {
+	case personalOn:
+		groups[0].Summary += "; personal " + homeLabel(home, personal.entryPath())
+	case personalStoredOff:
+		groups[0].Summary += "; personal " + homeLabel(home, personal.entryPath()) + " left out (overlay off)"
+	}
 	stopWorking()
 	sel, err := chooseGroups(groups, opts.Only, opts.Skip, opts.Yes)
 	if err != nil {
 		return err
+	}
+	if sel["policy"] && personalErr != nil {
+		return personalErr
 	}
 	if opts.RemoveLegacy && !sel["policy"] {
 		return errors.New("--remove-codex-legacy needs the policy group")
@@ -166,7 +180,7 @@ func syncAll(opts syncOptions) error {
 	if err := prepareComponentSourcesProgress(home, d, pins); err != nil {
 		return err
 	}
-	if err := checkCommandOwners(repoRoot, home, d); err != nil {
+	if err := checkCommandOwners(repoRoot, home, d, personal); err != nil {
 		return err
 	}
 	ledgerPath := filepath.Join(home, ".gap", "published.json")
@@ -180,9 +194,14 @@ func syncAll(opts syncOptions) error {
 	if sel["policy"] {
 		bar.step("policy", nil)
 		out.section("policy", groups[0].Summary)
-		policyTotal := len(dests) + commandCount(repoRoot)
+		policyTotal := len(dests) + len(cmds)
 		policyOK := true
 		codexWrote := false
+		if personal.enabled() {
+			if err := recordPersonalSource(ledger, ledgerPath, personal); err != nil {
+				return err
+			}
+		}
 		for i, c := range dests {
 			bar.item(i+1, policyTotal, tildePath(c.dest))
 			wrote, err := publishPolicy(policy.body, c.dest, c.cursor, ledger, ledgerPath, true, home)
@@ -198,7 +217,7 @@ func syncAll(opts syncOptions) error {
 			}
 		}
 
-		commandsOK, err := publishCommandsWithProgress(repoRoot, home, ledger, ledgerPath, len(dests), policyTotal)
+		commandsOK, err := publishCommandsWithProgress(repoRoot, home, personal, ledger, ledgerPath, len(dests), policyTotal)
 		if err != nil {
 			return err
 		}
@@ -224,6 +243,12 @@ func syncAll(opts syncOptions) error {
 		if ok, err = afterCodexPublish(codexWrote, codexPolicy, payload, codexHome, home); err != nil {
 			return err
 		}
+		if !personal.enabled() && policyOK && ledger[ledgerPersonalSource] != "" {
+			delete(ledger, ledgerPersonalSource)
+			if err := writeLedger(ledgerPath, ledger); err != nil {
+				return err
+			}
+		}
 		bar.mark(policyOK && ok)
 	}
 	entries, hooksOK, err := componentEntries(home, projectRoot, d, pins)
@@ -234,7 +259,7 @@ func syncAll(opts syncOptions) error {
 	if len(d.Components) > 0 {
 		bar.step("commands and MCP", nil)
 	}
-	ownedCommands, commandsOK, err := publishComponentCommands(repoRoot, home, d, ledger, ledgerPath)
+	ownedCommands, commandsOK, err := publishComponentCommands(repoRoot, home, d, personal, ledger, ledgerPath)
 	if err != nil {
 		return err
 	}
@@ -405,38 +430,51 @@ func empryoInstructionAdviceFrom(global, project []byte) string {
 }
 
 func publishCommands(repoRoot, home string, ledger map[string]string, ledgerPath string) (bool, error) {
-	return publishCommandsWithProgress(repoRoot, home, ledger, ledgerPath, 0, 0)
+	return publishCommandsWithProgress(repoRoot, home, personalPolicy{}, ledger, ledgerPath, 0, 0)
 }
 
-func publishCommandsWithProgress(repoRoot, home string, ledger map[string]string, ledgerPath string, itemOffset, itemTotal int) (bool, error) {
-	if err := checkCommandOwners(repoRoot, home, distro{}); err != nil {
+func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy, ledger map[string]string, ledgerPath string, itemOffset, itemTotal int) (bool, error) {
+	if err := checkCommandOwners(repoRoot, home, distro{}, personal); err != nil {
 		return false, err
 	}
-	names, err := globalCommandNames(repoRoot)
+	cmds, err := policyCommands(repoRoot, personal)
+	if err != nil {
+		return false, err
+	}
+	global, err := globalCommandNames(repoRoot)
 	if err != nil {
 		return false, err
 	}
 	if itemTotal == 0 {
-		itemTotal = len(names)
+		itemTotal = len(cmds)
 	}
 	ok := true
-	for i, name := range names {
-		activeProgress.item(itemOffset+i+1, itemTotal, name)
-		b, err := os.ReadFile(filepath.Join(repoRoot, "global", "commands", name))
-		if err != nil {
-			return false, err
-		}
-		for _, dest := range commandDests(home, name) {
-			wrote, err := publish(string(b), dest, ledger, ledgerPath, true, home)
+	keep := map[string]bool{}
+	for i, c := range cmds {
+		activeProgress.item(itemOffset+i+1, itemTotal, c.name)
+		personalOnly := !slices.Contains(global, c.name)
+		for _, dest := range commandDests(home, c.name) {
+			keep[dest] = true
+			key := ledgerPersonalCommand + dest
+			wrote, err := publishThen(string(c.body), dest, ledger, ledgerPath, true, home, func(l map[string]string) {
+				if personalOnly {
+					l[key] = digest(string(c.body))
+				} else {
+					delete(l, key)
+				}
+			})
 			if err != nil {
 				return false, err
 			}
 			if !wrote {
 				ok = false
+				if personalOnly && ledger[dest] != digest(string(c.body)) {
+					delete(ledger, key)
+				}
 			}
 		}
 	}
-	return ok, nil
+	return ok, retirePersonalCommands(ledger, ledgerPath, keep)
 }
 
 func globalCommandNames(repoRoot string) ([]string, error) {
@@ -458,8 +496,8 @@ func globalCommandNames(repoRoot string) ([]string, error) {
 
 // publishComponentCommands publishes each component's manifest commands like global/commands and returns the paths it owns per id.
 // Two sources that publish the same command name is an error.
-func publishComponentCommands(repoRoot, home string, d distro, ledger map[string]string, ledgerPath string) (map[string][]string, bool, error) {
-	if err := checkCommandOwners(repoRoot, home, d); err != nil {
+func publishComponentCommands(repoRoot, home string, d distro, personal personalPolicy, ledger map[string]string, ledgerPath string) (map[string][]string, bool, error) {
+	if err := checkCommandOwners(repoRoot, home, d, personal); err != nil {
 		return nil, false, err
 	}
 	owned := map[string][]string{}
@@ -501,7 +539,15 @@ func publishComponentCommands(repoRoot, home string, d distro, ledger map[string
 	return owned, ok, nil
 }
 
-func checkCommandOwners(repoRoot, home string, selected distro) error {
+// localPersonal is the personal layer a command that is not a sync publishes against: the configured one, or none when it cannot resolve.
+func localPersonal(home, repoRoot string) personalPolicy {
+	p, _ := resolvePersonal(home, repoRoot, false)
+	return p
+}
+
+// checkCommandOwners checks that every command name has one owner across global/commands, personal, and packages.
+// personal is the layer this run publishes, so --no-overlay leaves personal commands out of the claims.
+func checkCommandOwners(repoRoot, home string, selected distro, personal personalPolicy) error {
 	d, lk, err := registeredPins(repoRoot, home)
 	if err != nil {
 		return err
@@ -519,13 +565,13 @@ func checkCommandOwners(repoRoot, home string, selected distro) error {
 	if err != nil {
 		return err
 	}
-	return checkResolvedCommandOwners(repoRoot, d, state)
-}
-
-func checkResolvedCommandOwners(repoRoot string, d distro, state stateFile) error {
-	globals, err := globalCommandNames(repoRoot)
+	cmds, err := policyCommands(repoRoot, personal)
 	if err != nil {
 		return err
+	}
+	globals := make([]string, 0, len(cmds))
+	for _, c := range cmds {
+		globals = append(globals, c.name)
 	}
 	return checkCommandClaims(globals, d, state, func(name string) string { return name })
 }
@@ -1006,12 +1052,15 @@ func readLedger(path string) (map[string]string, error) {
 	return ledger, nil
 }
 
+// ledgerWrite writes published.json. Tests replace it to interrupt a run between writes.
+var ledgerWrite = writeAtomic
+
 func writeLedger(path string, ledger map[string]string) error {
 	b, err := json.MarshalIndent(ledger, "", "  ")
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, string(b)+"\n")
+	return ledgerWrite(path, string(b)+"\n")
 }
 
 func backupPath(dest, root string) string {
@@ -1650,6 +1699,12 @@ func commitPublish(dest, text, body string, ledger map[string]string, ledgerFile
 }
 
 func publish(payload, dest string, ledger map[string]string, ledgerFile string, allowPrompt bool, backupRoot string) (bool, error) {
+	return publishThen(payload, dest, ledger, ledgerFile, allowPrompt, backupRoot, nil)
+}
+
+// publishThen is publish with a ledger change that lands in the same published.json write as dest's digest,
+// applied only after dest was written.
+func publishThen(payload, dest string, ledger map[string]string, ledgerFile string, allowPrompt bool, backupRoot string, then func(map[string]string)) (bool, error) {
 	var existing string
 	exists, symlink := false, false
 	info, err := os.Lstat(dest)
@@ -1693,6 +1748,9 @@ func publish(payload, dest string, ledger map[string]string, ledgerFile string, 
 		return false, err
 	}
 	ledger[dest] = digest(payload)
+	if then != nil {
+		then(ledger)
+	}
 	if err := writeLedger(ledgerFile, ledger); err != nil {
 		return false, err
 	}

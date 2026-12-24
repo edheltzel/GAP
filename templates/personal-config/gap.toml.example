@@ -1,0 +1,8 @@
+# Keys for ~/.config/gap/gap.toml. gap policy init prints this file and never writes gap.toml.
+# Merge the lines you want by hand.
+
+# [policy]
+# Publish a personal policy folder other than ~/.config/gap/policy:
+# overlay = "~/.config/gap/policy"
+# Keep your personal files but publish core only:
+# overlay = false
