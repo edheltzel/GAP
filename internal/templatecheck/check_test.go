@@ -104,7 +104,7 @@ func TestReviewRowValuesAreClosed(t *testing.T) {
 	if r, err := Check(dir); err != nil || !strings.Contains(strings.Join(r.Problems, "\n"), "morgan") {
 		t.Fatalf("a review reviewer outside words.txt passed: %v %+v", err, r)
 	}
-	for _, bad := range []string{"\tmorgan..def5678\t2026-12-24", "\tabc1234..def5678\tlast week"} {
+	for _, bad := range []string{"\tmorgan..def5678\t2026-12-24", "\tabc1234..def5678\tlast week", "\tabc1234..abc1234\t2026-12-24", "\tabc1234..abc1234567\t2026-12-24"} {
 		if _, err := ParseManifest("kind\tfields\nreview\tr\tf\t" + strings.Repeat("a", 64) + bad + "\n"); err == nil {
 			t.Errorf("review %q parsed", bad)
 		}

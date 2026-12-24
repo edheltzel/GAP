@@ -116,6 +116,9 @@ func ParseManifest(text string) (*Manifest, error) {
 			if !commitRange.MatchString(r.Fields["commits"]) || !isoDate.MatchString(r.Fields["date"]) {
 				return nil, fmt.Errorf("MANIFEST.tsv:%d: review commits must be <rev>..<rev> in hex and date YYYY-MM-DD", n)
 			}
+			if from, to, _ := strings.Cut(r.Fields["commits"], ".."); strings.HasPrefix(from, to) || strings.HasPrefix(to, from) {
+				return nil, fmt.Errorf("MANIFEST.tsv:%d: review commits %s is an empty range", n, r.Fields["commits"])
+			}
 			m.Reviews = append(m.Reviews, r)
 		}
 		m.Rows = append(m.Rows, r)
