@@ -786,3 +786,21 @@ func TestLocalCommandKeyMergesOnlyConfirmedPairs(t *testing.T) {
 		t.Fatalf("the probe left files behind: %v", entries)
 	}
 }
+
+// The alias probe uses the literal command names, so long names and names with pattern characters are probed
+// exactly as they would be published.
+func TestProbeAliasUsesLiteralNames(t *testing.T) {
+	dir := t.TempDir()
+	if !probeAlias(dir, "guide.md", "Guide.md") {
+		t.Skip("this volume is case-sensitive")
+	}
+	long := strings.Repeat("a", 237) + ".md"
+	for a, b := range map[string]string{long: strings.ToUpper(long[:237]) + ".md", "guide*.md": "Guide*.md"} {
+		if !probeAlias(dir, a, b) {
+			t.Errorf("%q and %q alias here, but the probe missed it", a[:min(len(a), 20)], b[:min(len(b), 20)])
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("the probe left files behind: %v", entries)
+	}
+}

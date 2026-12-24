@@ -126,20 +126,23 @@ func localCommandNameKey(home string) func(string) string {
 	}
 }
 
-// probeAlias reports whether dir resolves name b to the file named a.
+// probeAlias reports whether dir resolves name b to the file named a. It creates a under its literal name in a
+// short temp folder inside dir, so the probe has the same naming rules and length limit as a real command.
 func probeAlias(dir, a, b string) bool {
-	f, err := os.CreateTemp(dir, ".gap-case-probe-*-"+a)
+	tmp, err := os.MkdirTemp(dir, ".gap-case-probe-")
 	if err != nil {
 		return false
 	}
-	path := f.Name()
+	defer os.RemoveAll(tmp)
+	f, err := os.OpenFile(filepath.Join(tmp, a), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return false
+	}
 	f.Close()
-	defer os.Remove(path)
-	other := strings.TrimSuffix(path, a) + b
-	x, err := os.Lstat(path)
+	x, err := os.Lstat(filepath.Join(tmp, a))
 	if err != nil {
 		return false
 	}
-	y, err := os.Lstat(other)
+	y, err := os.Lstat(filepath.Join(tmp, b))
 	return err == nil && os.SameFile(x, y)
 }
