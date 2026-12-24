@@ -112,6 +112,9 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/v.md.example": "edit $HOME/private-config\n",
 		"policy/docs/w.md.example": "``<demo-widget>`\n",
 		"policy/docs/x.md.example": "ssh privatebox\n",
+		"policy/docs/z.md.example": ">/Users/root/private\n",
+		"gap.toml.example     ":    "keys = \"\"\"private\"\"\"\n",
+		"gap.toml.example      ":   "owner = \"\"\"private\"\"\"\n",
 	} {
 		if p := Scan(name, text); len(p) == 0 {
 			t.Errorf("%s: %q passed", name, text)

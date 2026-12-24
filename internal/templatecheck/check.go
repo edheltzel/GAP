@@ -56,6 +56,8 @@ type Manifest struct {
 var (
 	hex64       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	ledgerID    = regexp.MustCompile(`^tpl\.[A-Za-z0-9._-]+$`)
+	commitRange = regexp.MustCompile(`^[0-9a-f]{7,40}\.\.[0-9a-f]{7,40}$`)
+	isoDate     = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 	provenanceV = regexp.MustCompile(`^[0-9a-f]{7,40}:([^:]+):[0-9]+(?:-[0-9]+)?$`)
 )
 
@@ -101,6 +103,9 @@ func ParseManifest(text string) (*Manifest, error) {
 		case "review":
 			if !hex64.MatchString(r.Fields["tree_sha256"]) {
 				return nil, fmt.Errorf("MANIFEST.tsv:%d: review tree_sha256 must be 64 lowercase hex characters", n)
+			}
+			if !commitRange.MatchString(r.Fields["commits"]) || !isoDate.MatchString(r.Fields["date"]) {
+				return nil, fmt.Errorf("MANIFEST.tsv:%d: review commits must be <rev>..<rev> in hex and date YYYY-MM-DD", n)
 			}
 			m.Reviews = append(m.Reviews, r)
 		}
@@ -262,13 +267,13 @@ func ScanManifest(m *Manifest) []string {
 	for _, row := range m.Rows {
 		for _, col := range columns[row.Kind] {
 			value := row.Fields[col]
-			if col == "sha256" || col == "tree_sha256" || col == "ledger_id" && value == derivedLedgerID(row.Fields["path"]) {
+			if col == "sha256" || col == "tree_sha256" || col == "commits" || col == "ledger_id" && value == derivedLedgerID(row.Fields["path"]) {
 				continue
 			}
 			if p := provenanceV.FindStringSubmatch(value); col == "provenance" && p != nil {
 				value = p[1]
 			}
-			out = append(out, scan(fmt.Sprintf("MANIFEST.tsv:%d %s", row.Line, col), value, row.Kind != "review")...)
+			out = append(out, Scan(fmt.Sprintf("MANIFEST.tsv:%d %s", row.Line, col), value)...)
 		}
 	}
 	return out
@@ -410,6 +415,8 @@ func isDigits(s string) bool {
 	return strings.Trim(s, "0123456789") == ""
 }
 
+var placeholderEnd = regexp.MustCompile(`<[a-z]+(?:[- ][a-z]+)*>$`)
+
 var homeVar = regexp.MustCompile(`\$\{?(HOME|USER|USERPROFILE|LOGNAME)\b`)
 
 func isWordByte(b byte) bool {
@@ -426,10 +433,10 @@ var (
 	hostPattern    = regexp.MustCompile(`(?i)\b((?:[a-z0-9-]+\.)+[a-z]{2,24})\b`)
 	ipv4Pattern    = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`)
 	ipv6Token      = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
-	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z0-9_-]*["']?\s*[:=]\s*["']?([^\s"']+)`)
-	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z0-9_-]*["']?\s*[:=]\s*["']?([A-Za-z0-9_.-]+)`)
+	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z0-9_-]*["']*\s*[:=]\s*["']*([^\s"']+)`)
+	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z0-9_-]*["']*\s*[:=]\s*["']*([A-Za-z0-9_.-]+)`)
 	accountWord    = regexp.MustCompile(`(?i)\b[a-z0-9]+[_.](account|user|username|handle|login)\b|\b(account|user|username|handle|login)[_.][a-z0-9]+\b`)
-	absPath        = regexp.MustCompile(`(^|[^A-Za-z0-9._~/>)-])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
+	absPath        = regexp.MustCompile(`(^|[^A-Za-z0-9._~/)-])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
 	tokenSplit     = regexp.MustCompile(`[^A-Za-z0-9+=_-]+`)
 	placeholder    = regexp.MustCompile(`^<[^<>]+>$`)
 	hexRun         = regexp.MustCompile(`(?i)\b[0-9a-f]{32,}\b`)
@@ -454,17 +461,11 @@ func entropy(s string) float64 {
 // email, hostname, IP address, absolute or home path, secret assignment, account or handle, long
 // high-entropy string, or long hex string. Placeholders such as <owner> stand in for values.
 func Scan(name, text string) []string {
-	return scan(name, text, true)
-}
-
-func scan(name, text string, closed bool) []string {
 	var out []string
 	add := func(kind, match string) { out = append(out, fmt.Sprintf("%s: %s %q", name, kind, match)) }
-	if closed {
-		for _, w := range wordToken.FindAllString(text, -1) {
-			if !isDigits(w) && !slices.Contains(vocabulary, strings.ToLower(w)) {
-				add("word not in internal/templatecheck/words.txt", w)
-			}
+	for _, w := range wordToken.FindAllString(text, -1) {
+		if !isDigits(w) && !slices.Contains(vocabulary, strings.ToLower(w)) {
+			add("word not in internal/templatecheck/words.txt", w)
 		}
 	}
 	if isMarkdownName(name) && strings.Contains(text, "``") {
@@ -519,8 +520,11 @@ func scan(name, text string, closed bool) []string {
 			add("IP address", tok)
 		}
 	}
-	for _, p := range absPath.FindAllStringSubmatch(rest, -1) {
-		if path := p[2]; !strings.HasPrefix(path, "~/.config/gap/") && path != "~/.config/gap" || strings.Contains(path, "..") {
+	for _, p := range absPath.FindAllStringSubmatchIndex(rest, -1) {
+		if placeholderEnd.MatchString(rest[:p[4]]) {
+			continue
+		}
+		if path := rest[p[4]:p[5]]; !strings.HasPrefix(path, "~/.config/gap/") && path != "~/.config/gap" || strings.Contains(path, "..") {
 			add("absolute or home path", path)
 		}
 	}

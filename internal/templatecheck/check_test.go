@@ -56,7 +56,7 @@ func TestValidManifestPasses(t *testing.T) {
 	if r.Reviewed {
 		t.Fatal("reviewed with no review row")
 	}
-	writeFile(t, filepath.Join(dir, "MANIFEST.tsv"), readFile(t, filepath.Join(dir, "MANIFEST.tsv"))+"review\tmodel-x\tfamily-y\t"+r.Tree+"\tabc1234..def5678\t2026-12-23\n")
+	writeFile(t, filepath.Join(dir, "MANIFEST.tsv"), readFile(t, filepath.Join(dir, "MANIFEST.tsv"))+"review\tmodel\tfamily\t"+r.Tree+"\tabc1234..def5678\t2026-12-23\n")
 	if r, err = Check(dir); err != nil || !r.Reviewed || len(r.Problems) != 0 {
 		t.Fatalf("review row not accepted: %v %+v", err, r)
 	}
@@ -96,6 +96,18 @@ func TestPrivateValuesFail(t *testing.T) {
 				t.Fatalf("%q passed the scan", text)
 			}
 		})
+	}
+}
+
+func TestReviewRowValuesAreClosed(t *testing.T) {
+	dir := starter(t, map[string]string{"policy/AGENTS.md.example": "ok\n"}, "review\tmorgan\tfamily\t"+strings.Repeat("a", 64)+"\tabc1234..def5678\t2026-12-24\n")
+	if r, err := Check(dir); err != nil || !strings.Contains(strings.Join(r.Problems, "\n"), "morgan") {
+		t.Fatalf("a review reviewer outside words.txt passed: %v %+v", err, r)
+	}
+	for _, bad := range []string{"\tmorgan..def5678\t2026-12-24", "\tabc1234..def5678\tlast week"} {
+		if _, err := ParseManifest("kind\tfields\nreview\tr\tf\t" + strings.Repeat("a", 64) + bad + "\n"); err == nil {
+			t.Errorf("review %q parsed", bad)
+		}
 	}
 }
 

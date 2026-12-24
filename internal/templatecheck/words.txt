@@ -58,6 +58,7 @@ change
 changed
 changelog
 check
+checked
 checker
 checkout
 choice
@@ -364,6 +365,7 @@ real
 reason
 rebuild
 record
+recording
 recoverable
 refresh
 refused
@@ -422,6 +424,7 @@ slug
 small
 smallest
 smell
+so
 something
 source
 sources
@@ -518,6 +521,7 @@ wait
 waiting
 want
 was
+way
 we
 were
 what

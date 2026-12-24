@@ -47,7 +47,7 @@ func gateClone(t *testing.T) string {
 	head := strings.TrimSpace(gitRun(t, clone, "rev-parse", "--short", "HEAD"))
 	manifest := filepath.Join(clone, Dir, "MANIFEST.tsv")
 	text := regexp.MustCompile(`(?m)^review\t.*\n`).ReplaceAllString(readFile(t, manifest), "")
-	writeFile(t, manifest, text+"review\tgate-test\ttest family\t"+tree+"\t0297479c.."+head+"\t2026-12-23\n")
+	writeFile(t, manifest, text+"review\tmodel\tfamily\t"+tree+"\t0297479c.."+head+"\t2026-12-23\n")
 	syncLedgerDigest(t, clone, "tpl.personal-config.MANIFEST.tsv", readFile(t, manifest))
 	commitAll(t, clone, "attest")
 	return clone
@@ -563,7 +563,7 @@ func TestHistoryScanSeesANonFolderTemplatesEntry(t *testing.T) {
 
 func TestAttestedAllowsOnlyAttestationFields(t *testing.T) {
 	reviewed := "kind\tfields\nfile\ta.example\t" + strings.Repeat("a", 64) + "\ttpl.t1\tnew\tpending\n"
-	ok := "kind\tfields\nfile\ta.example\t" + strings.Repeat("a", 64) + "\ttpl.t1\tnew\tmodel-x\nreview\tm\tf\t" + strings.Repeat("b", 64) + "\tx..y\t2026-12-23\n"
+	ok := "kind\tfields\nfile\ta.example\t" + strings.Repeat("a", 64) + "\ttpl.t1\tnew\tmodel-x\nreview\tmodel\tfamily\t" + strings.Repeat("b", 64) + "\tabc1234..def5678\t2026-12-23\n"
 	bad := strings.Replace(ok, "\ttpl.t1\t", "\ttpl.t2\t", 1)
 	parse := func(s string) *Manifest {
 		m, err := ParseManifest(s)
