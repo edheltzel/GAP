@@ -497,6 +497,33 @@ var dottedToken = regexp.MustCompile(`[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+`)
 
 var dottedNumber = regexp.MustCompile(`[0-9]\.[0-9]`)
 
+func nextSlash(s string, k int) int {
+	if i := strings.IndexByte(s[k+1:], '/'); i >= 0 {
+		return k + 1 + i
+	}
+	return -1
+}
+
+// relativeSlash reports whether the slash at k separates parts of a relative path: it follows a name
+// character, a <placeholder>, the ~ of ~/.config/gap, or the starter's own $(git rev-parse --git-common-dir).
+// Any other slash would start an absolute path, which the starter never holds.
+func relativeSlash(s string, k int) bool {
+	if k == 0 {
+		return false
+	}
+	switch c := s[k-1]; {
+	case isWordByte(c) || c == '.' || c == '-':
+		return true
+	case c == '~':
+		return strings.HasPrefix(s[k-1:], "~/.config/gap")
+	case c == '>':
+		return placeholderEnd.MatchString(s[:k])
+	case c == ')':
+		return strings.HasSuffix(s[:k], "`$(git rev-parse --git-common-dir)") && strings.HasPrefix(s[k:], "/info/exclude")
+	}
+	return false
+}
+
 // plainPath is a run of plain /name segments with an optional closing slash and closing punctuation.
 var plainPath = regexp.MustCompile(`^(/[A-Za-z0-9][A-Za-z0-9._-]*)*/?[.,:]?$`)
 
@@ -618,6 +645,11 @@ func Scan(name, text string) []string {
 	for _, tok := range ipv6Token.FindAllString(rest, -1) {
 		if trimmed := strings.Trim(tok, "."); strings.Count(trimmed, ":") >= 2 && (net.ParseIP(trimmed) != nil || net.ParseIP(strings.TrimSuffix(trimmed, ":")) != nil) {
 			add("IP address", tok)
+		}
+	}
+	for k := strings.IndexByte(rest, '/'); k >= 0; k = nextSlash(rest, k) {
+		if !relativeSlash(rest, k) {
+			add("slash that starts an absolute path", rest[max(0, k-8):min(len(rest), k+16)])
 		}
 	}
 	for _, p := range absPath.FindAllStringSubmatchIndex(rest, -1) {
