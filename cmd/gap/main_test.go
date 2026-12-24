@@ -32,13 +32,15 @@ func writeTldrPackage(t *testing.T, repo string) {
 
 func writeFindPackage(t *testing.T, repo string) {
 	t.Helper()
-	sources, err := filepath.Glob(filepath.Join("..", "..", "internal", "find", "*.go"))
-	if err != nil || len(sources) == 0 {
-		t.Fatalf("internal/find sources: %v", err)
-	}
-	for _, src := range sources {
-		if !strings.HasSuffix(src, "_test.go") {
-			write(t, filepath.Join(repo, "internal", "find", filepath.Base(src)), readString(t, src))
+	for _, pkg := range []string{"find", "tomlsubset"} {
+		sources, err := filepath.Glob(filepath.Join("..", "..", "internal", pkg, "*.go"))
+		if err != nil || len(sources) == 0 {
+			t.Fatalf("internal/%s sources: %v", pkg, err)
+		}
+		for _, src := range sources {
+			if !strings.HasSuffix(src, "_test.go") {
+				write(t, filepath.Join(repo, "internal", pkg, filepath.Base(src)), readString(t, src))
+			}
 		}
 	}
 }
