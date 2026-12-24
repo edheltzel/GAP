@@ -29,6 +29,7 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 		return err
 	}
 	selected := map[string]component{}
+	var personalNames map[string]bool
 	touchLedger := false
 	checkClaims := false
 	touchState := false
@@ -303,7 +304,15 @@ func (a gapReadApp) planSelected(ctx context.Context, plan *gapMutationPlan, scr
 				if e != nil {
 					return e
 				}
+				if personalNames == nil {
+					if personalNames, e = activePersonalCommands(p.Home, p.Source); e != nil {
+						return e
+					}
+				}
 				for j, path := range commandDests(p.Home, filepath.Base(rel)) {
+					if ledger[ledgerPersonalCommand+path] != "" || personalNames[filepath.Base(rel)] {
+						return &axiError{Code: codeInteraction, Message: "A package command has the same name as a personal command; resolve it with a local gap sync."}
+					}
 					if e = changes.publish(ctx, p, ledger, path, string(b), fmt.Sprintf("%s:command:%d:%d", id, i, j)); e != nil {
 						return e
 					}
@@ -464,6 +473,26 @@ func (c *gapChanges) projectAdd(ctx context.Context, p gapProject, item componen
 	}
 	return candidate, c.file(ctx, id+":project config", p.Root, projectConfigFile(p.Root), project, true)
 }
+
+// activePersonalCommands names the personal commands the configured personal layer would publish.
+func activePersonalCommands(home, source string) (map[string]bool, error) {
+	names := map[string]bool{}
+	personal, err := resolvePersonal(home, source, false)
+	if err != nil {
+		return nil, &axiError{Code: codeInteraction, Message: "The personal policy needs local approval: " + err.Error()}
+	}
+	cmds, err := policyCommands(source, personal)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range cmds {
+		if c.owner == "personal" {
+			names[c.name] = true
+		}
+	}
+	return names, nil
+}
+
 func (c *gapChanges) publish(ctx context.Context, p gapProject, ledger map[string]string, path, text, label string) error {
 	old, e := gapLocalBytes(p.Home, path)
 	if e != nil && !os.IsNotExist(e) {
@@ -499,9 +528,10 @@ func (c *gapChanges) policy(ctx context.Context, p gapProject, ledger map[string
 	if err != nil {
 		return err
 	}
-	if personal.enabled() {
-		ledger[ledgerPersonalSource] = personal.dir
-	} else {
+	if personal.enabled() && ledger[ledgerPersonalSource] != personal.dir {
+		return &axiError{Code: codeInteraction, Message: "A new personal policy source is recorded only by a local gap sync; run gap sync once, then apply again."}
+	}
+	if !personal.enabled() {
 		delete(ledger, ledgerPersonalSource)
 	}
 	body := policy.body
