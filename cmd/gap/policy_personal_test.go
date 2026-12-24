@@ -296,3 +296,16 @@ func TestPersonalReadsAreBoundedAndNonblocking(t *testing.T) {
 		}
 	})
 }
+
+// An empty personal entry still turns the personal layer on, so its commands stay tracked.
+func TestEmptyPersonalEntryKeepsTheLayerOn(t *testing.T) {
+	f := newPersonalFixture(t)
+	write(t, filepath.Join(f.personalDir(), "AGENTS.md"), "")
+	p, err := resolvePersonal(f.home, f.repo, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.enabled() {
+		t.Fatal("an empty personal AGENTS.md turned the personal layer off")
+	}
+}

@@ -287,6 +287,9 @@ func readPersonalFile(path, repoRoot string) ([]byte, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("personal file %s: %w (the limit is 2 MiB)", path, err)
 	}
+	if err == nil && b == nil {
+		b = []byte{}
+	}
 	return b, err
 }
 
