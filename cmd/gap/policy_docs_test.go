@@ -11,11 +11,11 @@ const approvedSetupBlock = "```bash\ngap policy init --dry-run   # list what it 
 
 var (
 	fenceLine    = regexp.MustCompile("(?m)^ {0,3}(```|~~~)")
-	indentedCode = regexp.MustCompile("(?m)^( {4,}|\t)[ \t]*\\S")
+	indentedCode = regexp.MustCompile("(?m)^[ \t]+\\S")
 )
 
 // setupDocProblems lists every code block in a setup doc other than the approved one: the manual fallback is
-// written steps, so a fence of either kind or an indented code block with anything else fails.
+// written steps, so a fence of either kind, or any line that starts with whitespace, fails.
 func setupDocProblems(text string, approved string) []string {
 	var out []string
 	rest := text
@@ -64,6 +64,8 @@ func TestSetupDocProblemsCatchesEveryCodeForm(t *testing.T) {
 		"indented code":        "steps:\n\n    cp -R x y\n",
 		"five-space code":      "steps:\n\n     echo extra\n",
 		"tab and spaces code":  "steps:\n\n\t  echo extra\n",
+		"space then tab code":  "steps:\n\n \techo extra\n",
+		"two-space line":       "steps:\n\n  echo extra\n",
 		"second approved copy": approvedSetupBlock + approvedSetupBlock,
 		"edited approved":      strings.Replace(approvedSetupBlock, "--dry-run", "--dry-run; rm -rf x", 1),
 	} {
