@@ -465,6 +465,11 @@ func publishCommandsWithProgress(repoRoot, home string, personal personalPolicy,
 				if err := writeLedger(ledgerPath, ledger); err != nil {
 					return false, err
 				}
+			case wrote && ledger[ledgerPersonalCommand+dest] != "":
+				delete(ledger, ledgerPersonalCommand+dest)
+				if err := writeLedger(ledgerPath, ledger); err != nil {
+					return false, err
+				}
 			case !wrote:
 				ok = false
 				if personalOnly && ledger[dest] != digest(string(c.body)) {

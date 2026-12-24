@@ -454,3 +454,34 @@ func TestPolicyOptOutNeverListsAnOverlayFile(t *testing.T) {
 		t.Fatalf("the list names the overlay source as a copy to delete:\n%s", out)
 	}
 }
+
+// A personal command that core starts to publish loses its personal record in the same write, so MCP apply
+// is not blocked by a stale personal key.
+func TestPolicyCommandPromotedToCoreDropsPersonalKey(t *testing.T) {
+	home, repo := policySyncFixture(t)
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(personal, "commands", "mine.md"), "my command\n")
+	if code := syncPolicy(t); code != 0 {
+		t.Fatalf("personal sync exit %d", code)
+	}
+	write(t, filepath.Join(repo, "global", "commands", "mine.md"), "my command\n")
+	commitPolicyRepo(t, repo)
+	for _, args := range [][]string{{"--no-overlay"}, {"--no-overlay"}} {
+		if code := syncPolicy(t, args...); code != 0 {
+			t.Fatalf("core sync exit %d", code)
+		}
+	}
+	ledger, err := readLedger(filepath.Join(home, ".gap", "published.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dest := range commandDests(home, "mine.md") {
+		if _, ok := ledger[ledgerPersonalCommand+dest]; ok {
+			t.Errorf("published.json still marks %s personal after core published it", dest)
+		}
+		if ledger[dest] != digest("my command\n") {
+			t.Errorf("published.json lost the core digest for %s", dest)
+		}
+	}
+}
