@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -199,6 +201,9 @@ func searchMatchesAt(root, query string) ([]catalogEntry, map[string]bool, error
 	if err != nil {
 		return nil, nil, err
 	}
+	if entries, err = withUserCatalog(entries); err != nil {
+		return nil, nil, err
+	}
 	d, err := readDistro(root)
 	if err != nil {
 		return nil, nil, err
@@ -208,6 +213,38 @@ func searchMatchesAt(root, query string) ([]catalogEntry, map[string]bool, error
 		distroIDs[id] = true
 	}
 	return searchCatalog(entries, query), distroIDs, nil
+}
+
+// withUserCatalog adds ~/.config/gap/catalog.toml to the checkout catalog. An id both define is refused.
+func withUserCatalog(entries []catalogEntry) ([]catalogEntry, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return entries, nil
+	}
+	path := filepath.Join(userConfigDir(home), "catalog.toml")
+	b, err := readRegular(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return entries, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	mine, err := parseCatalog(string(b))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		seen[e.ID] = true
+	}
+	for _, e := range mine {
+		if seen[e.ID] {
+			return nil, fmt.Errorf("%s: %s is already in the GAP catalog; pick another id", path, e.ID)
+		}
+		entries = append(entries, e)
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
+	return entries, nil
 }
 
 func searchTo(stdout, stderr io.Writer, query string) int {
