@@ -507,6 +507,13 @@ var dottedToken = regexp.MustCompile(`[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+`)
 
 var dottedNumber = regexp.MustCompile(`[0-9]\.[0-9]`)
 
+func nextColon(s string, k int) int {
+	if i := strings.IndexByte(s[k+1:], ':'); i >= 0 {
+		return k + 1 + i
+	}
+	return -1
+}
+
 func nextSlash(s string, k int) int {
 	if i := strings.IndexByte(s[k+1:], '/'); i >= 0 {
 		return k + 1 + i
@@ -626,6 +633,11 @@ func Scan(name, text string) []string {
 	}
 	for _, e := range encodingPattern.FindAllString(text, -1) {
 		add("encoding a renderer would decode (no HTML entity, backslash or %XX code)", e)
+	}
+	for i := strings.IndexByte(text, ':'); i >= 0; i = nextColon(text, i) {
+		if rest := text[i+1:]; rest != "" && !strings.ContainsRune(" \t\n`\"')]*", rune(rest[0])) && placeholderTag.FindString(rest) == "" {
+			add("colon followed by more than a space, closing markup or a <placeholder> (a URL scheme?)", text[max(0, i-8):min(len(text), i+8)])
+		}
 	}
 	for _, u := range urlTokens(text) {
 		add("URL (the starter holds no URLs)", u)
