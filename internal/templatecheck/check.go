@@ -406,7 +406,8 @@ func structureProblems(name, text string) []string {
 	return out
 }
 
-// lineCodeSpans pairs backticks in order within each line. A line with an odd number of backticks pairs none,
+// lineCodeSpans pairs backticks in order within each line. A pair that holds a | is not a span, since a table
+// cell boundary splits it. A line with an odd number of backticks pairs none,
 // and Scan fails it, so a span can never open on one line and close on another.
 func lineCodeSpans(text string) [][]int {
 	var spans [][]int
@@ -420,7 +421,9 @@ func lineCodeSpans(text string) [][]int {
 		}
 		if len(ticks)%2 == 0 {
 			for k := 0; k < len(ticks); k += 2 {
-				spans = append(spans, []int{ticks[k], ticks[k+1] + 1})
+				if !strings.Contains(text[ticks[k]:ticks[k+1]], "|") {
+					spans = append(spans, []int{ticks[k], ticks[k+1] + 1})
+				}
 			}
 		}
 		start += len(line)
