@@ -635,8 +635,8 @@ func Scan(name, text string) []string {
 		add("encoding a renderer would decode (no HTML entity, backslash or %XX code)", e)
 	}
 	for i := strings.IndexByte(text, ':'); i >= 0; i = nextColon(text, i) {
-		if rest := text[i+1:]; rest != "" && !strings.ContainsRune(" \t\n`\"')]*", rune(rest[0])) && placeholderTag.FindString(rest) == "" {
-			add("colon followed by more than a space, closing markup or a <placeholder> (a URL scheme?)", text[max(0, i-8):min(len(text), i+8)])
+		if rest := strings.TrimLeft(text[i+1:], "`\"')]*.,;"); rest != "" && !strings.ContainsRune(" \t\n", rune(rest[0])) && placeholderTag.FindString(text[i+1:]) == "" {
+			add("colon followed by more than closing markup and a space, or a <placeholder> (a URL scheme?)", text[max(0, i-8):min(len(text), i+8)])
 		}
 	}
 	for _, u := range urlTokens(text) {

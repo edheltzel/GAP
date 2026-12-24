@@ -127,6 +127,8 @@ func TestReviewEscapesFail(t *testing.T) {
 		"policy/docs/ad.md.example":   "name = mark\n",
 		"policy/docs/ax.md.example":   "| a | a |\n| - | - |\n| ` | <owner> ` |\n",
 		"policy/docs/ay.md.example":   "see gap:! now\n",
+		"policy/docs/ba.md.example":   "See `about:)policy`.\n",
+		"policy/docs/bb.md.example":   "See x:`y`.\n",
 		"policy/docs/az.md.example":   "see `x:-` now\n",
 		"policy/docs/ai.md.example":   "see `$()/Users/owner`\n",
 		"policy/docs/al.md.example":   "Edit `~/.config/gap/policy;/Users/root/private`.\n",
