@@ -646,3 +646,22 @@ func TestPolicyInitDryRunSkipsRecovery(t *testing.T) {
 		t.Fatalf("a dry run recovered the pending ref save: %v", err)
 	}
 }
+
+// Where command destinations ignore case, a personal Core.md and a global core.md are one destination, so sync
+// refuses before writing.
+func TestPolicySyncRefusesCaseFoldedCommandCollision(t *testing.T) {
+	home, _ := policySyncFixture(t)
+	if commandNameKey(home)("Core.md") != commandNameKey(home)("core.md") {
+		t.Skip("command destinations here are case-sensitive")
+	}
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(personal, "commands", "Core.md"), "my core\n")
+	before := policyFiles(t, home)
+	if code := syncPolicy(t); code == 0 {
+		t.Fatal("sync accepted a personal Core.md beside a global core.md")
+	}
+	if after := policyFiles(t, home); !mapsEqual(before, after) {
+		t.Fatal("the refused sync wrote")
+	}
+}
