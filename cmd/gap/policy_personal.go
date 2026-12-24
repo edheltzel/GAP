@@ -204,9 +204,26 @@ func canonicalPath(path string) (string, error) {
 	return filepath.Abs(resolved)
 }
 
-func within(path, root string) bool {
-	rel, err := filepath.Rel(root, path)
-	return err == nil && (rel == "." || filepath.IsLocal(rel))
+// sameDirOrBelow reports whether path, or any folder above it, is the same directory as root. It compares
+// file identity, not spelling, so a case-insensitive volume cannot hide the checkout under another case.
+func sameDirOrBelow(path, root string) bool {
+	rootInfo, err := os.Stat(root)
+	if err != nil {
+		return false
+	}
+	for p := path; ; p = filepath.Dir(p) {
+		if info, err := os.Stat(p); err == nil && os.SameFile(info, rootInfo) {
+			return true
+		}
+		if filepath.Dir(p) == p {
+			return false
+		}
+	}
+}
+
+// inTemplates reports whether any folder in path is named templates, in any case.
+func inTemplates(path string) bool {
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(path), "/"), func(s string) bool { return strings.EqualFold(s, "templates") })
 }
 
 func isolatePersonal(dir, repoRoot string) error {
@@ -214,10 +231,10 @@ func isolatePersonal(dir, repoRoot string) error {
 	if err != nil {
 		return err
 	}
-	if root, err := canonicalPath(repoRoot); err == nil && within(canon, root) {
+	if sameDirOrBelow(canon, repoRoot) {
 		return fmt.Errorf("personal policy %s is inside the GAP checkout %s; copy the starter with gap policy init instead", dir, repoRoot)
 	}
-	if slices.Contains(strings.Split(filepath.ToSlash(canon), "/"), "templates") {
+	if inTemplates(canon) {
 		return fmt.Errorf("personal policy %s is inside a templates folder; copy the starter with gap policy init instead", dir)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "MANIFEST.tsv")); err == nil {
@@ -232,8 +249,8 @@ func readPersonalFile(path, repoRoot string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if root, err := canonicalPath(repoRoot); err == nil && within(canon, root) {
-		return nil, fmt.Errorf("personal file %s resolves inside the GAP checkout %s; personal files must be your own copies", path, repoRoot)
+	if sameDirOrBelow(canon, repoRoot) || inTemplates(canon) {
+		return nil, fmt.Errorf("personal file %s resolves inside the GAP checkout or a templates folder %s; personal files must be your own copies", path, repoRoot)
 	}
 	return readRegular(path)
 }

@@ -212,3 +212,51 @@ func TestPolicyCommandsDedupe(t *testing.T) {
 		t.Fatalf("err = %v, want a refusal naming shared.md", err)
 	}
 }
+
+// On a case-insensitive volume another spelling of the checkout or of a templates folder is the same
+// directory, so it is refused the same way.
+func TestPersonalIsolationIgnoresCase(t *testing.T) {
+	f := newPersonalFixture(t)
+	f.repo = filepath.Join(t.TempDir(), "checkout")
+	f.docs = filepath.Join(f.repo, "global", "docs", "agents")
+	write(t, filepath.Join(f.repo, "global", "AGENTS.md"), "# Core\n")
+	upper := func(p string) string {
+		return filepath.Join(filepath.Dir(p), strings.ToUpper(filepath.Base(p)))
+	}
+	a, errA := os.Stat(f.repo)
+	b, errB := os.Stat(upper(f.repo))
+	if errA != nil || errB != nil || !os.SameFile(a, b) || upper(f.repo) == f.repo {
+		t.Skip("this volume is case-sensitive")
+	}
+	write(t, filepath.Join(f.repo, "templates", "personal-config", "policy", "AGENTS.md"), "inert example\n")
+	outside := filepath.Join(t.TempDir(), "templates", "mine")
+	write(t, filepath.Join(outside, "AGENTS.md"), "mine\n")
+	for name, dir := range map[string]string{
+		"checkout spelled in capitals":  filepath.Join(upper(f.repo), "global"),
+		"templates spelled in capitals": filepath.Join(upper(f.repo), "TEMPLATES", "personal-config", "policy"),
+		"a TEMPLATES folder elsewhere":  filepath.Join(filepath.Dir(filepath.Dir(outside)), "TEMPLATES", "mine"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			write(t, userConfigFile(f.home), "[policy]\noverlay = \""+dir+"\"\n")
+			if _, err := f.build(t, false); err == nil {
+				t.Fatalf("overlay %s was accepted", dir)
+			}
+		})
+	}
+	link := filepath.Join(f.home, ".config", "gap", "policy")
+	write(t, filepath.Join(link, "AGENTS.md"), "## Mine\n")
+	if err := os.MkdirAll(filepath.Join(link, "commands"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(upper(f.repo), "global", "AGENTS.md"), filepath.Join(link, "commands", "core.md")); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(userConfigFile(f.home))
+	p, err := resolvePersonal(f.home, f.repo, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := policyCommands(f.repo, p); err == nil {
+		t.Fatal("a personal command linked into the checkout under another spelling was read")
+	}
+}
