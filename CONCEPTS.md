@@ -33,6 +33,21 @@ Rules you or your organization set for the work, such as who must approve a rele
 ### GAP
 Global Agent Policies: the shared agent policy for coding agents. A nearer project policy wins on that project's local contracts. GAP is edited in one place and published outward. It is not a Stow package, and it is not a second full copy pasted into the home directory.
 
+### Core policy
+The neutral duties every GAP user shares, in `global/AGENTS.md` and `global/docs/agents/`. It names no person, harness, model, provider or tool choice. It is not your personal rules.
+
+### Personal config
+Your own GAP rules and settings, in `~/.config/gap/` on your machine. `gap sync` publishes `~/.config/gap/policy/AGENTS.md` after the core policy. GAP never uploads or fetches it. It is not part of the GAP checkout.
+
+### Repo config
+What builds GAP itself: the `gap` code, its docs, the site and the starter template. It is never published as policy.
+
+### Personal fragment
+The part of the GAP block that holds your personal policy, between `<!-- gap:personal:begin -->` and `<!-- gap:personal:end -->`. It is written only when you have a personal config. The project's `AGENTS.md` still wins over it.
+
+### Starter template
+The inert example files in `templates/personal-config/` that `gap policy init` copies into `~/.config/gap/`. They are data, not instructions, and `gap sync` never reads them.
+
 ### Depth note
 A longer explanation linked from the GAP policy. It is not the policy contract.
 

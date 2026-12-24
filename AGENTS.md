@@ -28,7 +28,7 @@ After a shared markdown change is merged and pulled, run `gap sync`. The merge g
 
 ## Edit
 
-- Change a shared rule in `global/`, then sync. Do not paste the rule into a harness home by hand.
+- Change a shared rule in `global/`, then sync. Do not paste the rule into a harness home by hand. A rule that is one person's choice goes in that person's `~/.config/gap/policy/`, never in `global/`.
 - Add a harness destination in `cmd/gap/harness.go` only when that harness actually loads the path. Sync writes that payload. If nothing reads it, the copy is dead.
 - A package describes itself with a `gap-utility.toml` in its own repo; a user adds one with `gap add` into `~/.config/gap/`, never into this repo's `gap.toml`. Contract: [Publish a package](README.md#publish-a-package).
 - Skill source lives in its component repo, not here. Change a `do-*` skill in Do-Skills, then move the pin with `gap update do-skills` and commit `gap.lock`. Installation selection is in [Manage skills](README.md#manage-skills).
@@ -41,5 +41,6 @@ After a shared markdown change is merged and pulled, run `gap sync`. The merge g
 - `cmd/gap/AGENTS.md`: how `gap sync` publishes, installs, migrates, and checks drift. Parent keeps the destination list and the publish limits in Publish.
 - `docs/plans/AGENTS.md`: plans, requirements, and handoffs.
 - `site/AGENTS.md`: the website (landing page and docs, Nimbus on Astro) and its Cloudflare Pages deploy. Node tooling stays inside `site/`.
+- `templates/AGENTS.md`: the starter personal config `gap policy init` copies. Its files are inert data, never policy, and pass `scripts/template-privacy.sh` before any push.
 
-Not indexed as DOX children: `global/AGENTS.md` (published policy), `docs/solutions/` (frontmatter contract stays in Edit), `scripts/` (the installer downloads the release binary; `--source` or `GAP_FROM_SOURCE=1` builds from source instead), `internal/find/` (owned by `cmd/gap/AGENTS.md`, see `find.go`).
+Not indexed as DOX children: `global/AGENTS.md` (published policy), `docs/solutions/` (frontmatter contract stays in Edit), `scripts/` (the installer downloads the release binary; `--source` or `GAP_FROM_SOURCE=1` builds from source instead), `internal/find/` (owned by `cmd/gap/AGENTS.md`, see `find.go`), `internal/templatecheck/` (owned by `cmd/gap/AGENTS.md`, see `policy_personal.go`).
