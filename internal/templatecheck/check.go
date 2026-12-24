@@ -489,6 +489,10 @@ func starterName(name string) bool {
 	return slices.Contains(starterNames, strings.TrimSuffix(name, ".example"))
 }
 
+func isAlnum(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
 func isDigits(s string) bool {
 	return strings.Trim(s, "0123456789") == ""
 }
@@ -504,15 +508,19 @@ func nextSlash(s string, k int) int {
 	return -1
 }
 
-// relativeSlash reports whether the slash at k separates parts of a relative path: it follows a name
-// character, a <placeholder>, the ~ of ~/.config/gap, or the starter's own $(git rev-parse --git-common-dir).
+// relativeSlash reports whether the slash at k separates parts of a relative path: it follows a letter or
+// digit, or a _ - or . that itself follows one, a ./ that starts a relative name, a <placeholder>, the ~ of ~/.config/gap, or the starter's own $(git rev-parse --git-common-dir).
 // Any other slash would start an absolute path, which the starter never holds.
 func relativeSlash(s string, k int) bool {
 	if k == 0 {
 		return false
 	}
 	switch c := s[k-1]; {
-	case isWordByte(c) || c == '.' || c == '-':
+	case c == '.' && (k < 2 || s[k-2] == ' ' || s[k-2] == '`') && k+1 < len(s) && isAlnum(s[k+1]):
+		return true
+	case c == '_' || c == '-' || c == '.':
+		return k >= 2 && isAlnum(s[k-2])
+	case isAlnum(c):
 		return true
 	case c == '~':
 		return strings.HasPrefix(s[k-1:], "~/.config/gap")
