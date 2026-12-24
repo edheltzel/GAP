@@ -190,9 +190,10 @@ func TestRecordGateChecksTheReviewRange(t *testing.T) {
 	if out, ok := record(); !ok {
 		t.Fatalf("an attested candidate failed --record:\n%s", out)
 	}
-	setReviewRange(t, dir, func(start, end string) string { return start + ".." + start })
+	first := strings.Fields(gitRun(t, dir, "rev-list", "--reverse", "0297479c..HEAD", "--", "templates/"))[0]
+	setReviewRange(t, dir, func(start, end string) string { return first[:8] + ".." + end })
 	if out, ok := record(); ok || !strings.Contains(out, "does not cover every template commit") {
-		t.Fatalf("--record passed an empty review range:\n%s", out)
+		t.Fatalf("--record passed a review range that leaves out a template commit:\n%s", out)
 	}
 }
 
@@ -222,7 +223,7 @@ func TestFinalGateBindsReviewToCandidate(t *testing.T) {
 			path := filepath.Join(dir, Dir, "README.md")
 			writeFile(t, path, readFile(t, path)+"\nmore\n")
 		}},
-		"an empty review range": {"does not cover every template commit", func(t *testing.T, dir string) {
+		"an empty review range": {"is an empty range", func(t *testing.T, dir string) {
 			setReviewRange(t, dir, func(start, end string) string { return end + ".." + end })
 		}},
 		"a review range that leaves out the first template commit": {"does not cover every template commit", func(t *testing.T, dir string) {
