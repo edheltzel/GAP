@@ -267,7 +267,7 @@ func ScanManifest(m *Manifest) []string {
 	for _, row := range m.Rows {
 		for _, col := range columns[row.Kind] {
 			value := row.Fields[col]
-			if col == "sha256" || col == "tree_sha256" || col == "commits" || col == "ledger_id" && value == derivedLedgerID(row.Fields["path"]) {
+			if col == "sha256" || col == "tree_sha256" || col == "commits" || col == "date" || col == "ledger_id" && value == derivedLedgerID(row.Fields["path"]) {
 				continue
 			}
 			if p := provenanceV.FindStringSubmatch(value); col == "provenance" && p != nil {
@@ -303,7 +303,6 @@ required role rows src srcdoc srcset style tabindex target title type usemap val
 
 var (
 	placeholderTag      = regexp.MustCompile(`^<[a-z]+(?:[- ][a-z]+)*>`)
-	codeSpan            = regexp.MustCompile("`[^`\\n]+`")
 	relativeTarget      = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(?:/[a-z0-9][a-z0-9._-]*)*$`)
 	referenceDefinition = regexp.MustCompile(`\]:`)
 	encodingPattern     = regexp.MustCompile(`&#?[A-Za-z0-9]+;|\\|%[0-9A-Fa-f]{2}`)
@@ -325,7 +324,7 @@ func placeholderProblems(name, text string) []string {
 	markdown := isMarkdownName(name)
 	var spans [][]int
 	if markdown {
-		spans = codeSpan.FindAllStringIndex(text, -1)
+		spans = lineCodeSpans(text)
 	}
 	inSpan := func(i, j int) bool {
 		return slices.ContainsFunc(spans, func(s []int) bool { return i >= s[0] && j <= s[1] })
@@ -345,6 +344,28 @@ func placeholderProblems(name, text string) []string {
 		}
 	}
 	return out
+}
+
+// lineCodeSpans pairs backticks in order within each line. A line with an odd number of backticks pairs none,
+// and Scan fails it, so a span can never open on one line and close on another.
+func lineCodeSpans(text string) [][]int {
+	var spans [][]int
+	start := 0
+	for _, line := range strings.SplitAfter(text, "\n") {
+		var ticks []int
+		for i := 0; i < len(line); i++ {
+			if line[i] == '`' {
+				ticks = append(ticks, start+i)
+			}
+		}
+		if len(ticks)%2 == 0 {
+			for k := 0; k < len(ticks); k += 2 {
+				spans = append(spans, []int{ticks[k], ticks[k+1] + 1})
+			}
+		}
+		start += len(line)
+	}
+	return spans
 }
 
 // isMarkdownName reports whether a scan name names a Markdown file: a payload path, a history name such as
@@ -433,8 +454,8 @@ var (
 	hostPattern    = regexp.MustCompile(`(?i)\b((?:[a-z0-9-]+\.)+[a-z]{2,24})\b`)
 	ipv4Pattern    = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b`)
 	ipv6Token      = regexp.MustCompile(`[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*`)
-	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z0-9_-]*["']*\s*[:=]\s*["']*([^\s"']+)`)
-	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z0-9_-]*["']*\s*[:=]\s*["']*([A-Za-z0-9_.-]+)`)
+	secretPattern  = regexp.MustCompile(`(?i)\b[a-z_-]*(key|token|secret|password|passwd|credential)s?[a-z0-9_-]*["']*\s*[:=][\s\["']*([^\s"']+)`)
+	accountPattern = regexp.MustCompile(`(?i)\b[a-z_-]*(user|username|account|owner|handle|login|host|hostname|server|machine|domain|email|mail|home)s?[a-z0-9_-]*["']*\s*[:=][\s\["']*([A-Za-z0-9_.-]+)`)
 	accountWord    = regexp.MustCompile(`(?i)\b[a-z0-9]+[_.](account|user|username|handle|login)\b|\b(account|user|username|handle|login)[_.][a-z0-9]+\b`)
 	absPath        = regexp.MustCompile(`(^|[^A-Za-z0-9._~/)-])(/[A-Za-z0-9._-]+(?:/[^\s)"'` + "`" + `\]]*)?|~/[^\s)"'` + "`" + `\]]+|[A-Za-z]:\\[^\s)"'` + "`" + `\]]*)`)
 	tokenSplit     = regexp.MustCompile(`[^A-Za-z0-9+=_-]+`)
@@ -464,12 +485,19 @@ func Scan(name, text string) []string {
 	var out []string
 	add := func(kind, match string) { out = append(out, fmt.Sprintf("%s: %s %q", name, kind, match)) }
 	for _, w := range wordToken.FindAllString(text, -1) {
-		if !isDigits(w) && !slices.Contains(vocabulary, strings.ToLower(w)) {
+		if isDigits(w) && len(w) > 1 {
+			add("number of more than one digit (an address or identifier?)", w)
+		} else if !isDigits(w) && !slices.Contains(vocabulary, strings.ToLower(w)) {
 			add("word not in internal/templatecheck/words.txt", w)
 		}
 	}
 	if isMarkdownName(name) && strings.Contains(text, "``") {
 		add("double backtick (only single-backtick code spans)", "``")
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if isMarkdownName(name) && strings.Count(line, "`")%2 == 1 {
+			add("line with an odd number of backticks (a code span must close on its line)", line[:min(len(line), 24)])
+		}
 	}
 	for _, h := range homeVar.FindAllString(text, -1) {
 		add("home variable (a home path?)", h)

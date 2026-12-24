@@ -207,6 +207,12 @@ func digestProblems(commit, base string, digests map[string]string, git func(...
 			if r.Fields["tree_sha256"] != tree {
 				out = append(out, fmt.Sprintf("history MANIFEST.tsv@%s:%d: review tree_sha256 does not match that commit's payload", short, r.Line))
 			}
+			from, to, _ := strings.Cut(r.Fields["commits"], "..")
+			for _, end := range []string{from, to} {
+				if _, err := git("merge-base", "--is-ancestor", end+"^{commit}", commit); err != nil {
+					out = append(out, fmt.Sprintf("history MANIFEST.tsv@%s:%d: review commits end %s is not a commit before that one", short, r.Line, end))
+				}
+			}
 		}
 	}
 	return out

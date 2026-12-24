@@ -322,6 +322,22 @@ func TestHistoricalManifestValuesAreScanned(t *testing.T) {
 	})
 }
 
+func TestHistoricalReviewRangeMustResolve(t *testing.T) {
+	dir := gateClone(t)
+	path := filepath.Join(dir, Dir, "MANIFEST.tsv")
+	old := readFile(t, path)
+	tree := strings.TrimSpace(strings.Fields(strings.SplitAfter(runChecker(t, dir, "check", Dir), "tree ")[1])[0])
+	tree = strings.TrimSuffix(tree, ",")
+	writeFile(t, path, regexp.MustCompile(`review\t.*\n`).ReplaceAllString(old, "")+"review\tmodel\tfamily\t"+tree+"\tdeadbeef1234..cafe5678abcd\t2026-12-24\n")
+	commitAll(t, dir, "a review row with made-up ends")
+	writeFile(t, path, old)
+	commitAll(t, dir, "drop it")
+	out, err := historyCmd(t, dir).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "deadbeef1234") {
+		t.Fatalf("a superseded review range with made-up ends passed:\n%s", out)
+	}
+}
+
 func TestHistoryScanKeepsLinesThatLookLikeDiffHeaders(t *testing.T) {
 	dir := gateClone(t)
 	path := filepath.Join(dir, Dir, "policy", "docs", "dry.md.example")
