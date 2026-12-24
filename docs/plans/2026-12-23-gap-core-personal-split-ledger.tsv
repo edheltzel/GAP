@@ -175,6 +175,7 @@ row	core.docs.agents.handoffs.6	0297479c	global/docs/agents/handoffs.md:6	20a02f
 row	core.docs.agents.handoffs.7	0297479c	global/docs/agents/handoffs.md:7	4343363ba419fbbbe427e51894260a92019f0851daf9f814940e75f6ab624742	source	public	baseline	A
 row	core.docs.agents.handoffs.8	0297479c	global/docs/agents/handoffs.md:8	dc0d84c1ebd85cf82ec9bbd1637b0e5080b1f0ab24955fac1dba49fe21f2d790	source	public	baseline	A
 row	core.docs.agents.handoffs.9	0297479c	global/docs/agents/handoffs.md:9	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	source	public	baseline	A
+row	core.docs.agents.handoffs.upstream-264.10	3961eb5c	global/docs/agents/handoffs.md:10	eb1c94d6b93368d4882bb5b4ca2e51897e172ccc12c4d6f0bdebb1feba6f7b6b	source	public	upstream	#264
 row	core.docs.agents.handoffs.10	0297479c	global/docs/agents/handoffs.md:10	ce46f55a782da883a8378c2e50d4d43c81848b54c4d3147fa58b1eb7ca74b68a	source	public	baseline	A
 row	core.docs.agents.handoffs.12	0297479c	global/docs/agents/handoffs.md:12	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	source	public	baseline	A
 row	core.docs.agents.handoffs.14	0297479c	global/docs/agents/handoffs.md:14	b1b06eecad18f3956b98d5b4f610479a657acb049fb7aeae22fba2bbed2cfb1c	source	public	baseline	A
@@ -579,6 +580,7 @@ instance	core.docs.agents.handoffs.6	core	file	global/docs/agents/handoffs.md	Ha
 instance	core.docs.agents.handoffs.7	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	4343363ba419fbbbe427e51894260a92019f0851daf9f814940e75f6ab624742	base		always	keep
 instance	core.docs.agents.handoffs.8	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	dc0d84c1ebd85cf82ec9bbd1637b0e5080b1f0ab24955fac1dba49fe21f2d790	base		always	keep
 instance	core.docs.agents.handoffs.9	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	base		always	keep
+instance	core.docs.agents.handoffs.upstream-264.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	eb1c94d6b93368d4882bb5b4ca2e51897e172ccc12c4d6f0bdebb1feba6f7b6b	base		always	keep
 instance	core.docs.agents.handoffs.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	ce46f55a782da883a8378c2e50d4d43c81848b54c4d3147fa58b1eb7ca74b68a	base		always	keep
 instance	core.docs.agents.handoffs.12	core	file	global/docs/agents/handoffs.md	Handoffs > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
 instance	core.docs.agents.handoffs.14	core	file	global/docs/agents/handoffs.md	Handoffs > Done	b1b06eecad18f3956b98d5b4f610479a657acb049fb7aeae22fba2bbed2cfb1c	base		always	keep
