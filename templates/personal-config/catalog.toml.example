@@ -1,0 +1,7 @@
+# Your own package catalog for gap search. Each entry is a table under [utilities].
+# Uncomment and edit to add one. An id that the GAP catalog already uses is refused.
+
+# [utilities.<id>]
+# repo = "<repo>"  # the repo, in the form gap add takes
+# description = "What the package gives you"
+# tags = ["skills"]

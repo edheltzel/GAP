@@ -1,0 +1,13 @@
+# PR bodies
+
+## Rules
+
+- Every PR body uses the same shape, in this order: `## TL;DR`, `## Screenshots` when anything visual changed, `## Files`, then an optional `Start here:` line.
+- The TL;DR is two sentences: what was wrong or missing, with a concrete example, then what is different now.
+- The Files table has one row per changed file and one verb clause per row.
+- Never overwrite a PR body a person wrote unless asked.
+- Check the body with your checker, if any, before and after posting.
+
+## Done
+
+The posted body has the shape above, and the PR page shows every image.

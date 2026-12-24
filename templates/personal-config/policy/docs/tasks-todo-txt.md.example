@@ -1,0 +1,13 @@
+# Tasks in todo.txt
+
+## Rules
+
+- A project's tasks live in `<repo>/todo.txt`, with history in `<repo>/done.txt`, in the main checkout, never a linked worktree.
+- Use one tool for the list, through its CLI, never by hand.
+- Tag every task `+<project>`. Use `id:<slug>` on a task others wait for and `dep:<slug>` on the tasks that wait.
+- Mark a hold on a person or decision with `@waiting` plus the reason.
+- At the end of a turn that adds, finishes, or blocks work, update the list in that turn.
+
+## Done
+
+The list matches the work: nothing finished is open, and nothing open is missing.

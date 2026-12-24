@@ -1,0 +1,14 @@
+# Version control
+
+## Rules
+
+- New repositories use `<default-branch>` as the default branch.
+- Default: plain git for branches, commits, pushes, and undo.
+- Parallel work goes in a worktree under `.worktrees/` in the main checkout, one branch per worktree. Keep `.worktrees/` out of git through `$(git rev-parse --git-common-dir)/info/exclude`.
+- Other agents may share a checkout. Stage files by name. Never run a whole-tree command (`git stash`, `reset --hard`, `clean`, `checkout -- .`, `add -A`) in a shared checkout.
+- The project's `AGENTS.md` wins on version-control tooling.
+- No force-push without asking. Prefer a PR into the integration branch.
+
+## Done
+
+The work landed on its own branch, and any worktree made for it was removed after merge.

@@ -1,0 +1,12 @@
+# Review before a PR
+
+## Rules
+
+- Before any PR, however small, get an adversarial review from a model of a different family than the one that wrote the change.
+- If no such reviewer is available, stop and ask the human.
+- A review is pass or fail. Fix every finding and review again.
+- Record in the PR what was reviewed and by which model family.
+
+## Done
+
+The PR names a passing review from a different model family.

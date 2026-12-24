@@ -1,0 +1,109 @@
+package templatecheck
+
+import (
+	"strings"
+	"testing"
+)
+
+// The starter holds no URLs: every URL-like token fails, with no allow-list.
+func TestAnyURLFails(t *testing.T) {
+	for _, url := range []string{
+		"https://github.com/cursor/plugins",
+		"http://example.com",
+		"https:",
+		"ftp://files.example.net/a",
+		"file:///home/x",
+		"//intranet/notes",
+		"www.intranet",
+		"mailto:fixture",
+		"tel:+12025550123",
+		"javascript:alert(1)",
+		"github.com/<owner>/<repo>",
+		"build.md/privateperson",
+		"intranet.local:8080",
+		"path:line",
+		"<https:>",
+	} {
+		for _, wrap := range []string{"%s", "see %s now", "[x](%s)", "\"%s\"", "`%s`", "(%s)."} {
+			text := strings.Replace(wrap, "%s", url, 1) + "\n"
+			if p := Scan("policy/AGENTS.md.example", text); len(p) == 0 {
+				t.Errorf("%q passed", text)
+			}
+		}
+	}
+	for _, text := range []string{
+		"See [replies](docs/replies.md) and policy/docs/vcs.md.example.\n",
+		"Edit ~/.config/gap/policy/AGENTS.md, then run gap sync.\n",
+		"Use `id:<slug>` and `dep:<slug>`; cite `<file>` and line number.\n",
+		"Then an optional `Start here:` line. Edit gap.toml: add keys.\n",
+	} {
+		if p := Scan("policy/AGENTS.md.example", text); len(p) != 0 {
+			t.Errorf("%q: %v", text, p)
+		}
+	}
+}
+
+// Markup a renderer would read differently from the plain text fails: raw HTML, non-placeholder angle
+// brackets, reference definitions, link targets that are not plain relative paths, encodings and non-ASCII.
+func TestRenderedMarkupFails(t *testing.T) {
+	for name, text := range map[string]string{
+		"README.md":                       "<br>\n",
+		"policy/docs/vcs.md.example":      "use <img hidden> here\n",
+		"policy/AGENTS.md.example":        "<a href=x>y</a>\n",
+		"history templates/x.md@01234567": "a <your trash tool> b\n",
+		"policy/docs/plans.md.example":    "`<br>` and `<img hidden>`\n",
+		"policy/docs/naming.md.example":   "<default-branch>\n",
+		"catalog.toml.example":            "# <script>\n",
+		"policy/docs/dry.md.example":      "[x]: notes\n",
+		"policy/docs/a.md.example":        "> [s]: msteams:\n",
+		"policy/docs/b.md.example":        "[x](foo(a)b)\n",
+		"policy/docs/c.md.example":        "[x]( docs/a.md)\n",
+		"policy/docs/d.md.example":        "[x](docs/../../etc)\n",
+		"policy/docs/e.md.example":        "a &amp; b\n",
+		"policy/docs/f.md.example":        "code %2F here\n",
+		"policy/docs/g.md.example":        "caf\u00e9\n",
+		"policy/docs/h.md.example":        "a\x00b\n",
+	} {
+		if p := Scan(name, text); len(p) == 0 {
+			t.Errorf("%s: %q passed", name, text)
+		}
+	}
+	for name, text := range map[string]string{
+		"policy/AGENTS.md.example":     "use `<your trash tool>` and `<default-branch>`\n",
+		"policy/docs/tasks.md.example": "`<repo>/todo.txt` and `+<project>` and `id:<slug>`\n",
+		"catalog.toml.example":         "# repo = \"<repo>\"\n",
+	} {
+		if p := Scan(name, text); len(p) != 0 {
+			t.Errorf("%s: %q: %v", name, text, p)
+		}
+	}
+}
+
+// Each form the round-1 review of the URL-free starter found passing now fails.
+func TestReviewEscapesFail(t *testing.T) {
+	for name, text := range map[string]string{
+		"policy/docs/a.md.example": "see data:,hello\n",
+		"catalog.toml.example":     "# <center>\n",
+		"gap.toml.example":         "\"token\" = \"short-private-value\"\n",
+		"gap.toml.example ":        "\"username\" = \"fixtureperson\"\n",
+		"policy/docs/b.md.example": "hostname = private-team.sh\n",
+		"policy/docs/c.md.example": "address = fd00::\n",
+		"policy/docs/d.md.example": "mail \"ops\"@example.sh\n",
+		"policy/docs/e.md.example": "edit ~fixtureperson/work\n",
+		"policy/docs/f.md.example": "ask `@fixtureperson`\n",
+		"policy/docs/g.md.example": "see fixture.md for notes\n",
+	} {
+		if p := Scan(name, text); len(p) == 0 {
+			t.Errorf("%s: %q passed", name, text)
+		}
+	}
+	for name, text := range map[string]string{
+		"policy/docs/tasks-todo-txt.md.example": "Mark a hold with `@waiting` plus the reason.\n",
+		"README.md":                             "Edit `~/.config/gap/policy/AGENTS.md` and `gap.toml`, see `todo.txt`.\n",
+		"policy/docs/plans.md.example":          "- `<name>.md` and `<name>.human.md`\n",
+	} {
+		if p := Scan(name, text); len(p) != 0 {
+			t.Errorf("%s: %q: %v", name, text, p)
+		}
+	}
+}

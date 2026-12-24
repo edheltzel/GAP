@@ -1,0 +1,25 @@
+name: templates
+on:
+  pull_request:
+    paths:
+      - templates/**
+      - internal/templatecheck/**
+      - .github/workflows/templates.yml
+  push:
+    branches: [master]
+    paths:
+      - templates/**
+      - internal/templatecheck/**
+permissions:
+  contents: read
+jobs:
+  attestation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test ./internal/templatecheck/...
+      # Checks the recorded review, not a first review: the payload is reviewed before any push.
+      - run: go run ./internal/templatecheck/cmd check --final templates/personal-config
