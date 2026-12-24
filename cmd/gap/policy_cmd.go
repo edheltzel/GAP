@@ -25,7 +25,15 @@ gap sync writes both into one GAP block; the personal part sits between gap:pers
 	}
 	readOnly(cmd)
 	init := policyInitCmd()
+	preview := init.RunE
 	guardLocalMutation(init)
+	locked := init.RunE
+	init.RunE = func(cmd *cobra.Command, args []string) error {
+		if dry, _ := cmd.Flags().GetBool("dry-run"); dry {
+			return preview(cmd, args)
+		}
+		return locked(cmd, args)
+	}
 	cmd.AddCommand(policyShowCmd(), init)
 	return cmd
 }

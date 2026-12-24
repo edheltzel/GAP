@@ -632,3 +632,17 @@ func TestPolicyOptOutCountsExactNames(t *testing.T) {
 		t.Fatalf("want 2 commands for Mine.md and mine.md:\n%s", out)
 	}
 }
+
+// A dry run writes nothing, so it must not run the local recovery a mutating command runs first.
+func TestPolicyInitDryRunSkipsRecovery(t *testing.T) {
+	home, _ := policySyncFixture(t)
+	if err := os.MkdirAll(refSavePath(home), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"policy", "init", "--dry-run"}); code != 0 {
+		t.Fatalf("policy init --dry-run exit %d", code)
+	}
+	if _, err := os.Lstat(refSavePath(home)); err != nil {
+		t.Fatalf("a dry run recovered the pending ref save: %v", err)
+	}
+}
