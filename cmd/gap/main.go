@@ -573,7 +573,7 @@ func checkCommandOwners(repoRoot, home string, selected distro, personal persona
 	for _, c := range cmds {
 		globals = append(globals, c.name)
 	}
-	return checkCommandClaims(globals, d, state, func(name string) string { return name })
+	return checkCommandClaims(globals, d, state, localCommandNameKey(home))
 }
 
 func checkCommandClaims(globals []string, d distro, state stateFile, key func(string) string) error {

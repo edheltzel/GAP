@@ -646,3 +646,161 @@ func TestPolicyInitDryRunSkipsRecovery(t *testing.T) {
 		t.Fatalf("a dry run recovered the pending ref save: %v", err)
 	}
 }
+
+// Where command destinations ignore case, a personal Core.md and a global core.md are one destination, so sync
+// refuses before writing.
+func TestPolicySyncRefusesCaseFoldedCommandCollision(t *testing.T) {
+	home, _ := policySyncFixture(t)
+	if commandNameKey(home)("Core.md") != commandNameKey(home)("core.md") {
+		t.Skip("command destinations here are case-sensitive")
+	}
+	personal := filepath.Join(home, ".config", "gap", "policy")
+	write(t, filepath.Join(personal, "AGENTS.md"), "## Mine\n")
+	write(t, filepath.Join(personal, "commands", "Core.md"), "my core\n")
+	before := policyFiles(t, home)
+	if code := syncPolicy(t); code == 0 {
+		t.Fatal("sync accepted a personal Core.md beside a global core.md")
+	}
+	if after := policyFiles(t, home); !mapsEqual(before, after) {
+		t.Fatal("the refused sync wrote")
+	}
+}
+
+// The local owner check follows linked command folders when it probes case rules, so a linked folder on a
+// case-sensitive volume keeps Guide.md and guide.md distinct.
+func TestLocalCommandKeyFollowsLinkedFolders(t *testing.T) {
+	home := t.TempDir()
+	probe := filepath.Join(home, "probe")
+	write(t, filepath.Join(probe, "a"), "x")
+	if _, err := os.Stat(filepath.Join(probe, "A")); err == nil {
+		t.Skip("this volume is case-insensitive")
+	}
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claude := filepath.Dir(commandDests(home, "x.md")[0])
+	if err := os.Remove(claude); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(home, "notes", "commands")
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, claude); err != nil {
+		t.Fatal(err)
+	}
+	if key := localCommandNameKey(home); key("Guide.md") == key("guide.md") {
+		t.Fatal("a linked command folder on a case-sensitive volume folded command names")
+	}
+}
+
+// The local owner check never merges names on normalization alone: where folders are case-sensitive, Café.md in
+// NFC and NFD stay distinct.
+func TestLocalCommandKeyNeverFoldsOnNormalizationAlone(t *testing.T) {
+	home := t.TempDir()
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Dir(commandDests(home, "x.md")[0])
+	alias := probeAlias(dir, "Caf\u00e9.md", "Cafe\u0301.md")
+	if key := localCommandNameKey(home); (key("Caf\u00e9.md") == key("Cafe\u0301.md")) != alias {
+		t.Fatalf("NFC and NFD names merged = %v, filesystem alias = %v", !alias, alias)
+	}
+}
+
+// The local owner check keeps exact names where a probe file shows the folder is case-sensitive, whatever the
+// directory-listing probe says, and folds where the probe shows an alias.
+func TestLocalCommandKeyAsksTheFilesystem(t *testing.T) {
+	old := commandDirCaseSensitive
+	commandDirCaseSensitive = func(*os.Root) bool { return false }
+	t.Cleanup(func() { commandDirCaseSensitive = old })
+	home := t.TempDir()
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insensitive := probeAlias(filepath.Dir(commandDests(home, "x.md")[0]), "guide.md", "Guide.md")
+	key := localCommandNameKey(home)
+	if folded := key("Guide.md") == key("guide.md"); folded != insensitive {
+		t.Fatalf("folded = %v on a folder whose probe says insensitive = %v", folded, insensitive)
+	}
+	entries, err := os.ReadDir(filepath.Dir(commandDests(home, "x.md")[0]))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("the probe left files behind: %v %v", entries, err)
+	}
+}
+
+// A folder the probe cannot write keeps exact names: publishing cannot write there either, so no two names can
+// collide in it.
+func TestLocalCommandKeyKeepsExactNamesInUnwritableFolders(t *testing.T) {
+	home := t.TempDir()
+	var dirs []string
+	for _, dest := range commandDests(home, "x.md") {
+		dir := filepath.Dir(dest)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		dirs = append(dirs, dir)
+	}
+	for _, d := range dirs {
+		if err := os.Chmod(d, 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, d := range dirs {
+			os.Chmod(d, 0o755)
+		}
+	})
+	if f, err := os.CreateTemp(dirs[0], "w"); err == nil {
+		f.Close()
+		os.Remove(f.Name())
+		t.Skip("this user can write a read-only folder")
+	}
+	if key := localCommandNameKey(home); key("Guide.md") == key("guide.md") {
+		t.Fatal("an unwritable command folder folded distinct names")
+	}
+}
+
+// A pair merges only when the filesystem confirms that exact pair aliases: strasse.md and straße.md fold to
+// one key but are distinct files on most filesystems.
+func TestLocalCommandKeyMergesOnlyConfirmedPairs(t *testing.T) {
+	home := t.TempDir()
+	for _, dest := range commandDests(home, "x.md") {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Dir(commandDests(home, "x.md")[0])
+	alias := probeAlias(dir, "strasse.md", "stra\u00dfe.md")
+	if key := localCommandNameKey(home); (key("strasse.md") == key("stra\u00dfe.md")) != alias {
+		t.Fatalf("strasse.md and straße.md merged = %v, filesystem alias = %v", !alias, alias)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 0 {
+		t.Fatalf("the probe left files behind: %v", entries)
+	}
+}
+
+// The alias probe uses the literal command names, so long names and names with pattern characters are probed
+// exactly as they would be published.
+func TestProbeAliasUsesLiteralNames(t *testing.T) {
+	dir := t.TempDir()
+	if !probeAlias(dir, "guide.md", "Guide.md") {
+		t.Skip("this volume is case-sensitive")
+	}
+	long := strings.Repeat("a", 237) + ".md"
+	for a, b := range map[string]string{long: strings.ToUpper(long[:237]) + ".md", "guide*.md": "Guide*.md"} {
+		if !probeAlias(dir, a, b) {
+			t.Errorf("%q and %q alias here, but the probe missed it", a[:min(len(a), 20)], b[:min(len(b), 20)])
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("the probe left files behind: %v", entries)
+	}
+}
