@@ -42,6 +42,13 @@ func gateClone(t *testing.T) string {
 	for _, rel := range rels {
 		writeFile(t, filepath.Join(clone, rel), readFile(t, filepath.Join(root, rel)))
 	}
+	gitRun(t, clone, "update-ref", "refs/tags/"+gateBase, "HEAD")
+	readme := filepath.Join(clone, Dir, "README.md")
+	note := readFile(t, readme)
+	note += strings.SplitAfter(strings.TrimSpace(note), "\n")[0] + "\n"
+	writeFile(t, readme, note)
+	syncLedgerDigest(t, clone, "tpl.personal-config.README.md", note)
+	commitAll(t, clone, "a template change after the base")
 	commitAll(t, clone, "gate under test")
 	tree := strings.TrimSpace(runChecker(t, clone, "tree", Dir))
 	head := strings.TrimSpace(gitRun(t, clone, "rev-parse", "--short", "HEAD"))
@@ -622,9 +629,9 @@ func TestAttestedAllowsOnlyAttestationFields(t *testing.T) {
 }
 
 // gateAt runs the full gate in dir with the given mode and base.
-// gateBase is the base the gate tests scan from: a master commit after the #267 squash merge, so history holds
-// only commits the gate itself would see on a pull request.
-const gateBase = "e955da43"
+// gateBase is the base the gate tests scan from: a tag gateClone puts on the checkout's own tip, so history holds
+// only the commits a test adds, as on a pull request, whatever squash merges the checkout already has.
+const gateBase = "gate-base"
 
 func gateAt(t *testing.T, dir, mode, base string) (string, bool) {
 	t.Helper()
@@ -642,7 +649,7 @@ func TestGateAfterSquashMerge(t *testing.T) {
 	dir := gateClone(t)
 	head := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD"))
 	tree := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD^{tree}"))
-	squash := strings.TrimSpace(gitRun(t, dir, "commit-tree", tree, "-p", gateBase, "-m", "squash"))
+	squash := strings.TrimSpace(gitRun(t, dir, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit-tree", tree, "-p", gateBase, "-m", "squash"))
 	gitRun(t, dir, "checkout", "-q", "--detach", squash)
 	if cmd := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", head, squash); cmd.Run() == nil {
 		t.Fatal("the squash commit still has the reviewed head in its history")

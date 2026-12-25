@@ -20,6 +20,11 @@ if ! git rev-parse -q --verify "$base^{commit}" >/dev/null; then
   echo "template privacy: FAIL"
   exit 1
 fi
+if ! since=$(git rev-list --full-history "$base..HEAD" -- templates); then
+  echo "FAIL could not list the template commits since $base"
+  echo "template privacy: FAIL"
+  exit 1
+fi
 grafts="$(git rev-parse --git-common-dir)/info/grafts"
 if [ -e "$grafts" ]; then
   echo "FAIL this clone has a grafts file, which can hide history; remove $grafts first"
@@ -49,7 +54,6 @@ echo "== every committed version of templates/ since $base (trees and raw blobs,
 $check history "$base" || fail=1
 
 echo "== secret scan"
-since=$(git rev-list --full-history "$base..HEAD" -- templates)
 if command -v gitleaks >/dev/null 2>&1; then
   gitleaks dir --no-banner --redact templates || fail=1
   leaks=$(gitleaks git --no-banner --redact --log-opts="--full-history --diff-merges=separate $base..HEAD -- templates" . 2>&1) || fail=1
@@ -71,7 +75,7 @@ if [ -n "$mode" ]; then
     fail=1
   fi
   range=$($check review "$dir") || { echo "$range"; range=; fail=1; }
-  if [ -n "$range" ] && [ -z "$(git rev-list --full-history "$base..HEAD" -- templates)" ]; then
+  if [ -n "$range" ] && [ -z "$since" ]; then
     echo "no template commits since $base: the review row's tree hash binds the payload, so the range may predate a squash merge"
   elif [ -n "$range" ]; then
     start=${range%%..*}; end=${range#*..}
