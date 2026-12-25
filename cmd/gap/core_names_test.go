@@ -10,7 +10,19 @@ import (
 
 // coreNames are tools, harnesses, models, providers and people that GAP core must not name: core is a policy any
 // user can adopt, and those choices belong in a personal config or a project's AGENTS.md.
-var coreNames = regexp.MustCompile(`\b(Claude|Codex|OMP|Empryo|Cursor|jcode|Grok|Gemini|GPT|OpenAI|Anthropic|tuxedo|todo\.txt|Recall|Atlas|captain|edheltzel|Do-Skills|do-[a-z]+|Muse|Nessa|nessa|Context7|CodeGraph|codegraph|Ecko|Forge|Stow|GitButler)\b`)
+var coreNames = regexp.MustCompile(`(?i:\b(claude|codex|empryo|jcode|grok|gemini|gpt|openai|anthropic|tuxedo|todo\.txt|edheltzel|do-skills|do-[a-z]+|nessa|context7|codegraph|ecko|gitbutler)\b)|\b(OMP|Cursor|Atlas|captain|Muse|Stow)\b|\b(Recall|Forge)\b(?: CLI| MCP|'s)`)
+
+// coreNameWords are English compounds the do-<skill> pattern would otherwise flag.
+var coreNameWords = map[string]bool{"do-while": true, "do-not": true, "do-nothing": true}
+
+func coreName(line string) string {
+	for _, m := range coreNames.FindAllString(line, -1) {
+		if !coreNameWords[strings.ToLower(m)] {
+			return m
+		}
+	}
+	return ""
+}
 
 // coreNameExceptions are core files allowed to name tools until a later change moves them out.
 var coreNameExceptions = map[string]bool{
@@ -29,7 +41,7 @@ func TestCoreNamesNoPersonalTools(t *testing.T) {
 			return nil
 		}
 		for i, line := range strings.Split(readString(t, path), "\n") {
-			if m := coreNames.FindString(line); m != "" {
+			if m := coreName(line); m != "" {
 				t.Errorf("%s:%d names %q; move it to personal config or say it generically", rel, i+1, m)
 			}
 		}
@@ -41,13 +53,13 @@ func TestCoreNamesNoPersonalTools(t *testing.T) {
 }
 
 func TestCoreNamesCatchesAName(t *testing.T) {
-	for _, line := range []string{"Use the `tuxedo` CLI.", "Ask Codex.", "see do-commit", "Claude reads it"} {
-		if coreNames.FindString(line) == "" {
+	for _, line := range []string{"Use the `tuxedo` CLI.", "Ask Codex.", "Run codex.", "Use claude.", "see do-commit", "Claude reads it", "the Recall CLI"} {
+		if coreName(line) == "" {
 			t.Errorf("missed a name in %q", line)
 		}
 	}
-	for _, line := range []string{"Follow the project's version-control process.", "a recoverable delete", "forget nothing"} {
-		if m := coreNames.FindString(line); m != "" {
+	for _, line := range []string{"Follow the project's version-control process.", "a recoverable delete", "forget nothing", "Use a do-while loop.", "Preserve the do-not-delete marker.", "Recall earlier decisions.", "forge ahead", "move the text cursor", "a muse of fire"} {
+		if m := coreName(line); m != "" {
 			t.Errorf("flagged %q in %q", m, line)
 		}
 	}
