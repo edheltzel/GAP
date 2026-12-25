@@ -347,18 +347,20 @@ func TestHistoricalManifestValuesAreScanned(t *testing.T) {
 	})
 }
 
+// A superseded review row must name commits before it; only a short abbreviation that names no commit here,
+// as a squash merge leaves behind, is let through.
 func TestHistoricalReviewRangeMustResolve(t *testing.T) {
 	dir := gateClone(t)
 	path := filepath.Join(dir, Dir, "MANIFEST.tsv")
 	old := readFile(t, path)
 	tree := strings.TrimSpace(strings.Fields(strings.SplitAfter(runChecker(t, dir, "check", Dir), "tree ")[1])[0])
 	tree = strings.TrimSuffix(tree, ",")
-	writeFile(t, path, regexp.MustCompile(`review\t.*\n`).ReplaceAllString(old, "")+"review\tmodel\tfamily\t"+tree+"\tdeadbeef1234..cafe5678abcd\t2026-12-24\n")
+	writeFile(t, path, regexp.MustCompile(`review\t.*\n`).ReplaceAllString(old, "")+"review\tmodel\tfamily\t"+tree+"\tdeadbeef12345678..cafe5678abcd0000\t2026-12-24\n")
 	commitAll(t, dir, "a review row with made-up ends")
 	writeFile(t, path, old)
 	commitAll(t, dir, "drop it")
 	out, err := historyCmd(t, dir).CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "deadbeef1234") {
+	if err == nil || !strings.Contains(string(out), "deadbeef12345678") {
 		t.Fatalf("a superseded review range with made-up ends passed:\n%s", out)
 	}
 }
@@ -618,5 +620,37 @@ func TestAttestedAllowsOnlyAttestationFields(t *testing.T) {
 	}
 	if err := Attested(parse(reviewed), parse(bad)); err == nil {
 		t.Fatal("a ledger_id change passed as attestation")
+	}
+}
+
+// gateAt runs the full gate in dir with the given mode and base.
+func gateAt(t *testing.T, dir, mode, base string) (string, bool) {
+	t.Helper()
+	cmd := exec.Command("sh", "scripts/template-privacy.sh", mode)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE="+base)
+	out, err := cmd.CombinedOutput()
+	return string(out), err == nil
+}
+
+// A squash merge leaves the reviewed branch commits off master. On master, with no template commit since the
+// base, the review row's tree hash alone binds the payload, so both gate modes pass. A candidate that does add
+// template commits must still name a reviewed range on its own history.
+func TestGateAfterSquashMerge(t *testing.T) {
+	dir := gateClone(t)
+	head := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD"))
+	tree := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD^{tree}"))
+	squash := strings.TrimSpace(gitRun(t, dir, "commit-tree", tree, "-p", "0297479c", "-m", "squash"))
+	gitRun(t, dir, "checkout", "-q", "--detach", squash)
+	if cmd := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", head, squash); cmd.Run() == nil {
+		t.Fatal("the squash commit still has the reviewed head in its history")
+	}
+	for _, mode := range []string{"--final", "--record"} {
+		if out, ok := gateAt(t, dir, mode, squash); !ok {
+			t.Errorf("%s on the squash-merged master failed:\n%s", mode, out)
+		}
+		if out, ok := gateAt(t, dir, mode, "0297479c"); ok || !strings.Contains(out, "not part of this branch's history") {
+			t.Errorf("%s passed a candidate whose template commits are not in the reviewed range:\n%s", mode, out)
+		}
 	}
 }

@@ -209,11 +209,22 @@ func digestProblems(commit, base string, digests map[string]string, git func(...
 			}
 			from, to, _ := strings.Cut(r.Fields["commits"], "..")
 			for _, end := range []string{from, to} {
-				if _, err := git("merge-base", "--is-ancestor", end+"^{commit}", commit); err != nil {
+				if reviewEndProblem(end, commit, git) {
 					out = append(out, fmt.Sprintf("history MANIFEST.tsv@%s:%d: review commits end %s is not a commit before that one", short, r.Line, end))
 				}
 			}
 		}
 	}
 	return out
+}
+
+// reviewEndProblem reports whether a review row's commit end is unacceptable in the manifest committed at commit.
+// An end must be a commit before that one, except that a squash merge leaves the reviewed branch commits out of
+// that history: an end that is not is accepted only as a short abbreviation of at most 12 hex digits, too short
+// to carry a secret.
+func reviewEndProblem(end, commit string, git func(...string) ([]byte, error)) bool {
+	if _, err := git("merge-base", "--is-ancestor", end+"^{commit}", commit); err == nil {
+		return false
+	}
+	return len(end) > 12
 }
