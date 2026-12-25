@@ -22,7 +22,8 @@ func initialProjectConfig(root, profile string) (string, error) {
 
 func initProject(root, profile string, adopt bool) error {
 	if adopt {
-		for _, name := range []string{"AGENTS.md", "CLAUDE.md", "todo.txt", "forge", ".codegraph", ".empryo", "package.json", "go.mod", "Cargo.toml", "Package.swift"} {
+		home, _ := os.UserHomeDir()
+		for _, name := range adoptProbes(home) {
 			if _, err := os.Lstat(filepath.Join(root, name)); err == nil {
 				fmt.Println("Found " + name)
 			}
@@ -94,8 +95,10 @@ func initProject(root, profile string, adopt bool) error {
 	if crew {
 		return nil
 	}
-	if err := provisionBreadcrumb(slug); err != nil {
-		return err
+	if home, err := os.UserHomeDir(); err == nil && recallEnabled(home) {
+		if err := provisionBreadcrumb(slug); err != nil {
+			return err
+		}
 	}
 	noteProject(root)
 	return nil

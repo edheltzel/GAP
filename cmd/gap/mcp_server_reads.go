@@ -222,7 +222,7 @@ func (a gapReadApp) inventory(ctx context.Context, name string) (any, error) {
 	}
 	if name == "status" {
 		n := 0
-		if p.Profile != "crew" {
+		if p.Profile != "crew" && recallEnabled(p.Home) {
 			n, _ = recallCandidateCount(ctx, p.Root)
 		}
 		if err := ctx.Err(); err != nil {

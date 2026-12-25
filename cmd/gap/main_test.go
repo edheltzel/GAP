@@ -1866,6 +1866,7 @@ func TestEmpryoPinAdvice(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			home := t.TempDir()
+			write(t, userConfigFile(home), "[integrations]\nempryo_pins = [\"do-todo\", \"do-commit\"]\n")
 			path := filepath.Join(home, ".empryo", "config.json")
 			if tc.config != "" {
 				write(t, path, tc.config)
