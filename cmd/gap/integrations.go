@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"strings"
 )
 
@@ -74,20 +75,22 @@ func readIntegrations(home string) (userIntegrations, error) {
 	return out, nil
 }
 
-// adoptProbes is the list gap init --adopt reports; a config error falls back to the generic defaults.
-func adoptProbes(home string) []string {
+// integrationsOrWarn reads the user's integrations for a command that should keep going on a bad setting:
+// it names the error on stderr and returns every integration off, with the generic adopt probes.
+func integrationsOrWarn(home string) userIntegrations {
 	in, err := readIntegrations(home)
 	if err != nil {
-		return defaultAdoptProbes
+		fmt.Fprintln(os.Stderr, "warning: "+err.Error()+"; integrations are off until it is fixed")
+		return userIntegrations{AdoptProbes: defaultAdoptProbes}
 	}
-	return in.AdoptProbes
+	return in
 }
 
+// adoptProbes is the list gap init --adopt reports.
+func adoptProbes(home string) []string { return integrationsOrWarn(home).AdoptProbes }
+
 // recallEnabled reports whether the user turned on the Recall integration.
-func recallEnabled(home string) bool {
-	in, err := readIntegrations(home)
-	return err == nil && in.Recall
-}
+func recallEnabled(home string) bool { return integrationsOrWarn(home).Recall }
 
 func contains(list []string, s string) bool {
 	for _, x := range list {

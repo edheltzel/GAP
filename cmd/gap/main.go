@@ -381,13 +381,7 @@ func empryoPinAdvice(home string) string {
 }
 
 // empryoPinsFor is the skill set the user wants in Empryo's skills.autoLoad, from [integrations] empryo_pins. Pinned skills load in full into every prompt.
-func empryoPinsFor(home string) []string {
-	in, err := readIntegrations(home)
-	if err != nil {
-		return nil
-	}
-	return in.EmpryoPins
-}
+func empryoPinsFor(home string) []string { return integrationsOrWarn(home).EmpryoPins }
 
 func empryoPinAdviceFrom(b []byte, pins []string) string {
 	if b == nil || len(pins) == 0 {

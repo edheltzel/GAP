@@ -101,3 +101,24 @@ func optInRecall(t *testing.T, home string) {
 	})
 	write(t, cfg, string(b)+"\n[integrations]\nrecall = true\n")
 }
+
+// A bad integrations setting is named on stderr, not read as an opt-out.
+func TestStatusNamesBadIntegrationSetting(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	isolateHarnesses(t)
+	repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+	sourceRootFor = repo
+	t.Cleanup(func() { sourceRootFor = "" })
+	fakeRecall(t, filepath.Join(t.TempDir(), "ran"))
+	cfg := userConfigFile(home)
+	text := ""
+	if b, err := os.ReadFile(cfg); err == nil {
+		text = string(b)
+	}
+	write(t, cfg, text+"\n[integrations]\nrecall = true\n\n[init]\nadopt_probes = false\n")
+	_, stderr := captureStd(t, func() { run([]string{"status"}) })
+	if !strings.Contains(stderr, "init.adopt_probes must be a string array") {
+		t.Fatalf("status hid the bad setting; stderr %q", stderr)
+	}
+}
