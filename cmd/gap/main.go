@@ -312,7 +312,7 @@ func syncAll(opts syncOptions) error {
 		out.result(true, "skill installation and drift review complete")
 	}
 	config := empryoConfig(home)
-	for _, advice := range []string{empryoPinAdviceFrom(config), empryoInstructionAdviceFrom(config, empryoWorkingConfig(home))} {
+	for _, advice := range []string{empryoPinAdviceFrom(config, empryoPinsFor(home)), empryoInstructionAdviceFrom(config, empryoWorkingConfig(home))} {
 		if advice != "" {
 			fmt.Println(advice)
 		}
@@ -351,9 +351,6 @@ func commandCount(repoRoot string) int {
 	return len(names)
 }
 
-// empryoPins is the skill set GAP recommends for Empryo's skills.autoLoad. Pinned skills load in full into every prompt.
-var empryoPins = []string{"do-todo", "do-commit"}
-
 // empryoConfig reads Empryo's global config through readRegular, so a named pipe cannot block status or sync. A missing or non-regular file returns nil.
 func empryoConfig(home string) []byte {
 	b, err := readRegular(filepath.Join(home, ".empryo", "config.json"))
@@ -378,13 +375,16 @@ func empryoProjectConfig(home, projectRoot string) []byte {
 	return empryoConfig(projectRoot)
 }
 
-// empryoPinAdvice reads Empryo's global config and, when skills.autoLoad differs from empryoPins, returns the settings call that fixes it. gap never writes Empryo's config.
+// empryoPinAdvice reads Empryo's global config and, when the user lists [integrations] empryo_pins and skills.autoLoad differs from them, returns the settings call that fixes it. gap never writes Empryo's config.
 func empryoPinAdvice(home string) string {
-	return empryoPinAdviceFrom(empryoConfig(home))
+	return empryoPinAdviceFrom(empryoConfig(home), empryoPinsFor(home))
 }
 
-func empryoPinAdviceFrom(b []byte) string {
-	if b == nil {
+// empryoPinsFor is the skill set the user wants in Empryo's skills.autoLoad, from [integrations] empryo_pins. Pinned skills load in full into every prompt.
+func empryoPinsFor(home string) []string { return integrationsOrWarn(home).EmpryoPins }
+
+func empryoPinAdviceFrom(b []byte, pins []string) string {
+	if b == nil || len(pins) == 0 {
 		return ""
 	}
 	var config struct {
@@ -392,11 +392,11 @@ func empryoPinAdviceFrom(b []byte) string {
 			AutoLoad []string `json:"autoLoad"`
 		} `json:"skills"`
 	}
-	if json.Unmarshal(b, &config) != nil || slices.Equal(slices.Sorted(slices.Values(config.Skills.AutoLoad)), slices.Sorted(slices.Values(empryoPins))) {
+	if json.Unmarshal(b, &config) != nil || slices.Equal(slices.Sorted(slices.Values(config.Skills.AutoLoad)), slices.Sorted(slices.Values(pins))) {
 		return ""
 	}
-	want, _ := json.Marshal(empryoPins)
-	return fmt.Sprintf("Empryo pins %d skills in skills.autoLoad; GAP recommends %s. Ask an agent inside Empryo to run:\n  settings(action:\"set\", key:\"skills.autoLoad\", value:'%s', scope:\"global\")", len(config.Skills.AutoLoad), strings.Join(empryoPins, ", "), want)
+	want, _ := json.Marshal(pins)
+	return fmt.Sprintf("Empryo pins %d skills in skills.autoLoad; your [integrations] empryo_pins lists %s. Ask an agent inside Empryo to run:\n  settings(action:\"set\", key:\"skills.autoLoad\", value:'%s', scope:\"global\")", len(config.Skills.AutoLoad), strings.Join(pins, ", "), want)
 }
 
 // empryoInstructionAdvice returns the settings call that turns on Empryo's codex instruction source when a readable Empryo config leaves it out, since without it Empryo never loads a project's AGENTS.md. gap never writes Empryo's config.

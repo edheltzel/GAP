@@ -285,6 +285,7 @@ func TestStatusPrintsRecallCandidates(t *testing.T) {
 	repo, commit := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
 	sourceRootFor = repo
 	t.Cleanup(func() { sourceRootFor = "" })
+	optInRecall(t, home)
 	bin := t.TempDir()
 	write(t, filepath.Join(bin, "recall"), "#!/bin/sh\nprintf '%s\\n' '{\"candidates\":[{},{}]}'\n")
 	if err := os.Chmod(filepath.Join(bin, "recall"), 0o755); err != nil {

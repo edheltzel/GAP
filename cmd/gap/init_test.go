@@ -66,6 +66,7 @@ func recallStub(t *testing.T, body string) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("RECALL_LOG", filepath.Join(t.TempDir(), "log"))
+	optInRecall(t, os.Getenv("HOME"))
 }
 
 func recallArgv(t *testing.T) []string {
@@ -357,6 +358,7 @@ esac
 
 func TestInitBreadcrumbNoRecall(t *testing.T) {
 	t.Setenv("PATH", "/usr/bin:/bin")
+	optInRecall(t, os.Getenv("HOME"))
 	repo := t.TempDir()
 	out, _ := captureStd(t, func() {
 		if code := run([]string{"init", repo}); code != 0 {

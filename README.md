@@ -82,7 +82,7 @@ It leaves `~/.gap/backups/`, `~/.gap/recovery/`, `~/.gap/checkout/`, `~/.gap/che
 | `gap sync --no-overlay` | Publish core policy only for this run, leaving your personal config out |
 | `gap sync --profile crew` | Prepare project files for cloud agents without fetching packages or writing to the home directory |
 | `gap sync --remove-codex-legacy` | Same, then strip the old policy copy from Codex home's `AGENTS.md`; see [Set up Codex](#set-up-codex-once-per-machine) |
-| `gap status` | Show each package's locked version, its store copy, and drift in its selected skills. A missing project-skill folder counts as drift. With `recall` on `PATH`, also prints `recall: N promotion candidates` (skipped after 5 seconds or on any Recall error). Writes nothing; exits `1` on skill drift or an unpinned, missing, changed, or unreadable source checkout |
+| `gap status` | Show each package's locked version, its store copy, and drift in its selected skills. A missing project-skill folder counts as drift. With `[integrations] recall = true` in `~/.config/gap/gap.toml` and `recall` on `PATH`, also prints `recall: N promotion candidates` (skipped after 5 seconds or on any Recall error). Writes nothing; exits `1` on skill drift or an unpinned, missing, changed, or unreadable source checkout |
 | `gap source` | Print the GAP checkout `gap sync` publishes from. Writes nothing |
 | `gap policy show [--core\|--personal\|--sources]` | Print the policy `gap sync` would publish, one layer of it, or the files it comes from. Writes nothing. See [How sync layers it](#how-sync-layers-it) |
 | `gap policy init [--dry-run]` | Copy the starter personal config into `~/.config/gap/`, creating only missing files. See [Set up a personal config](#set-up-a-personal-config) |
@@ -363,7 +363,14 @@ Look for `~/.claude/rules/global-agent-policy.md` in the global rules list. If i
 
 Empryo reads `~/.empryo/EMPRYO.md`, which already holds SoulStack's block. The first `gap sync` asks once to append the GAP block there, so run it from a terminal and type `y`. SoulStack's block and anything else in the file stay as they are.
 
-Empryo injects every skill in `skills.autoLoad` in full into every prompt. GAP recommends two: `do-todo` (for a personal policy that tracks tasks every turn) and `do-commit`. Everything else loads by name when a task needs it. Until your `skills.autoLoad` list matches, `gap sync` prints the exact `settings` call. Ask an agent inside Empryo to run it. gap never changes Empryo's settings; it only writes its block in `EMPRYO.md`.
+Empryo injects every skill in `skills.autoLoad` in full into every prompt, so keep that list short. To have GAP check it, list the skills in `~/.config/gap/gap.toml`:
+
+```toml
+[integrations]
+empryo_pins = ["skill-one", "skill-two"]
+```
+
+Until your `skills.autoLoad` list matches, `gap sync` prints the exact `settings` call. Ask an agent inside Empryo to run it. gap never changes Empryo's settings; it only writes its block in `EMPRYO.md`.
 
 Empryo loads a project's `AGENTS.md` only when its instruction sources include `codex` (desktop: Settings > Instruction files > AGENTS.md (Codex)). `EMPRYO.md` loads on its own. While `codex` is off, `gap status` and `gap sync` print the `settings` call that adds it and leave `~/.empryo/config.json` untouched. That source also reads `~/AGENTS.md`, which is why GAP never creates one: a file there would sit above every project.
 
@@ -552,7 +559,7 @@ To add a whole package for yourself, run [`gap add`](#add-a-package). To add a s
 
 ### Project setup
 
-Run `gap init --adopt [dir]` for an existing project, or `gap init [dir]` for a new one; `dir` defaults to the current directory. Both create `.gap/gap.toml` when it is missing, using `profile = "project"` and the directory name as the slug, and add a short policy pointer to `AGENTS.md`. A new slug must be valid UTF-8; control characters are escaped as needed in the TOML file. `--adopt` leaves an existing `AGENTS.md` exactly as it is and lists the agent, Forge, task, and stack files it found. When Recall is installed, init records `gap provisioned <slug>` in it once per project. Init never runs the Forge interview. The full rules, including refusals and Recall errors, are in the [`gap` contract](cmd/gap/AGENTS.md#project-setup-and-doctor).
+Run `gap init --adopt [dir]` for an existing project, or `gap init [dir]` for a new one; `dir` defaults to the current directory. Both create `.gap/gap.toml` when it is missing, using `profile = "project"` and the directory name as the slug, and add a short policy pointer to `AGENTS.md`. A new slug must be valid UTF-8; control characters are escaped as needed in the TOML file. `--adopt` leaves an existing `AGENTS.md` exactly as it is and lists the project markers it found; set your own list with `[init] adopt_probes = [...]` in `~/.config/gap/gap.toml`. With `[integrations] recall = true` there and Recall installed, init records `gap provisioned <slug>` in it once per project. Init never runs the Forge interview. The full rules, including refusals and Recall errors, are in the [`gap` contract](cmd/gap/AGENTS.md#project-setup-and-doctor).
 
 For cloud agents, run `gap sync --profile crew`. It uses the same protected project-file writes, creating missing configuration with `profile = "crew"`. The [crew profile](profiles/crew.toml) disables Recall; this sync skips home publication, store fetching, package installers, and skill installation for every package. Crew is not a blanket hook ban: a separate `gap doctor` can still run approved package doctors and Ecko reports. Commit the project files for the cloud agent. With an effective crew profile, status reports `crew: project files only` and restore writes nothing.
 
