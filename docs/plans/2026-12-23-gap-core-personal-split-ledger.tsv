@@ -408,35 +408,35 @@ instance	core.entry.1	core	published	global/AGENTS.md	AGENTS.md	204aa1e75dc7abd7
 instance	core.entry.3	core	published	global/AGENTS.md	AGENTS.md	673c703d8b08c2dbdcbcaf058ea71d9fd5642b24660f50b6fc4aa6f93abf0aac	base		always	keep
 instance	core.entry.5	core	published	global/AGENTS.md	AGENTS.md	c8690b515ed25e178fe1f01cef732a5622f2bfa3d50c4878d8161d888c63038a	base		always	keep
 instance	core.entry.7	core	published	global/AGENTS.md	AGENTS.md	d79d15af997084b60dba897ceef1bbb0b2f7a7a3e54158eeee70ff0225c98702	base		always	keep
-instance	core.entry.9	core	published	global/AGENTS.md	AGENTS.md > Style	0fc45a8e77a8a2f384564074278a048e4f4b27859875b0519c6a3fce9c5a7af6	base		always	keep
-instance	core.entry.11	core	published	global/AGENTS.md	AGENTS.md > Style	f03d8497303c53d4240e98d8121c4b358078dbfffe3c97c4b4783985c273a74d	base		always	keep
-instance	core.entry.12	core	published	global/AGENTS.md	AGENTS.md > Style	163fa5d2fc230be7879b3d6272074284391f1fb6006a2bfc20364d1b1eddfad1	base		always	keep
-instance	core.entry.13	core	published	global/AGENTS.md	AGENTS.md > Style	9fcbc4cdde5483c98dcbf3d5df3aaf42040d7572b9cbbea6f0cfac4e2d17b0d9	base		always	keep
-instance	core.entry.14	core	published	global/AGENTS.md	AGENTS.md > Style	32aabbce7a2ff8387bdeeaeb17ff8a64ff8bb521703b3426a9816095d8b2f257	base		always	keep
-instance	core.entry.15	core	published	global/AGENTS.md	AGENTS.md > Style	b63ba9e562241b6f223b7534a5df57369c251f17ab4761fb88a2da3bffc98b4b	base		always	keep
+instance	core.entry.9	core	published	global/AGENTS.md	AGENTS.md > Style	0fc45a8e77a8a2f384564074278a048e4f4b27859875b0519c6a3fce9c5a7af6	base	C	always	keep
+instance	core.entry.11	core	published	global/AGENTS.md	AGENTS.md > Style	f03d8497303c53d4240e98d8121c4b358078dbfffe3c97c4b4783985c273a74d	base	C	always	keep
+instance	core.entry.12	core	published	global/AGENTS.md	AGENTS.md > Style	163fa5d2fc230be7879b3d6272074284391f1fb6006a2bfc20364d1b1eddfad1	base	C	always	keep
+instance	core.entry.13	core	published	global/AGENTS.md	AGENTS.md > Style	9fcbc4cdde5483c98dcbf3d5df3aaf42040d7572b9cbbea6f0cfac4e2d17b0d9	base	C	always	keep
+instance	core.entry.14	core	published	global/AGENTS.md	AGENTS.md > Style	32aabbce7a2ff8387bdeeaeb17ff8a64ff8bb521703b3426a9816095d8b2f257	base	C	always	keep
+instance	core.entry.15	core	published	global/AGENTS.md	AGENTS.md > Style	b63ba9e562241b6f223b7534a5df57369c251f17ab4761fb88a2da3bffc98b4b	base	C	always	keep
 instance	core.entry.17	core	published	global/AGENTS.md	AGENTS.md > Before editing	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	base		always	keep
-instance	core.entry.19	core	published	global/AGENTS.md	AGENTS.md > Before editing	80275457a8c5f8d11fc77697e9998a4778daa5af1d715cd79843769d29226275	base		always	keep
+instance	core.entry.19	core	published	global/AGENTS.md	AGENTS.md > Before editing	80275457a8c5f8d11fc77697e9998a4778daa5af1d715cd79843769d29226275	base	C	always	keep
 instance	core.entry.21	core	published	global/AGENTS.md	AGENTS.md > Work	b91ed08b52c668fadd3913a4ffc234977ae17df6ae413264c0d8b550ca871c79	base		always	keep
 instance	core.entry.23	core	published	global/AGENTS.md	AGENTS.md > Work	30738064138091479f295a278234df587f0c1f064db76493822e3a17dff51cd1	base		always	keep
-instance	core.entry.24	core	published	global/AGENTS.md	AGENTS.md > Work	0a865ec1f39fc9762318b26bea92371f1e61a197c9e04b524dd4acebc8f268d1	base		always	keep
-instance	core.entry.25	core	published	global/AGENTS.md	AGENTS.md > Work	6e012a804df8bb92d73cf56086de2fcf29e5263a2ea102170d35294541cd5a03	base		always	keep
+instance	core.entry.24	core	published	global/AGENTS.md	AGENTS.md > Work	0a865ec1f39fc9762318b26bea92371f1e61a197c9e04b524dd4acebc8f268d1	base	C	always	keep
+instance	core.entry.25	core	published	global/AGENTS.md	AGENTS.md > Work	6e012a804df8bb92d73cf56086de2fcf29e5263a2ea102170d35294541cd5a03	base	C	always	keep
 instance	core.entry.26	core	published	global/AGENTS.md	AGENTS.md > Work	d3366114734660c2989a9bf0c7273ccefa039a9a58a9cc67b65072994d87060e	base		always	keep
-instance	core.entry.27	core	published	global/AGENTS.md	AGENTS.md > Work	67b7d0030389ea7761023b4059d6ffd2d2147f0523ad47e00053cbb6782c3de2	base		always	keep
+instance	core.entry.27	core	published	global/AGENTS.md	AGENTS.md > Work	67b7d0030389ea7761023b4059d6ffd2d2147f0523ad47e00053cbb6782c3de2	base	C	always	keep
 instance	core.entry.28	core	published	global/AGENTS.md	AGENTS.md > Work	ba961984fa58f534807e9f7ea04fb41c29972c153a9c9f5e8aa47272a2eeaddf	base		always	keep
 instance	core.entry.29	core	published	global/AGENTS.md	AGENTS.md > Work	934bc6c37b881ecc148552a946fe0bd9b7b05a46d1d9cecc5fe3b21fd0d7ee0a	base		always	keep
-instance	core.entry.30	core	published	global/AGENTS.md	AGENTS.md > Work	795436ba7287cf03a8be6dfb6b97e160d6efc08cc955d25702a42ff64492ec8c	base		always	keep
-instance	core.entry.32	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	a4a5837cd8594301b40acd41b7ecbab7853ccc6e7f9ea249416f23f340a87533	base		always	keep
-instance	core.entry.34	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	676fc0190a4ca8f16b66fd88e7ef9c5c2fe8c13c5c0bf71039e468a2fb171d49	base		always	keep
-instance	core.entry.35	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	40e5d6602987b6d1c6472dcaf1352c94d4a1177ff7d38a8d12d41a8d9a574a68	base		always	keep
-instance	core.entry.36	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	392b225eb16141b16a5df17ce5cb67896438ce63cdf6a168bde70c4970a9015f	base		always	keep
+instance	core.entry.30	core	published	global/AGENTS.md	AGENTS.md > Work	795436ba7287cf03a8be6dfb6b97e160d6efc08cc955d25702a42ff64492ec8c	base	C	always	keep
+instance	core.entry.32	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	a4a5837cd8594301b40acd41b7ecbab7853ccc6e7f9ea249416f23f340a87533	base	C	always	keep
+instance	core.entry.34	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	676fc0190a4ca8f16b66fd88e7ef9c5c2fe8c13c5c0bf71039e468a2fb171d49	base	C	always	keep
+instance	core.entry.35	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	40e5d6602987b6d1c6472dcaf1352c94d4a1177ff7d38a8d12d41a8d9a574a68	base	C	always	keep
+instance	core.entry.36	core	published	global/AGENTS.md	AGENTS.md > Git and reviews	392b225eb16141b16a5df17ce5cb67896438ce63cdf6a168bde70c4970a9015f	base	C	always	keep
 instance	core.entry.38	core	published	global/AGENTS.md	AGENTS.md > Project records	af0a98e28135aeeb89e968df249f0d5598380cac746ea8f47661920f135ff811	base		always	keep
-instance	core.entry.40	core	published	global/AGENTS.md	AGENTS.md > Project records	e4c763354d8b0b76c5367da4dbe43e600fa60c216b17584ef0c368c18aa5a45f	base		always	keep
-instance	core.entry.41	core	published	global/AGENTS.md	AGENTS.md > Project records	3efc954663f6b9a39ede89b09f0495b24144094151fa20a21debebd8c547aa25	base		always	keep
+instance	core.entry.40	core	published	global/AGENTS.md	AGENTS.md > Project records	e4c763354d8b0b76c5367da4dbe43e600fa60c216b17584ef0c368c18aa5a45f	base	C	always	keep
+instance	core.entry.41	core	published	global/AGENTS.md	AGENTS.md > Project records	3efc954663f6b9a39ede89b09f0495b24144094151fa20a21debebd8c547aa25	base	C	always	keep
 instance	core.entry.42	core	published	global/AGENTS.md	AGENTS.md > Project records	b4ad9803e262ac3772b8a66643d2e98fce5f5b3a56a82adc2f9dcf3610b9ddf0	base		always	keep
-instance	core.entry.43	core	published	global/AGENTS.md	AGENTS.md > Project records	0c41256a7d170ccf1f3b02d430ddba125fb6e15981f70a187647da5d82bd84be	base		always	keep
-instance	core.entry.44	core	published	global/AGENTS.md	AGENTS.md > Project records	59cf495682e7ec2f6cbcfe1ea2fff332a84269960bc67037ed8037ae501426cd	base		always	keep
+instance	core.entry.43	core	published	global/AGENTS.md	AGENTS.md > Project records	0c41256a7d170ccf1f3b02d430ddba125fb6e15981f70a187647da5d82bd84be	base	C	always	keep
+instance	core.entry.44	core	published	global/AGENTS.md	AGENTS.md > Project records	59cf495682e7ec2f6cbcfe1ea2fff332a84269960bc67037ed8037ae501426cd	base	C	always	keep
 instance	core.entry.46	core	published	global/AGENTS.md	AGENTS.md > Safety	59fd7b0ca2475ef6df5fb9d72fcf01f764db081d90b7b5ba2c8ebf7d4b610eb8	base		always	keep
-instance	core.entry.48	core	published	global/AGENTS.md	AGENTS.md > Safety	fca4dfcd4503fe298a1e56d6cb2da95913b1a8629dd2cce0f12ec3c08da0fc16	base		always	keep
+instance	core.entry.48	core	published	global/AGENTS.md	AGENTS.md > Safety	fca4dfcd4503fe298a1e56d6cb2da95913b1a8629dd2cce0f12ec3c08da0fc16	base	C	always	keep
 instance	core.entry.49	core	published	global/AGENTS.md	AGENTS.md > Safety	8bae72f58689b78d4c9feec02b8c68c9a5aa4e1239ad0b2220f4fda03f7681dc	base		always	keep
 instance	core.commands.state-docs.1	core	file	global/commands/state-docs.md		cb3f91d54eee30e53e35b2b99905f70f169ed549fd78909d3dac2defc9ed8d3b	base		always	keep
 instance	core.commands.state-docs.2	core	file	global/commands/state-docs.md		bc940bddef84b3ee76eb33e17307815534b774e0ab38a91b1a4d728864c38c12	base		always	keep
@@ -457,36 +457,36 @@ instance	core.commands.state-docs.19	core	file	global/commands/state-docs.md		84
 instance	core.commands.state-docs.20	core	file	global/commands/state-docs.md		18fc4310d99dffb1eccca63844ebdc8a064135337dbd29168c39809a61166ce5	base		always	keep
 instance	core.docs.agents.README.1	core	file	global/docs/agents/README.md		004fe6c0556362aa79924b7408612937faa983a74323ef4c8904e69742caaea5	base		always	keep
 instance	core.docs.agents.README.3	core	file	global/docs/agents/README.md		aaab75ca459b63422e2f450440e6daf5454c0cf7da45ec1213e866a90d816806	base		always	keep
-instance	core.docs.agents.codegraph-blast.1	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius	04321a64fa2cd57146878ef1ddb0341da1026ce0a37d85a0b0d6cd32156bcf97	base		always	keep
-instance	core.docs.agents.codegraph-blast.3	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	99a791f3522a435ef7ce29b7914dc2796b4a25fde0fcb7a73ed36a0dc44c8cfd	base		always	keep
-instance	core.docs.agents.codegraph-blast.5	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	177455a09c3c8a45a4c7a1ebd3ff8abb6521eb7215bc7de87dc16980f8be6f3c	base		always	keep
-instance	core.docs.agents.codegraph-blast.7	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	02692cd10e57994bae4630c47b14ab5311a10e9aecac7f42d51cc489cad85aa9	base		always	keep
-instance	core.docs.agents.codegraph-blast.8	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	72d3fdff2ba6a3bfa57a76bce57ab3a1ef9da4a64f501d1d8a7536a6a8bbb152	base		always	keep
-instance	core.docs.agents.codegraph-blast.9	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	654630d0a81353fabb07cd9b4c5948059f2834d94b42aabdeb39fbcc4822774f	base		always	keep
-instance	core.docs.agents.codegraph-blast.11	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	d4912119b9fa39cba24bdace6f3859359f766fbbc5c817291ff58fb91972c4b6	base		always	keep
-instance	core.docs.agents.codegraph-blast.13	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	be27b9a4cc4571509b62763916e0619d3262dfe17d305d3c557dda4658c71e85	base		always	keep
-instance	core.docs.agents.codegraph-blast.15	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	574b8f53e981ad0c734594cb700453884fab84eea6f2741a1e61ebd9eb0780a4	base		always	keep
-instance	core.docs.agents.codegraph-blast.16	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	e7c381e6298c7cdf3c1df4e8f5f3b8948065bac6509cec7ca14cd83d7f05b748	base		always	keep
-instance	core.docs.agents.codegraph-blast.17	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	5bd4b36597399b4003792a9235ac0cb2a091d205fb9769f9d78f7c7c02db89ce	base		always	keep
-instance	core.docs.agents.codegraph-blast.19	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	base		always	keep
-instance	core.docs.agents.codegraph-blast.21	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	0a4609b1437fb9d13fe4bdb909f3176d0b4ccb0378082ecf824da75bb07c92af	base		always	keep
-instance	core.docs.agents.codegraph-blast.22	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	28a71c4cd2dea0b25328c47b9d0fe4937b81a5f5e2ee63da9e5fbac8e96844bb	base		always	keep
-instance	core.docs.agents.codegraph-blast.23	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	55c564143404c63668bf5ac775f87e1b994e6ddcecc05e9ea3b9134149947120	base		always	keep
-instance	core.docs.agents.codegraph-blast.24	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	43eb0e6758f85ea0cf7ee326d57b625806247f054c314eb1bed6860dc14dbdcf	base		always	keep
-instance	core.docs.agents.codegraph-blast.25	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	2c45a47160ca02dc157b82a87e2127879e2f39f066b43a2f39cf813016c6dbf2	base		always	keep
-instance	core.docs.agents.codegraph-blast.27	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.codegraph-blast.29	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Done	fbf7e4e0fadba2a9db4cbbc79916e1b1b205a64a33a3cedce2868540b27b7c25	base		always	keep
-instance	core.docs.agents.comments.1	core	file	global/docs/agents/comments.md	Comments	e6981c530fad6f45f1080c65786fab7d40efe2fce909f3ad1f80d79855b09bdb	base		always	keep
-instance	core.docs.agents.comments.3	core	file	global/docs/agents/comments.md	Comments	1ac6ab52d3b55f596041043eab5e08dca1e73845091569e77b37f328b2bfcf91	base		always	keep
-instance	core.docs.agents.comments.5	core	file	global/docs/agents/comments.md	Comments > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
-instance	core.docs.agents.comments.7	core	file	global/docs/agents/comments.md	Comments > Rules	7ef06a3eed0388766c9c5264664736386ecc5d22bd0acaa2f5e130c379a69655	base		always	keep
-instance	core.docs.agents.comments.8	core	file	global/docs/agents/comments.md	Comments > Rules	843887b290746ea38afa6d6c804fa305ece229f5747ad34a029e90b79460359d	base		always	keep
-instance	core.docs.agents.comments.9	core	file	global/docs/agents/comments.md	Comments > Rules	7d9c94fc702a1e2c1c43b425840cd0a4d7b19e0163ad04b22aa806fa573e997a	base		always	keep
-instance	core.docs.agents.comments.10	core	file	global/docs/agents/comments.md	Comments > Rules	ec3df00b9af440f2b616f134b7064626292fb4a17be30169fca5aa1e52c2d940	base		always	keep
-instance	core.docs.agents.comments.11	core	file	global/docs/agents/comments.md	Comments > Rules	8539e0a9fbad25ef266f4dcd24b898b061405e55f712ba62beb135156346af21	base		always	keep
-instance	core.docs.agents.comments.12	core	file	global/docs/agents/comments.md	Comments > Rules	8d0df17b8f552bd4bdd866be835e3ff6a7eebb7435f4b3c4fede4b33e8d3f972	base		always	keep
-instance	core.docs.agents.comments.14	core	file	global/docs/agents/comments.md	Comments > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.comments.16	core	file	global/docs/agents/comments.md	Comments > Done	cf8a5bf30bfba0523b99841bf8c6c04d74f4dca2cd2ee9d0afc48dcbcc060c65	base		always	keep
+instance	core.docs.agents.codegraph-blast.1	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius	04321a64fa2cd57146878ef1ddb0341da1026ce0a37d85a0b0d6cd32156bcf97	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.3	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	99a791f3522a435ef7ce29b7914dc2796b4a25fde0fcb7a73ed36a0dc44c8cfd	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.5	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	177455a09c3c8a45a4c7a1ebd3ff8abb6521eb7215bc7de87dc16980f8be6f3c	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.7	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	02692cd10e57994bae4630c47b14ab5311a10e9aecac7f42d51cc489cad85aa9	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.8	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	72d3fdff2ba6a3bfa57a76bce57ab3a1ef9da4a64f501d1d8a7536a6a8bbb152	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.9	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Set up the project	654630d0a81353fabb07cd9b4c5948059f2834d94b42aabdeb39fbcc4822774f	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.11	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	d4912119b9fa39cba24bdace6f3859359f766fbbc5c817291ff58fb91972c4b6	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.13	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	be27b9a4cc4571509b62763916e0619d3262dfe17d305d3c557dda4658c71e85	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.15	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	574b8f53e981ad0c734594cb700453884fab84eea6f2741a1e61ebd9eb0780a4	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.16	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	e7c381e6298c7cdf3c1df4e8f5f3b8948065bac6509cec7ca14cd83d7f05b748	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.17	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > After a major merge into `master`	5bd4b36597399b4003792a9235ac0cb2a091d205fb9769f9d78f7c7c02db89ce	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.19	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	8c24ca23675c9caf1de4914f78b4a705efd56200eeb8bcb0cf0c2f3f3606f475	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.21	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	0a4609b1437fb9d13fe4bdb909f3176d0b4ccb0378082ecf824da75bb07c92af	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.22	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	28a71c4cd2dea0b25328c47b9d0fe4937b81a5f5e2ee63da9e5fbac8e96844bb	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.23	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	55c564143404c63668bf5ac775f87e1b994e6ddcecc05e9ea3b9134149947120	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.24	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	43eb0e6758f85ea0cf7ee326d57b625806247f054c314eb1bed6860dc14dbdcf	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.25	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Before editing	2c45a47160ca02dc157b82a87e2127879e2f39f066b43a2f39cf813016c6dbf2	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.27	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.codegraph-blast.29	core	file	global/docs/agents/codegraph-blast.md	CodeGraph indexing and blast radius > Done	fbf7e4e0fadba2a9db4cbbc79916e1b1b205a64a33a3cedce2868540b27b7c25	base	C	always	keep
+instance	core.docs.agents.comments.1	core	file	global/docs/agents/comments.md	Comments	e6981c530fad6f45f1080c65786fab7d40efe2fce909f3ad1f80d79855b09bdb	base	C	always	keep
+instance	core.docs.agents.comments.3	core	file	global/docs/agents/comments.md	Comments	1ac6ab52d3b55f596041043eab5e08dca1e73845091569e77b37f328b2bfcf91	base	C	always	keep
+instance	core.docs.agents.comments.5	core	file	global/docs/agents/comments.md	Comments > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base	C	always	keep
+instance	core.docs.agents.comments.7	core	file	global/docs/agents/comments.md	Comments > Rules	7ef06a3eed0388766c9c5264664736386ecc5d22bd0acaa2f5e130c379a69655	base	C	always	keep
+instance	core.docs.agents.comments.8	core	file	global/docs/agents/comments.md	Comments > Rules	843887b290746ea38afa6d6c804fa305ece229f5747ad34a029e90b79460359d	base	C	always	keep
+instance	core.docs.agents.comments.9	core	file	global/docs/agents/comments.md	Comments > Rules	7d9c94fc702a1e2c1c43b425840cd0a4d7b19e0163ad04b22aa806fa573e997a	base	C	always	keep
+instance	core.docs.agents.comments.10	core	file	global/docs/agents/comments.md	Comments > Rules	ec3df00b9af440f2b616f134b7064626292fb4a17be30169fca5aa1e52c2d940	base	C	always	keep
+instance	core.docs.agents.comments.11	core	file	global/docs/agents/comments.md	Comments > Rules	8539e0a9fbad25ef266f4dcd24b898b061405e55f712ba62beb135156346af21	base	C	always	keep
+instance	core.docs.agents.comments.12	core	file	global/docs/agents/comments.md	Comments > Rules	8d0df17b8f552bd4bdd866be835e3ff6a7eebb7435f4b3c4fede4b33e8d3f972	base	C	always	keep
+instance	core.docs.agents.comments.14	core	file	global/docs/agents/comments.md	Comments > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.comments.16	core	file	global/docs/agents/comments.md	Comments > Done	cf8a5bf30bfba0523b99841bf8c6c04d74f4dca2cd2ee9d0afc48dcbcc060c65	base	C	always	keep
 instance	core.docs.agents.context7.1	core	file	global/docs/agents/context7.md	Context7 / library docs	3d8edaf4eac8b026d49020129e4433719fc9ce9b7be5832d3fb3dda2dd65e917	base		always	keep
 instance	core.docs.agents.context7.3	core	file	global/docs/agents/context7.md	Context7 / library docs > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
 instance	core.docs.agents.context7.5	core	file	global/docs/agents/context7.md	Context7 / library docs > Rules	6f27b3eb62e62ac0b62d406317a13e096e62f7d8a7e53326302d20e6aa3bc542	base		always	keep
@@ -579,32 +579,32 @@ instance	core.docs.agents.handoffs.5	core	file	global/docs/agents/handoffs.md	Ha
 instance	core.docs.agents.handoffs.6	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	20a02f1c96a029c5e50768e837741534179c551bd167f1d65bd2dc377419a6de	base		always	keep
 instance	core.docs.agents.handoffs.7	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	4343363ba419fbbbe427e51894260a92019f0851daf9f814940e75f6ab624742	base		always	keep
 instance	core.docs.agents.handoffs.8	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	dc0d84c1ebd85cf82ec9bbd1637b0e5080b1f0ab24955fac1dba49fe21f2d790	base		always	keep
-instance	core.docs.agents.handoffs.9	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	base		always	keep
+instance	core.docs.agents.handoffs.9	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	base	C	always	keep
 instance	core.docs.agents.handoffs.upstream-264.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	eb1c94d6b93368d4882bb5b4ca2e51897e172ccc12c4d6f0bdebb1feba6f7b6b	base		always	keep
 instance	core.docs.agents.handoffs.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	ce46f55a782da883a8378c2e50d4d43c81848b54c4d3147fa58b1eb7ca74b68a	base		always	keep
 instance	core.docs.agents.handoffs.12	core	file	global/docs/agents/handoffs.md	Handoffs > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
 instance	core.docs.agents.handoffs.14	core	file	global/docs/agents/handoffs.md	Handoffs > Done	b1b06eecad18f3956b98d5b4f610479a657acb049fb7aeae22fba2bbed2cfb1c	base		always	keep
-instance	core.docs.agents.harness-detection.1	core	file	global/docs/agents/harness-detection.md	Harness detection	fa4a0d9feb8ce7a554c2c7b9917b5b3bb3769f9e934d95fc5dead3de3bcdddf2	base		always	keep
-instance	core.docs.agents.harness-detection.3	core	file	global/docs/agents/harness-detection.md	Harness detection	2f0498a8b185d79989268187150fc1f0121b1143d024e8c8e2eaf6ba47e87fae	base		always	keep
-instance	core.docs.agents.harness-detection.5	core	file	global/docs/agents/harness-detection.md	Harness detection	5ad1b57d2183ba33adabe4a0fd4d4472839a2bf677f7ae1b4ff3906ab4768145	base		always	keep
-instance	core.docs.agents.harness-detection.7	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	074f70c64d71cb009394d63b4391326765e1839b5df4ae0b13cff0f6496d147e	base		always	keep
-instance	core.docs.agents.harness-detection.9	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	abe2acf5c79bac0b4243621ff7c3410ac03effc51368ec02f3359277f6753ac6	base		always	keep
-instance	core.docs.agents.harness-detection.11	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	378e1735f72d7d9bbc7ea20a3f19c74214a826ea4d853727f09934c0729268db	base		always	keep
-instance	core.docs.agents.harness-detection.12	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	28de33a9a4c3c5558a9f2502f87c271c32eb06ccae168c0ddc2c52eb5bdcd5e3	base		always	keep
-instance	core.docs.agents.harness-detection.14	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	8af8182ab1e8f509cf81961103ae39b0aa62a55a70dfd31bb9437408df4b7c20	base		always	keep
-instance	core.docs.agents.harness-detection.15	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	cb7050862ef05d744080df75c7fc3262b6ba50d0184a628113038360f844a795	base		always	keep
-instance	core.docs.agents.harness-detection.16	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	004b27e49e1f674de49badce7fa7982a03e871173592c76455b7108fd824642e	base		always	keep
-instance	core.docs.agents.harness-detection.17	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	040744a44330e166414820f348d1a286c59e0a2e32da4010af21dee9a48b3419	base		always	keep
-instance	core.docs.agents.harness-detection.18	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	cd3768811b0bb8fbe5c91b831364f6451454b658a8894e5155c60708bbca3b40	base		always	keep
-instance	core.docs.agents.harness-detection.19	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	36baff9581a30cf5cfc616dcfed4b3ea6397b61273b6f9b970d03fc5536c0e37	base		always	keep
-instance	core.docs.agents.harness-detection.20	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	bfeb5bccfe790dc27e48bfb3f13c0f3b90f1567075291fef97d7dc6a7c44f4d0	base		always	keep
-instance	core.docs.agents.harness-detection.21	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	28d8a3f04a2a07c097291da36622a23ab3775a78c8ca4f0d2857427353cb599e	base		always	keep
-instance	core.docs.agents.harness-detection.22	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	46f22e4b9ebe5d588c4c37b685e64da52c3af6ac012afd5a8aaa08bf71734d20	base		always	keep
-instance	core.docs.agents.harness-detection.23	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2	base		always	keep
-instance	core.docs.agents.harness-detection.24	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base		always	keep
-instance	core.docs.agents.harness-detection.26	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	a77080d9fbc9396a00853e029c1531a8cc4dc1d7a280d23ab409b217b405570a	base		always	keep
-instance	core.docs.agents.harness-detection.28	core	file	global/docs/agents/harness-detection.md	Harness detection > When unsure	5f2c2ebd5ec0d0f0086031af3f88ecf5ea58eb90ee04201e941f1bcb565d4631	base		always	keep
-instance	core.docs.agents.harness-detection.30	core	file	global/docs/agents/harness-detection.md	Harness detection > When unsure	ac874943b104569c3bc9ee76205aaebc840a3f2d8ada82a9982fefb65a25b747	base		always	keep
+instance	core.docs.agents.harness-detection.1	core	file	global/docs/agents/harness-detection.md	Harness detection	fa4a0d9feb8ce7a554c2c7b9917b5b3bb3769f9e934d95fc5dead3de3bcdddf2	base	C	always	keep
+instance	core.docs.agents.harness-detection.3	core	file	global/docs/agents/harness-detection.md	Harness detection	2f0498a8b185d79989268187150fc1f0121b1143d024e8c8e2eaf6ba47e87fae	base	C	always	keep
+instance	core.docs.agents.harness-detection.5	core	file	global/docs/agents/harness-detection.md	Harness detection	5ad1b57d2183ba33adabe4a0fd4d4472839a2bf677f7ae1b4ff3906ab4768145	base	C	always	keep
+instance	core.docs.agents.harness-detection.7	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	074f70c64d71cb009394d63b4391326765e1839b5df4ae0b13cff0f6496d147e	base	C	always	keep
+instance	core.docs.agents.harness-detection.9	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	abe2acf5c79bac0b4243621ff7c3410ac03effc51368ec02f3359277f6753ac6	base	C	always	keep
+instance	core.docs.agents.harness-detection.11	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	378e1735f72d7d9bbc7ea20a3f19c74214a826ea4d853727f09934c0729268db	base	C	always	keep
+instance	core.docs.agents.harness-detection.12	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	28de33a9a4c3c5558a9f2502f87c271c32eb06ccae168c0ddc2c52eb5bdcd5e3	base	C	always	keep
+instance	core.docs.agents.harness-detection.14	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	8af8182ab1e8f509cf81961103ae39b0aa62a55a70dfd31bb9437408df4b7c20	base	C	always	keep
+instance	core.docs.agents.harness-detection.15	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	cb7050862ef05d744080df75c7fc3262b6ba50d0184a628113038360f844a795	base	C	always	keep
+instance	core.docs.agents.harness-detection.16	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	004b27e49e1f674de49badce7fa7982a03e871173592c76455b7108fd824642e	base	C	always	keep
+instance	core.docs.agents.harness-detection.17	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	040744a44330e166414820f348d1a286c59e0a2e32da4010af21dee9a48b3419	base	C	always	keep
+instance	core.docs.agents.harness-detection.18	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	cd3768811b0bb8fbe5c91b831364f6451454b658a8894e5155c60708bbca3b40	base	C	always	keep
+instance	core.docs.agents.harness-detection.19	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	36baff9581a30cf5cfc616dcfed4b3ea6397b61273b6f9b970d03fc5536c0e37	base	C	always	keep
+instance	core.docs.agents.harness-detection.20	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	bfeb5bccfe790dc27e48bfb3f13c0f3b90f1567075291fef97d7dc6a7c44f4d0	base	C	always	keep
+instance	core.docs.agents.harness-detection.21	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	28d8a3f04a2a07c097291da36622a23ab3775a78c8ca4f0d2857427353cb599e	base	C	always	keep
+instance	core.docs.agents.harness-detection.22	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	46f22e4b9ebe5d588c4c37b685e64da52c3af6ac012afd5a8aaa08bf71734d20	base	C	always	keep
+instance	core.docs.agents.harness-detection.23	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	d10b36aa74a59bcf4a88185837f658afaf3646eff2bb16c3928d0e9335e945d2	base	C	always	keep
+instance	core.docs.agents.harness-detection.24	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base	C	always	keep
+instance	core.docs.agents.harness-detection.26	core	file	global/docs/agents/harness-detection.md	Harness detection > Active, not installed	a77080d9fbc9396a00853e029c1531a8cc4dc1d7a280d23ab409b217b405570a	base	C	always	keep
+instance	core.docs.agents.harness-detection.28	core	file	global/docs/agents/harness-detection.md	Harness detection > When unsure	5f2c2ebd5ec0d0f0086031af3f88ecf5ea58eb90ee04201e941f1bcb565d4631	base	C	always	keep
+instance	core.docs.agents.harness-detection.30	core	file	global/docs/agents/harness-detection.md	Harness detection > When unsure	ac874943b104569c3bc9ee76205aaebc840a3f2d8ada82a9982fefb65a25b747	base	C	always	keep
 instance	core.docs.agents.naming.1	core	file	global/docs/agents/naming.md	Naming / completeness sweeps	fc2cbb04cd18251d497872185e259950edbbdc18bbc825d6bb81f18a97a2a35d	base		always	keep
 instance	core.docs.agents.naming.3	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
 instance	core.docs.agents.naming.5	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Rules	de1f30b1707c25dc55766268978c0229b9a2bfe4a9c2bb27eda4eb7ffc6f4495	base		always	keep
@@ -621,51 +621,51 @@ instance	core.docs.agents.out-of-scope.7	core	file	global/docs/agents/out-of-sco
 instance	core.docs.agents.out-of-scope.8	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	9d7e2e7fecaddd412c404d30ad386d6f5fdadd88486d344c065c4d92a54d0665	base		always	keep
 instance	core.docs.agents.out-of-scope.9	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	b7b107207c15e68f75075d9951f863241897dac081d6962b83329e741a33bba2	base		always	keep
 instance	core.docs.agents.out-of-scope.11	core	file	global/docs/agents/out-of-scope.md	Out of scope (this SoT)	b7b9dcafc537a4590c7b4b054e2d3ea50b58993bed55aef3e7ac8e3b97b52d19	base		always	keep
-instance	core.docs.agents.plans.1	core	file	global/docs/agents/plans.md	Plans	f01dfae19b1f0074002d715b886a7cb9747360e0b6145234a236542c86055337	base		always	keep
-instance	core.docs.agents.plans.3	core	file	global/docs/agents/plans.md	Plans > Two versions	7cdac74cfd33955f1715ea4eabbbfcf6a8a66d95b2c9fa3208a7b1645a0ed1e4	base		always	keep
-instance	core.docs.agents.plans.5	core	file	global/docs/agents/plans.md	Plans > Two versions	45de98f6526773a6b420d57128d32caeb31d08c77cc2f820f2ade48c3c9cf449	base		always	keep
-instance	core.docs.agents.plans.6	core	file	global/docs/agents/plans.md	Plans > Two versions	66a74ab4825b5c25f8b93d1289ab9013171d80c7de9b7f86317fd79fcb5fe66a	base		always	keep
-instance	core.docs.agents.plans.7	core	file	global/docs/agents/plans.md	Plans > Two versions	65475f75142937a64fe31a860d320c46d1b3046cc00236ed87ccbdcd167b129e	base		always	keep
-instance	core.docs.agents.plans.8	core	file	global/docs/agents/plans.md	Plans > Two versions	b7f24422be8230896dd6fcbee1e7ac9bd92bc007f3958ca9f299941684eb5432	base		always	keep
-instance	core.docs.agents.plans.9	core	file	global/docs/agents/plans.md	Plans > Two versions	84ca513687373beefb2b0f712f845a793796a301cacb9624164d17a1604f4bd8	base		always	keep
-instance	core.docs.agents.plans.10	core	file	global/docs/agents/plans.md	Plans > Two versions	ac6d508f915fb2207255cffbe0933c7c25919df5e06f0abe7467018d312a65c0	base		always	keep
-instance	core.docs.agents.plans.11	core	file	global/docs/agents/plans.md	Plans > Two versions	49320e5c935a029e022c74d666911f2cb502fc60f627d3de1daada9c6bcd034e	base		always	keep
-instance	core.docs.agents.plans.12	core	file	global/docs/agents/plans.md	Plans > Two versions	a4d803eb491a27e2a403beb3e7fdcb014a7c02de3284cc19e2e49718acca9ce6	base		always	keep
-instance	core.docs.agents.plans.13	core	file	global/docs/agents/plans.md	Plans > Two versions	eb26760d2fb2dd0b652d233a9d499d57d5a8bc0ef156b02dc5f986557d9156d5	base		always	keep
-instance	core.docs.agents.plans.15	core	file	global/docs/agents/plans.md	Plans > Human version	ff8787b4a6d153f507379515fe03a34d246ad7b36bbf785ba70698b1316d4e16	base		always	keep
-instance	core.docs.agents.plans.17	core	file	global/docs/agents/plans.md	Plans > Human version	9626af0fb79ba71be818f8a3f0e4f32288b0162238ab32a92a39c68541cff3af	base		always	keep
-instance	core.docs.agents.plans.19	core	file	global/docs/agents/plans.md	Plans > Human version	b805a76124ae2790327c89296ff3f5bf8526c2ce781d29bb814b3430f0fd6545	base		always	keep
-instance	core.docs.agents.plans.21	core	file	global/docs/agents/plans.md	Plans > Human version	45c6e89b59e9af0635abefe540b9ee7f0639bc8827d400fc7ef9126f407982cf	base		always	keep
-instance	core.docs.agents.plans.22	core	file	global/docs/agents/plans.md	Plans > Human version	fce9008e810e2b43f075c140ff0537b639de00911a7b67362d4ffb91cb01f6b1	base		always	keep
-instance	core.docs.agents.plans.23	core	file	global/docs/agents/plans.md	Plans > Human version	0179cfb2ac28bc91c8d1191738c4aa851c7d12ebc77de465b9e0953a71b88581	base		always	keep
-instance	core.docs.agents.plans.24	core	file	global/docs/agents/plans.md	Plans > Human version	3e33f4e722ba9b2a16944fbd7fb5f008ed2d49611a979a1c8c944f0772155ebe	base		always	keep
-instance	core.docs.agents.plans.25	core	file	global/docs/agents/plans.md	Plans > Human version	693343e9fb664bdb8be1e8891c9a6a885f1acb9dcf059bcabc753ee5426f81db	base		always	keep
-instance	core.docs.agents.plans.27	core	file	global/docs/agents/plans.md	Plans > Human version	fba05e5055a7de9ff5ed733e4a06dc2c1c1b077f9a3ba66b23826240f8612761	base		always	keep
-instance	core.docs.agents.plans.29	core	file	global/docs/agents/plans.md	Plans > Human version	46d9474291be579f4a2d0924d397fcf9f2e5c6cab829d594c0002cea31f4cdbb	base		always	keep
-instance	core.docs.agents.plans.30	core	file	global/docs/agents/plans.md	Plans > Human version	35bb463104586fe1024808e74044328f559f77f0087520ee4bbaa6230069190b	base		always	keep
-instance	core.docs.agents.plans.31	core	file	global/docs/agents/plans.md	Plans > Human version	8b86674523ab465c7a7002a3dbe6e5f6951eb04109a65d4828f527d3b62a1af2	base		always	keep
-instance	core.docs.agents.plans.32	core	file	global/docs/agents/plans.md	Plans > Human version	8370161265766557930a71e480bcc345adacdda6940369e45a47f05e3f369581	base		always	keep
-instance	core.docs.agents.plans.33	core	file	global/docs/agents/plans.md	Plans > Human version	61d624293034b8af8cb353285adfa6f6cc214ce4c6c99624710702c240e8dfa1	base		always	keep
-instance	core.docs.agents.plans.34	core	file	global/docs/agents/plans.md	Plans > Human version	016b829fa3946e26e4dbaeb3cf1714462e14665e7daf0b1a52d4cd8a0148f688	base		always	keep
-instance	core.docs.agents.plans.35	core	file	global/docs/agents/plans.md	Plans > Human version	bda66f970f9eab8609da76202c27bad369b5963cc3282aa30ee7f6c78de0acd1	base		always	keep
-instance	core.docs.agents.plans.36	core	file	global/docs/agents/plans.md	Plans > Human version	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base		always	keep
-instance	core.docs.agents.plans.38	core	file	global/docs/agents/plans.md	Plans > Human version	2f06c5b2899f992f4acb2675753ebddb60996b79bcb116aee0d5b4e7d50e9ad6	base		always	keep
-instance	core.docs.agents.plans.40	core	file	global/docs/agents/plans.md	Plans > Human version	307c96a4d2abd4a915cf3dc801305c45100fb9ae2bc984d6525beb0a1478a8f5	base		always	keep
-instance	core.docs.agents.plans.41	core	file	global/docs/agents/plans.md	Plans > Human version	e0bded966948f8209e9094720ce8d21d5894d64815c0c7dd67e82a1075350edc	base		always	keep
-instance	core.docs.agents.plans.42	core	file	global/docs/agents/plans.md	Plans > Human version	55ab26b54369313689bce149fcc54d352b7dc34a5766fba4bfe9f422ca2fc6e0	base		always	keep
-instance	core.docs.agents.plans.43	core	file	global/docs/agents/plans.md	Plans > Human version	36bb194bed83513c487136f0995a59435767cf986dfc0832ecf3d16d661acb31	base		always	keep
-instance	core.docs.agents.plans.44	core	file	global/docs/agents/plans.md	Plans > Human version	c22da11efc3961dcc1120a15fb92b32f04a3f6e40d0a2df76af7ff592ea78c6a	base		always	keep
-instance	core.docs.agents.plans.45	core	file	global/docs/agents/plans.md	Plans > Human version	df40fae23bab21e21609f7693a7fd9eac7283e68b0fcbcf7c7725b4bfa0c867e	base		always	keep
-instance	core.docs.agents.plans.46	core	file	global/docs/agents/plans.md	Plans > Human version	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base		always	keep
-instance	core.docs.agents.plans.48	core	file	global/docs/agents/plans.md	Plans > Open visually	26c2eafabca1b5813b72c40fb99673fc8bbd478e455f80cd42339c91d0884764	base		always	keep
-instance	core.docs.agents.plans.50	core	file	global/docs/agents/plans.md	Plans > Open visually	9aafaa2a3ec509536a57fdbfc0d80f6f2de8d48d207d4de9e52bae8249a20df8	base		always	keep
-instance	core.docs.agents.plans.52	core	file	global/docs/agents/plans.md	Plans > Open visually	b463698cedd7dbdf338f1657ac039aadc91068e84ddab7754c609d7e381d9f55	base		always	keep
-instance	core.docs.agents.plans.54	core	file	global/docs/agents/plans.md	Plans > Open visually	e6b34c1827dfefcf79565bea2a383428bd438b4c89038d8d0fe77b0ce253f697	base		always	keep
-instance	core.docs.agents.plans.55	core	file	global/docs/agents/plans.md	Plans > Open visually	42e6bbe18813181e2991895e47af58863251c301521995e1c016522e73aa7d87	base		always	keep
-instance	core.docs.agents.plans.56	core	file	global/docs/agents/plans.md	Plans > Open visually	e30b0f1a07bd5396347556f32d31dd53d452665f930100a5ebc4482300cad90f	base		always	keep
-instance	core.docs.agents.plans.57	core	file	global/docs/agents/plans.md	Plans > Open visually	8b226b65be448a92e800e77b048484f4b50e4a5f4cdae4a20220be756102179f	base		always	keep
-instance	core.docs.agents.plans.59	core	file	global/docs/agents/plans.md	Plans > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.plans.61	core	file	global/docs/agents/plans.md	Plans > Done	94cc91568fb0805dc67d81f1fdaa6981d0ff846994199ff276c0d509333887ea	base		always	keep
+instance	core.docs.agents.plans.1	core	file	global/docs/agents/plans.md	Plans	f01dfae19b1f0074002d715b886a7cb9747360e0b6145234a236542c86055337	base	C	always	keep
+instance	core.docs.agents.plans.3	core	file	global/docs/agents/plans.md	Plans > Two versions	7cdac74cfd33955f1715ea4eabbbfcf6a8a66d95b2c9fa3208a7b1645a0ed1e4	base	C	always	keep
+instance	core.docs.agents.plans.5	core	file	global/docs/agents/plans.md	Plans > Two versions	45de98f6526773a6b420d57128d32caeb31d08c77cc2f820f2ade48c3c9cf449	base	C	always	keep
+instance	core.docs.agents.plans.6	core	file	global/docs/agents/plans.md	Plans > Two versions	66a74ab4825b5c25f8b93d1289ab9013171d80c7de9b7f86317fd79fcb5fe66a	base	C	always	keep
+instance	core.docs.agents.plans.7	core	file	global/docs/agents/plans.md	Plans > Two versions	65475f75142937a64fe31a860d320c46d1b3046cc00236ed87ccbdcd167b129e	base	C	always	keep
+instance	core.docs.agents.plans.8	core	file	global/docs/agents/plans.md	Plans > Two versions	b7f24422be8230896dd6fcbee1e7ac9bd92bc007f3958ca9f299941684eb5432	base	C	always	keep
+instance	core.docs.agents.plans.9	core	file	global/docs/agents/plans.md	Plans > Two versions	84ca513687373beefb2b0f712f845a793796a301cacb9624164d17a1604f4bd8	base	C	always	keep
+instance	core.docs.agents.plans.10	core	file	global/docs/agents/plans.md	Plans > Two versions	ac6d508f915fb2207255cffbe0933c7c25919df5e06f0abe7467018d312a65c0	base	C	always	keep
+instance	core.docs.agents.plans.11	core	file	global/docs/agents/plans.md	Plans > Two versions	49320e5c935a029e022c74d666911f2cb502fc60f627d3de1daada9c6bcd034e	base	C	always	keep
+instance	core.docs.agents.plans.12	core	file	global/docs/agents/plans.md	Plans > Two versions	a4d803eb491a27e2a403beb3e7fdcb014a7c02de3284cc19e2e49718acca9ce6	base	C	always	keep
+instance	core.docs.agents.plans.13	core	file	global/docs/agents/plans.md	Plans > Two versions	eb26760d2fb2dd0b652d233a9d499d57d5a8bc0ef156b02dc5f986557d9156d5	base	C	always	keep
+instance	core.docs.agents.plans.15	core	file	global/docs/agents/plans.md	Plans > Human version	ff8787b4a6d153f507379515fe03a34d246ad7b36bbf785ba70698b1316d4e16	base	C	always	keep
+instance	core.docs.agents.plans.17	core	file	global/docs/agents/plans.md	Plans > Human version	9626af0fb79ba71be818f8a3f0e4f32288b0162238ab32a92a39c68541cff3af	base	C	always	keep
+instance	core.docs.agents.plans.19	core	file	global/docs/agents/plans.md	Plans > Human version	b805a76124ae2790327c89296ff3f5bf8526c2ce781d29bb814b3430f0fd6545	base	C	always	keep
+instance	core.docs.agents.plans.21	core	file	global/docs/agents/plans.md	Plans > Human version	45c6e89b59e9af0635abefe540b9ee7f0639bc8827d400fc7ef9126f407982cf	base	C	always	keep
+instance	core.docs.agents.plans.22	core	file	global/docs/agents/plans.md	Plans > Human version	fce9008e810e2b43f075c140ff0537b639de00911a7b67362d4ffb91cb01f6b1	base	C	always	keep
+instance	core.docs.agents.plans.23	core	file	global/docs/agents/plans.md	Plans > Human version	0179cfb2ac28bc91c8d1191738c4aa851c7d12ebc77de465b9e0953a71b88581	base	C	always	keep
+instance	core.docs.agents.plans.24	core	file	global/docs/agents/plans.md	Plans > Human version	3e33f4e722ba9b2a16944fbd7fb5f008ed2d49611a979a1c8c944f0772155ebe	base	C	always	keep
+instance	core.docs.agents.plans.25	core	file	global/docs/agents/plans.md	Plans > Human version	693343e9fb664bdb8be1e8891c9a6a885f1acb9dcf059bcabc753ee5426f81db	base	C	always	keep
+instance	core.docs.agents.plans.27	core	file	global/docs/agents/plans.md	Plans > Human version	fba05e5055a7de9ff5ed733e4a06dc2c1c1b077f9a3ba66b23826240f8612761	base	C	always	keep
+instance	core.docs.agents.plans.29	core	file	global/docs/agents/plans.md	Plans > Human version	46d9474291be579f4a2d0924d397fcf9f2e5c6cab829d594c0002cea31f4cdbb	base	C	always	keep
+instance	core.docs.agents.plans.30	core	file	global/docs/agents/plans.md	Plans > Human version	35bb463104586fe1024808e74044328f559f77f0087520ee4bbaa6230069190b	base	C	always	keep
+instance	core.docs.agents.plans.31	core	file	global/docs/agents/plans.md	Plans > Human version	8b86674523ab465c7a7002a3dbe6e5f6951eb04109a65d4828f527d3b62a1af2	base	C	always	keep
+instance	core.docs.agents.plans.32	core	file	global/docs/agents/plans.md	Plans > Human version	8370161265766557930a71e480bcc345adacdda6940369e45a47f05e3f369581	base	C	always	keep
+instance	core.docs.agents.plans.33	core	file	global/docs/agents/plans.md	Plans > Human version	61d624293034b8af8cb353285adfa6f6cc214ce4c6c99624710702c240e8dfa1	base	C	always	keep
+instance	core.docs.agents.plans.34	core	file	global/docs/agents/plans.md	Plans > Human version	016b829fa3946e26e4dbaeb3cf1714462e14665e7daf0b1a52d4cd8a0148f688	base	C	always	keep
+instance	core.docs.agents.plans.35	core	file	global/docs/agents/plans.md	Plans > Human version	bda66f970f9eab8609da76202c27bad369b5963cc3282aa30ee7f6c78de0acd1	base	C	always	keep
+instance	core.docs.agents.plans.36	core	file	global/docs/agents/plans.md	Plans > Human version	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base	C	always	keep
+instance	core.docs.agents.plans.38	core	file	global/docs/agents/plans.md	Plans > Human version	2f06c5b2899f992f4acb2675753ebddb60996b79bcb116aee0d5b4e7d50e9ad6	base	C	always	keep
+instance	core.docs.agents.plans.40	core	file	global/docs/agents/plans.md	Plans > Human version	307c96a4d2abd4a915cf3dc801305c45100fb9ae2bc984d6525beb0a1478a8f5	base	C	always	keep
+instance	core.docs.agents.plans.41	core	file	global/docs/agents/plans.md	Plans > Human version	e0bded966948f8209e9094720ce8d21d5894d64815c0c7dd67e82a1075350edc	base	C	always	keep
+instance	core.docs.agents.plans.42	core	file	global/docs/agents/plans.md	Plans > Human version	55ab26b54369313689bce149fcc54d352b7dc34a5766fba4bfe9f422ca2fc6e0	base	C	always	keep
+instance	core.docs.agents.plans.43	core	file	global/docs/agents/plans.md	Plans > Human version	36bb194bed83513c487136f0995a59435767cf986dfc0832ecf3d16d661acb31	base	C	always	keep
+instance	core.docs.agents.plans.44	core	file	global/docs/agents/plans.md	Plans > Human version	c22da11efc3961dcc1120a15fb92b32f04a3f6e40d0a2df76af7ff592ea78c6a	base	C	always	keep
+instance	core.docs.agents.plans.45	core	file	global/docs/agents/plans.md	Plans > Human version	df40fae23bab21e21609f7693a7fd9eac7283e68b0fcbcf7c7725b4bfa0c867e	base	C	always	keep
+instance	core.docs.agents.plans.46	core	file	global/docs/agents/plans.md	Plans > Human version	f1b901847390b0ed7e374e7c1e464ec17b46a427c487a5ad6cbd2906405083d5	base	C	always	keep
+instance	core.docs.agents.plans.48	core	file	global/docs/agents/plans.md	Plans > Open visually	26c2eafabca1b5813b72c40fb99673fc8bbd478e455f80cd42339c91d0884764	base	C	always	keep
+instance	core.docs.agents.plans.50	core	file	global/docs/agents/plans.md	Plans > Open visually	9aafaa2a3ec509536a57fdbfc0d80f6f2de8d48d207d4de9e52bae8249a20df8	base	C	always	keep
+instance	core.docs.agents.plans.52	core	file	global/docs/agents/plans.md	Plans > Open visually	b463698cedd7dbdf338f1657ac039aadc91068e84ddab7754c609d7e381d9f55	base	C	always	keep
+instance	core.docs.agents.plans.54	core	file	global/docs/agents/plans.md	Plans > Open visually	e6b34c1827dfefcf79565bea2a383428bd438b4c89038d8d0fe77b0ce253f697	base	C	always	keep
+instance	core.docs.agents.plans.55	core	file	global/docs/agents/plans.md	Plans > Open visually	42e6bbe18813181e2991895e47af58863251c301521995e1c016522e73aa7d87	base	C	always	keep
+instance	core.docs.agents.plans.56	core	file	global/docs/agents/plans.md	Plans > Open visually	e30b0f1a07bd5396347556f32d31dd53d452665f930100a5ebc4482300cad90f	base	C	always	keep
+instance	core.docs.agents.plans.57	core	file	global/docs/agents/plans.md	Plans > Open visually	8b226b65be448a92e800e77b048484f4b50e4a5f4cdae4a20220be756102179f	base	C	always	keep
+instance	core.docs.agents.plans.59	core	file	global/docs/agents/plans.md	Plans > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.plans.61	core	file	global/docs/agents/plans.md	Plans > Done	94cc91568fb0805dc67d81f1fdaa6981d0ff846994199ff276c0d509333887ea	base	C	always	keep
 instance	core.docs.agents.policy-loading.1	core	file	global/docs/agents/policy-loading.md	How agents load GAP	4ec5084c7f8c275627e6e39fd0d602c802b471b8e2ca0c6a7c3a258c15715584	base		always	keep
 instance	core.docs.agents.policy-loading.3	core	file	global/docs/agents/policy-loading.md	How agents load GAP	9ebd57eb133b2354393d7b283ddbbcbbcc13a12d883068a7be49f8997c782405	base		always	keep
 instance	core.docs.agents.policy-loading.5	core	file	global/docs/agents/policy-loading.md	How agents load GAP	8b55a573a01ce60a695548ae57e72320139ad905eb9c24bd80fd12030fb38a41	base		always	keep
@@ -677,40 +677,40 @@ instance	core.docs.agents.policy-loading.10	core	file	global/docs/agents/policy-
 instance	core.docs.agents.policy-loading.11	core	file	global/docs/agents/policy-loading.md	How agents load GAP	e0f406f2f746ffa890095dea0950db92687552347f6e7acbcc40e15c343e7cad	base		always	keep
 instance	core.docs.agents.policy-loading.12	core	file	global/docs/agents/policy-loading.md	How agents load GAP	eef5a24ef9d51137a001b84902729553dae736ba72e98229104b78823d5fc07b	base		always	keep
 instance	core.docs.agents.policy-loading.14	core	file	global/docs/agents/policy-loading.md	How agents load GAP	db2987289d078fa55b586312a7f7351127d164a9af2a014b745906f55c1d3073	base		always	keep
-instance	core.docs.agents.pr-bodies.1	core	file	global/docs/agents/pr-bodies.md	PR bodies	46d2b35a8a852c4367b2f218f7767cf943b300a7cbbbcc7c68c9b0c990ec9e7a	base		always	keep
-instance	core.docs.agents.pr-bodies.3	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
-instance	core.docs.agents.pr-bodies.5	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	1c3675f10161cc726cfd55da4ee5055e8ea331faa9a2b4c41eeb61448e2861cc	base		always	keep
-instance	core.docs.agents.pr-bodies.6	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	9d8ee64731e3899b359f2f039869a0d35295557c3b274c1c9141a7e9fa730439	base		always	keep
-instance	core.docs.agents.pr-bodies.7	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	a8eb07d8a79a489a561dadcd5df3fbcedf2698482ec78c4203a9d87041a625a5	base		always	keep
-instance	core.docs.agents.pr-bodies.8	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	fa26836af73e553eeeafc3e062f0e7fd36febd5a5c2f3276616444a10f9a1ae4	base		always	keep
-instance	core.docs.agents.pr-bodies.9	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	539bfdd3fcdbea316b9fd2e53f51e821ce85baad56095ba0f6e6b4fa92550e48	base		always	keep
-instance	core.docs.agents.pr-bodies.10	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	e02a2588f6302a9c81819ad034e7bef1692cb0ac783ce26f8e340000bf630679	base		always	keep
-instance	core.docs.agents.pr-bodies.11	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	82f207493b49e898b3474d4db6e1555da6d466c9e21148852b92f4c1718d12bf	base		always	keep
-instance	core.docs.agents.pr-bodies.12	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	782d2da32af40993eb312e65af508412f606ea1d41386440926995a7c9625a5b	base		always	keep
-instance	core.docs.agents.pr-bodies.14	core	file	global/docs/agents/pr-bodies.md	PR bodies > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.pr-bodies.16	core	file	global/docs/agents/pr-bodies.md	PR bodies > Done	5836c08e51704f7f5c1c669addf3e26291b8cf7b3a57236bb39821fb2fe74b34	base		always	keep
-instance	core.docs.agents.recall.1	core	file	global/docs/agents/recall.md	Memory / Recall	65a5943d22567a1a7e7b15159120e342a3be2d28be87fb34bed3659124eecc36	base		always	keep
-instance	core.docs.agents.recall.3	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
-instance	core.docs.agents.recall.5	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	1c83847801fa8085eb350e76db7e7b494942ff45ea378317109999a7a69c8491	base		always	keep
-instance	core.docs.agents.recall.6	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	686c04283b07a7a0e875f2e81ffaba126f613b8b93a4312dac229184406b8f5b	base		always	keep
-instance	core.docs.agents.recall.7	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	faf302225b059ab4cabe08c4b6e687ce4bb74157d1c79e703a93333119041bfe	base		always	keep
-instance	core.docs.agents.recall.8	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	06cbc7f902104a06a542ce35d9c11b2997afefc9c7c57ad7145dc9d6324b613f	base		always	keep
-instance	core.docs.agents.recall.9	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	525d62c352b4763ff3565a54818166378b124893e3599d0743f408a40728693f	base		always	keep
-instance	core.docs.agents.recall.11	core	file	global/docs/agents/recall.md	Memory / Recall > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.recall.13	core	file	global/docs/agents/recall.md	Memory / Recall > Done	18491b175fc0eb8554cb3f987e5a2c893c06f1c18d13f74480c427f9a7a2eab1	base		always	keep
-instance	core.docs.agents.replies.1	core	file	global/docs/agents/replies.md	Replies	de10b6758fc5f81d53dde0d5f84b5b546c3e2dd06fc543e0be85c26c947ab829	base		always	keep
-instance	core.docs.agents.replies.3	core	file	global/docs/agents/replies.md	Replies > Order	0f9ac4576cdc77767f886406bf83706309d3aa7fbd5d0a3442b48f95fb9cd4a5	base		always	keep
-instance	core.docs.agents.replies.5	core	file	global/docs/agents/replies.md	Replies > Order	170370490f8c249899f5468dd83b451a316c8ea5d9acdf64c8e6f4a9054a81de	base		always	keep
-instance	core.docs.agents.replies.6	core	file	global/docs/agents/replies.md	Replies > Order	579adb69b87b50680942c41a2057445f5c944ea56704329d545dc9a094cfc619	base		always	keep
-instance	core.docs.agents.replies.7	core	file	global/docs/agents/replies.md	Replies > Order	b699dcd5a847fa818ef36a98ef1e4729d57f023779d837f30f03803b084373e6	base		always	keep
-instance	core.docs.agents.replies.8	core	file	global/docs/agents/replies.md	Replies > Order	c7843e4fcde268452f344579526ec29ece2f650e2a644299bdb59d5f4356a3bc	base		always	keep
-instance	core.docs.agents.replies.10	core	file	global/docs/agents/replies.md	Replies > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
-instance	core.docs.agents.replies.12	core	file	global/docs/agents/replies.md	Replies > Rules	88a3740816eb55d9374c9d3a60ee4ebf519d250b4928b8fdc890b8a0712ca52a	base		always	keep
-instance	core.docs.agents.replies.13	core	file	global/docs/agents/replies.md	Replies > Rules	7f05fccbe848fc0b1134583582fdb7acf121b1f7a45c89aaf336b3763187c54c	base		always	keep
-instance	core.docs.agents.replies.14	core	file	global/docs/agents/replies.md	Replies > Rules	81bd8912ae65ee5838b39699275e69ececccac047a196bcf6f25ecde2e484c32	base		always	keep
-instance	core.docs.agents.replies.15	core	file	global/docs/agents/replies.md	Replies > Rules	ee09a40d595604c59067206390b682e86bc95777540a47d1afe97800ac713606	base		always	keep
-instance	core.docs.agents.replies.17	core	file	global/docs/agents/replies.md	Replies > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.replies.19	core	file	global/docs/agents/replies.md	Replies > Done	a9f047aeb0c264feea7032aea7959c80b7346c5ffcfb783d9820bb254ac86384	base		always	keep
+instance	core.docs.agents.pr-bodies.1	core	file	global/docs/agents/pr-bodies.md	PR bodies	46d2b35a8a852c4367b2f218f7767cf943b300a7cbbbcc7c68c9b0c990ec9e7a	base	C	always	keep
+instance	core.docs.agents.pr-bodies.3	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base	C	always	keep
+instance	core.docs.agents.pr-bodies.5	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	1c3675f10161cc726cfd55da4ee5055e8ea331faa9a2b4c41eeb61448e2861cc	base	C	always	keep
+instance	core.docs.agents.pr-bodies.6	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	9d8ee64731e3899b359f2f039869a0d35295557c3b274c1c9141a7e9fa730439	base	C	always	keep
+instance	core.docs.agents.pr-bodies.7	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	a8eb07d8a79a489a561dadcd5df3fbcedf2698482ec78c4203a9d87041a625a5	base	C	always	keep
+instance	core.docs.agents.pr-bodies.8	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	fa26836af73e553eeeafc3e062f0e7fd36febd5a5c2f3276616444a10f9a1ae4	base	C	always	keep
+instance	core.docs.agents.pr-bodies.9	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	539bfdd3fcdbea316b9fd2e53f51e821ce85baad56095ba0f6e6b4fa92550e48	base	C	always	keep
+instance	core.docs.agents.pr-bodies.10	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	e02a2588f6302a9c81819ad034e7bef1692cb0ac783ce26f8e340000bf630679	base	C	always	keep
+instance	core.docs.agents.pr-bodies.11	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	82f207493b49e898b3474d4db6e1555da6d466c9e21148852b92f4c1718d12bf	base	C	always	keep
+instance	core.docs.agents.pr-bodies.12	core	file	global/docs/agents/pr-bodies.md	PR bodies > Rules	782d2da32af40993eb312e65af508412f606ea1d41386440926995a7c9625a5b	base	C	always	keep
+instance	core.docs.agents.pr-bodies.14	core	file	global/docs/agents/pr-bodies.md	PR bodies > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.pr-bodies.16	core	file	global/docs/agents/pr-bodies.md	PR bodies > Done	5836c08e51704f7f5c1c669addf3e26291b8cf7b3a57236bb39821fb2fe74b34	base	C	always	keep
+instance	core.docs.agents.recall.1	core	file	global/docs/agents/recall.md	Memory / Recall	65a5943d22567a1a7e7b15159120e342a3be2d28be87fb34bed3659124eecc36	base	C	always	keep
+instance	core.docs.agents.recall.3	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base	C	always	keep
+instance	core.docs.agents.recall.5	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	1c83847801fa8085eb350e76db7e7b494942ff45ea378317109999a7a69c8491	base	C	always	keep
+instance	core.docs.agents.recall.6	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	686c04283b07a7a0e875f2e81ffaba126f613b8b93a4312dac229184406b8f5b	base	C	always	keep
+instance	core.docs.agents.recall.7	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	faf302225b059ab4cabe08c4b6e687ce4bb74157d1c79e703a93333119041bfe	base	C	always	keep
+instance	core.docs.agents.recall.8	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	06cbc7f902104a06a542ce35d9c11b2997afefc9c7c57ad7145dc9d6324b613f	base	C	always	keep
+instance	core.docs.agents.recall.9	core	file	global/docs/agents/recall.md	Memory / Recall > Rules	525d62c352b4763ff3565a54818166378b124893e3599d0743f408a40728693f	base	C	always	keep
+instance	core.docs.agents.recall.11	core	file	global/docs/agents/recall.md	Memory / Recall > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.recall.13	core	file	global/docs/agents/recall.md	Memory / Recall > Done	18491b175fc0eb8554cb3f987e5a2c893c06f1c18d13f74480c427f9a7a2eab1	base	C	always	keep
+instance	core.docs.agents.replies.1	core	file	global/docs/agents/replies.md	Replies	de10b6758fc5f81d53dde0d5f84b5b546c3e2dd06fc543e0be85c26c947ab829	base	C	always	keep
+instance	core.docs.agents.replies.3	core	file	global/docs/agents/replies.md	Replies > Order	0f9ac4576cdc77767f886406bf83706309d3aa7fbd5d0a3442b48f95fb9cd4a5	base	C	always	keep
+instance	core.docs.agents.replies.5	core	file	global/docs/agents/replies.md	Replies > Order	170370490f8c249899f5468dd83b451a316c8ea5d9acdf64c8e6f4a9054a81de	base	C	always	keep
+instance	core.docs.agents.replies.6	core	file	global/docs/agents/replies.md	Replies > Order	579adb69b87b50680942c41a2057445f5c944ea56704329d545dc9a094cfc619	base	C	always	keep
+instance	core.docs.agents.replies.7	core	file	global/docs/agents/replies.md	Replies > Order	b699dcd5a847fa818ef36a98ef1e4729d57f023779d837f30f03803b084373e6	base	C	always	keep
+instance	core.docs.agents.replies.8	core	file	global/docs/agents/replies.md	Replies > Order	c7843e4fcde268452f344579526ec29ece2f650e2a644299bdb59d5f4356a3bc	base	C	always	keep
+instance	core.docs.agents.replies.10	core	file	global/docs/agents/replies.md	Replies > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base	C	always	keep
+instance	core.docs.agents.replies.12	core	file	global/docs/agents/replies.md	Replies > Rules	88a3740816eb55d9374c9d3a60ee4ebf519d250b4928b8fdc890b8a0712ca52a	base	C	always	keep
+instance	core.docs.agents.replies.13	core	file	global/docs/agents/replies.md	Replies > Rules	7f05fccbe848fc0b1134583582fdb7acf121b1f7a45c89aaf336b3763187c54c	base	C	always	keep
+instance	core.docs.agents.replies.14	core	file	global/docs/agents/replies.md	Replies > Rules	81bd8912ae65ee5838b39699275e69ececccac047a196bcf6f25ecde2e484c32	base	C	always	keep
+instance	core.docs.agents.replies.15	core	file	global/docs/agents/replies.md	Replies > Rules	ee09a40d595604c59067206390b682e86bc95777540a47d1afe97800ac713606	base	C	always	keep
+instance	core.docs.agents.replies.17	core	file	global/docs/agents/replies.md	Replies > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.replies.19	core	file	global/docs/agents/replies.md	Replies > Done	a9f047aeb0c264feea7032aea7959c80b7346c5ffcfb783d9820bb254ac86384	base	C	always	keep
 instance	core.docs.agents.scout.1	core	file	global/docs/agents/scout.md	SCOUT / read-only missions	516aaa6bc50c7638a17cba249494c6520678f88563b7759b65b226317cf4f8b1	base		always	keep
 instance	core.docs.agents.scout.3	core	file	global/docs/agents/scout.md	SCOUT / read-only missions	3b579ac47e3674dc43f82397691ca28d7f351e2ecdf30a9de840e5edb1485a44	base		always	keep
 instance	core.docs.agents.scout.5	core	file	global/docs/agents/scout.md	SCOUT / read-only missions > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
@@ -728,53 +728,53 @@ instance	core.docs.agents.skills-honesty.7	core	file	global/docs/agents/skills-h
 instance	core.docs.agents.skills-honesty.8	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	b984b46f263ed575d51d8d0990da724d902044d5d929680011120fe282334a87	base		always	keep
 instance	core.docs.agents.skills-honesty.10	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
 instance	core.docs.agents.skills-honesty.12	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Done	0e0c5af896e7da90f13db775c6c8458d969cd8fa81bada0ce81185e624b447e1	base		always	keep
-instance	core.docs.agents.todo-txt.1	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo	4342c2c4b5c8c433f8a48dd7a7579f2d9c17c881eb9c2efcb4de612ad9f93a73	base		always	keep
-instance	core.docs.agents.todo-txt.3	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo	7647a8d83e2593d4b6323896625f9c2b1360739d03fb9ad746b6795adac6dd9a	base		always	keep
-instance	core.docs.agents.todo-txt.5	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
-instance	core.docs.agents.todo-txt.7	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	856edc4d179be2866983680f5a18c51a821bc8870ab12ddd22e01e852b3965ce	base		always	keep
-instance	core.docs.agents.todo-txt.8	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	c4d84adfe851da29fe89136cb289acd4db8d7bb2359a0192575f57fc46ba0d9a	base		always	keep
-instance	core.docs.agents.todo-txt.9	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	5b70f6e56bc1547cd306e840ada5e1d43e49ff4ed809acb5c3db9954f8d2403c	base		always	keep
-instance	core.docs.agents.todo-txt.10	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	eb281944bdf6d765b0e16c06e2d0cfa40ec89cc9c13afd30b30559f3c61ae658	base		always	keep
-instance	core.docs.agents.todo-txt.11	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	44b3c01c807cb0fd01ad7d1aabf0c4adc73088150d5fbaa55da5cb9befde384a	base		always	keep
-instance	core.docs.agents.todo-txt.12	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	6de703ba46c65b7da3139454e28a465c7278bb21e2ce7d25ddc5e5c899824967	base		always	keep
-instance	core.docs.agents.todo-txt.13	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	399c18ba18d0d2ee2ad7279d6fb0a2f65ec73dbb0771d4b443ebf186936ada16	base		always	keep
-instance	core.docs.agents.todo-txt.14	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	52a4295b34de311067210ec83262ea2a8d27f19c0b33a84b3fb5121d304b27c9	base		always	keep
-instance	core.docs.agents.todo-txt.15	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	65673641ded81cb65d9d90c66415c71e83c52f0ad73b1c08465c7f200162f7d6	base		always	keep
-instance	core.docs.agents.todo-txt.16	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	b5696625f0f124773d727a74c8fe14571a282ce09a4cfe269175638d4eb29d7c	base		always	keep
-instance	core.docs.agents.todo-txt.17	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	05927820917a98a1f368adbf8fd64af2b8c1e7c12e139d9787e6a723598a8946	base		always	keep
-instance	core.docs.agents.todo-txt.18	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	208159b25f9d049c6bc9940b2d9da0d666d0aeae79488a8d9fd0f3a94bd48c4e	base		always	keep
-instance	core.docs.agents.todo-txt.19	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	bacf208dbfbd7c0b8e0db1e231dd1a441c683b0c0b2b031468412f6adfe8c706	base		always	keep
-instance	core.docs.agents.todo-txt.20	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	a9d7f680765c9cc751696cb194fb8e988108c750f36002a45777042e14093e17	base		always	keep
-instance	core.docs.agents.todo-txt.21	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	5444252ec915db34d7fc0795d7692d0ac6396db4f87bfd343d04a1e2a35f3e03	base		always	keep
-instance	core.docs.agents.todo-txt.23	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.todo-txt.25	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Done	0a56b6c09eaeb002ec0c75447abc79e5e6c15818ce059726896de10ec69c6c42	base		always	keep
-instance	core.docs.agents.vcs-project-wins.1	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins	2879e60c285293a3d82fa99ce9806c6b2d0f8b7db6ed43fa1d12391e470792fe	base		always	keep
-instance	core.docs.agents.vcs-project-wins.3	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > New repositories	7379c55494869616326ceab1179957d57f6e11cdc8bad0e35fa141802f3c6de3	base		always	keep
-instance	core.docs.agents.vcs-project-wins.5	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > New repositories	a02b38828025319cc05cc3414491e12a4da85cfbbf40e9309b5f786bb79fb59a	base		always	keep
-instance	core.docs.agents.vcs-project-wins.7	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
-instance	core.docs.agents.vcs-project-wins.9	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	795298414f95f12e5787a047b58cb3b0f7e421744a0f70c2880064ce7c640068	base		always	keep
-instance	core.docs.agents.vcs-project-wins.10	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	981503f25777f5d7a5db71399cfaeda5830b03cdbef6b320998e29f46157f330	base		always	keep
-instance	core.docs.agents.vcs-project-wins.11	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	ac126449c87269ac3a00330e5f29a8428a6cc3413134e31a265bcdabc638835a	base		always	keep
-instance	core.docs.agents.vcs-project-wins.12	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	e9e56d716d55cb3804d69e97a19cb8ddb50a87dd280d8d3e4139d25fc3c63fa5	base		always	keep
-instance	core.docs.agents.vcs-project-wins.13	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	74f95d33c9b099ce51ee2c2b2e82de258ccd2a013b64f21a4820d3d1bcf304cc	base		always	keep
-instance	core.docs.agents.vcs-project-wins.14	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	661f1861fb7fcb2b8529db56fd7178d5c4942abe7e38d769396dafbb7c5bf6ce	base		always	keep
-instance	core.docs.agents.vcs-project-wins.15	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	e894bfc1c1c23b186f01baeaa3119db4a2c4afb3f8c4b2c89d4e9474d3dacb66	base		always	keep
-instance	core.docs.agents.vcs-project-wins.16	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	eb89c780359b67638c40df3dbadde70e1058d9b2a059597de97a68d95b822c55	base		always	keep
-instance	core.docs.agents.vcs-project-wins.18	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
-instance	core.docs.agents.vcs-project-wins.20	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Done	f07bce59ddb9839e4e52b26728138b17bb44ba2d82919b2ca658ee0b490a7cfc	base		always	keep
+instance	core.docs.agents.todo-txt.1	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo	4342c2c4b5c8c433f8a48dd7a7579f2d9c17c881eb9c2efcb4de612ad9f93a73	base	C	always	keep
+instance	core.docs.agents.todo-txt.3	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo	7647a8d83e2593d4b6323896625f9c2b1360739d03fb9ad746b6795adac6dd9a	base	C	always	keep
+instance	core.docs.agents.todo-txt.5	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base	C	always	keep
+instance	core.docs.agents.todo-txt.7	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	856edc4d179be2866983680f5a18c51a821bc8870ab12ddd22e01e852b3965ce	base	C	always	keep
+instance	core.docs.agents.todo-txt.8	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	c4d84adfe851da29fe89136cb289acd4db8d7bb2359a0192575f57fc46ba0d9a	base	C	always	keep
+instance	core.docs.agents.todo-txt.9	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	5b70f6e56bc1547cd306e840ada5e1d43e49ff4ed809acb5c3db9954f8d2403c	base	C	always	keep
+instance	core.docs.agents.todo-txt.10	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	eb281944bdf6d765b0e16c06e2d0cfa40ec89cc9c13afd30b30559f3c61ae658	base	C	always	keep
+instance	core.docs.agents.todo-txt.11	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	44b3c01c807cb0fd01ad7d1aabf0c4adc73088150d5fbaa55da5cb9befde384a	base	C	always	keep
+instance	core.docs.agents.todo-txt.12	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	6de703ba46c65b7da3139454e28a465c7278bb21e2ce7d25ddc5e5c899824967	base	C	always	keep
+instance	core.docs.agents.todo-txt.13	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	399c18ba18d0d2ee2ad7279d6fb0a2f65ec73dbb0771d4b443ebf186936ada16	base	C	always	keep
+instance	core.docs.agents.todo-txt.14	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	52a4295b34de311067210ec83262ea2a8d27f19c0b33a84b3fb5121d304b27c9	base	C	always	keep
+instance	core.docs.agents.todo-txt.15	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	65673641ded81cb65d9d90c66415c71e83c52f0ad73b1c08465c7f200162f7d6	base	C	always	keep
+instance	core.docs.agents.todo-txt.16	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	b5696625f0f124773d727a74c8fe14571a282ce09a4cfe269175638d4eb29d7c	base	C	always	keep
+instance	core.docs.agents.todo-txt.17	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	05927820917a98a1f368adbf8fd64af2b8c1e7c12e139d9787e6a723598a8946	base	C	always	keep
+instance	core.docs.agents.todo-txt.18	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	208159b25f9d049c6bc9940b2d9da0d666d0aeae79488a8d9fd0f3a94bd48c4e	base	C	always	keep
+instance	core.docs.agents.todo-txt.19	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	bacf208dbfbd7c0b8e0db1e231dd1a441c683b0c0b2b031468412f6adfe8c706	base	C	always	keep
+instance	core.docs.agents.todo-txt.20	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	a9d7f680765c9cc751696cb194fb8e988108c750f36002a45777042e14093e17	base	C	always	keep
+instance	core.docs.agents.todo-txt.21	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Rules	5444252ec915db34d7fc0795d7692d0ac6396db4f87bfd343d04a1e2a35f3e03	base	C	always	keep
+instance	core.docs.agents.todo-txt.23	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.todo-txt.25	core	file	global/docs/agents/todo-txt.md	todo.txt through tuxedo > Done	0a56b6c09eaeb002ec0c75447abc79e5e6c15818ce059726896de10ec69c6c42	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.1	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins	2879e60c285293a3d82fa99ce9806c6b2d0f8b7db6ed43fa1d12391e470792fe	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.3	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > New repositories	7379c55494869616326ceab1179957d57f6e11cdc8bad0e35fa141802f3c6de3	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.5	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > New repositories	a02b38828025319cc05cc3414491e12a4da85cfbbf40e9309b5f786bb79fb59a	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.7	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.9	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	795298414f95f12e5787a047b58cb3b0f7e421744a0f70c2880064ce7c640068	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.10	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	981503f25777f5d7a5db71399cfaeda5830b03cdbef6b320998e29f46157f330	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.11	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	ac126449c87269ac3a00330e5f29a8428a6cc3413134e31a265bcdabc638835a	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.12	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	e9e56d716d55cb3804d69e97a19cb8ddb50a87dd280d8d3e4139d25fc3c63fa5	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.13	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	74f95d33c9b099ce51ee2c2b2e82de258ccd2a013b64f21a4820d3d1bcf304cc	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.14	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	661f1861fb7fcb2b8529db56fd7178d5c4942abe7e38d769396dafbb7c5bf6ce	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.15	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	e894bfc1c1c23b186f01baeaa3119db4a2c4afb3f8c4b2c89d4e9474d3dacb66	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.16	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Rules	eb89c780359b67638c40df3dbadde70e1058d9b2a059597de97a68d95b822c55	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.18	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base	C	always	keep
+instance	core.docs.agents.vcs-project-wins.20	core	file	global/docs/agents/vcs-project-wins.md	Git workflow, project wins > Done	f07bce59ddb9839e4e52b26728138b17bb44ba2d82919b2ca658ee0b490a7cfc	base	C	always	keep
 instance	core.docs.agents.verification.1	core	file	global/docs/agents/verification.md	Verification / adversarial gate	251d2f6406b50fe7f7ecdab8d281b69e9e4877533230772c6e9d108d810c4e16	base		always	keep
 instance	core.docs.agents.verification.3	core	file	global/docs/agents/verification.md	Verification / adversarial gate	278bcaf20a9960630103e6210d0456bf48c94b5f54153373a222919b7a762d01	base		always	keep
 instance	core.docs.agents.verification.5	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
 instance	core.docs.agents.verification.7	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	e7a4ee78d65d85a5da130934a737761cd409e8647342c21a04a27ff849d2100d	base		always	keep
 instance	core.docs.agents.verification.8	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	2498f1d5d2d32f582923637a855ccaec78ee081e2a1f59dc8199286eb3461171	base		always	keep
-instance	core.docs.agents.verification.9	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	1ab2b2fb69b3f2107b8a37a2559c63d018f4d205cf20fd23813b533b771b26ea	base		always	keep
-instance	core.docs.agents.verification.10	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	792fb5fa053721991a9e64b7ba417afa449442bf6d9d3e774d56609122298cf4	base		always	keep
+instance	core.docs.agents.verification.9	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	1ab2b2fb69b3f2107b8a37a2559c63d018f4d205cf20fd23813b533b771b26ea	base	C	always	keep
+instance	core.docs.agents.verification.10	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	792fb5fa053721991a9e64b7ba417afa449442bf6d9d3e774d56609122298cf4	base	C	always	keep
 instance	core.docs.agents.verification.11	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	598bf8328e75371c0c2138ba73fdc4c1eb0c79437a140632dc91a5aaea494d1b	base		always	keep
 instance	core.docs.agents.verification.12	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Rules	5bdcf15430ee292d9882090cbe882936b1f819273a079c36e3a5e1926e0702d9	base		always	keep
 instance	core.docs.agents.verification.14	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	571f5fc3dbd264f3f11e8dbd9100e26667c9fea468a4100c4546f675ca252e16	base		always	keep
 instance	core.docs.agents.verification.16	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	0ddb8b5f7f84a4254cb453f8558cdbfd69c398e83559c61f05a87fefd7799194	base		always	keep
 instance	core.docs.agents.verification.17	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	b5cd1d6f5179d03011da508ba47e923aa04b651cca3a1d09e7a197d39b3145a6	base		always	keep
-instance	core.docs.agents.verification.18	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	398d32603814a58f50788746fb8c4aa97339985f240cdfa6a22700042ef68ba6	base		always	keep
+instance	core.docs.agents.verification.18	core	file	global/docs/agents/verification.md	Verification / adversarial gate > Done checklist	398d32603814a58f50788746fb8c4aa97339985f240cdfa6a22700042ef68ba6	base	C	always	keep
 instance	core.docs.agents.website.1	core	file	global/docs/agents/website.md	Website pass	a446e435e39742a0e924ea6313f41575c4fbc70f1ef2145b1210f5f4e68beac0	base		always	keep
 instance	core.docs.agents.website.3	core	file	global/docs/agents/website.md	Website pass	473040f5eef3d6b8699207d7c5bce6590df40a76eee7e0428851e87c4b7ea336	base		always	keep
 instance	core.docs.agents.website.5	core	file	global/docs/agents/website.md	Website pass > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	base		always	keep
@@ -809,3 +809,6 @@ instance	tpl.personal-config.policy.docs.replies.md.example	template	file	templa
 instance	tpl.personal-config.policy.docs.review.md.example	template	file	templates/personal-config/policy/docs/review.md.example	<file>	0982aaee69d5d2bac70e8aeffa4d63a22cda55f9df5573dc5355cde709c6eb49	B		always	keep
 instance	tpl.personal-config.policy.docs.tasks-todo-txt.md.example	template	file	templates/personal-config/policy/docs/tasks-todo-txt.md.example	<file>	b672f2df4bd3f0e946fada7777cb3a4b4d217cda9094a4742ba6d1bee02a4c9e	B		always	keep
 instance	tpl.personal-config.policy.docs.vcs.md.example	template	file	templates/personal-config/policy/docs/vcs.md.example	<file>	c265a42b82f926011b240d357dead97ae5c44deec4529f1a72496e77512a65ec	B		always	keep
+instance	core.entry.19	core	published	global/AGENTS.md	AGENTS.md > Before editing	71818179c0816f9365a6b00475084b00d27af30b051a27ef0462eb9b8125a0cb	D		always	rewrite
+instance	core.entry.48	core	published	global/AGENTS.md	AGENTS.md > Safety	7bb18840a6da7f3bbc9cb9ca2a4805ed4bdaa298ee161048712f46ecd9e6aa17	D		always	rewrite
+instance	core.docs.agents.handoffs.9	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	f6b516afbec2c13b67d38ecc7d5a5bdfafa867859694bdd80c90d064ce3da5e1	D		always	rewrite

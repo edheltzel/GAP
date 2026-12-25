@@ -363,7 +363,7 @@ Look for `~/.claude/rules/global-agent-policy.md` in the global rules list. If i
 
 Empryo reads `~/.empryo/EMPRYO.md`, which already holds SoulStack's block. The first `gap sync` asks once to append the GAP block there, so run it from a terminal and type `y`. SoulStack's block and anything else in the file stay as they are.
 
-Empryo injects every skill in `skills.autoLoad` in full into every prompt. GAP recommends two: `do-todo` (the policy tracks tasks every turn) and `do-commit`. Everything else loads by name when a task needs it. Until your `skills.autoLoad` list matches, `gap sync` prints the exact `settings` call. Ask an agent inside Empryo to run it. gap never changes Empryo's settings; it only writes its block in `EMPRYO.md`.
+Empryo injects every skill in `skills.autoLoad` in full into every prompt. GAP recommends two: `do-todo` (for a personal policy that tracks tasks every turn) and `do-commit`. Everything else loads by name when a task needs it. Until your `skills.autoLoad` list matches, `gap sync` prints the exact `settings` call. Ask an agent inside Empryo to run it. gap never changes Empryo's settings; it only writes its block in `EMPRYO.md`.
 
 Empryo loads a project's `AGENTS.md` only when its instruction sources include `codex` (desktop: Settings > Instruction files > AGENTS.md (Codex)). `EMPRYO.md` loads on its own. While `codex` is off, `gap status` and `gap sync` print the `settings` call that adds it and leave `~/.empryo/config.json` untouched. That source also reads `~/AGENTS.md`, which is why GAP never creates one: a file there would sit above every project.
 
