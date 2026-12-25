@@ -15,6 +15,11 @@ dir=templates/personal-config
 base=${TEMPLATE_PRIVACY_BASE:-origin/master}
 check="go run ./internal/templatecheck/cmd"
 fail=0
+if ! git rev-parse -q --verify "$base^{commit}" >/dev/null; then
+  echo "FAIL the base $base does not name a commit; fetch it or set TEMPLATE_PRIVACY_BASE"
+  echo "template privacy: FAIL"
+  exit 1
+fi
 grafts="$(git rev-parse --git-common-dir)/info/grafts"
 if [ -e "$grafts" ]; then
   echo "FAIL this clone has a grafts file, which can hide history; remove $grafts first"
