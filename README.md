@@ -396,13 +396,13 @@ GAP's `gap.toml` can narrow a manifest's skill list as described under [Load lev
 ```toml
 # gap.toml
 schema = "2"
-[components.do-skills]
-repo  = "github.com/edheltzel/Do-Skills"
-ref   = "master"
-names = ["do-commit", "do-todo"]
+[components.team-skills]
+repo  = "github.com/owner/skills"
+ref   = "main"
+names = ["review", "release"]
 ```
 
-`gap pin do-skills@master` writes the requested ref, resolved commit, and tree to `gap.lock`. If a branch and tag share a name, use `refs/heads/<name>` or `refs/tags/<name>` to choose one. Machine sync fetches the locked commit into `~/.gap/store/<id>/<commit>/`, checks its tree against the lock, and installs the selected skills as described above. Sync never moves a locked version. A package missing from `gap.lock` stops the sync and names the `gap pin` command to run. `gap.toml` and `gap.lock` pass the same merge gate as `global/`.
+`gap pin team-skills@main` writes the requested ref, resolved commit, and tree to `gap.lock`. If a branch and tag share a name, use `refs/heads/<name>` or `refs/tags/<name>` to choose one. Machine sync fetches the locked commit into `~/.gap/store/<id>/<commit>/`, checks its tree against the lock, and installs the selected skills as described above. Sync never moves a locked version. A package missing from `gap.lock` stops the sync and names the `gap pin` command to run. `gap.toml` and `gap.lock` pass the same merge gate as `global/`.
 
 `gap pin` confirms the new locked version, shows the old and new commits when it moves, or reports that it is already current. A new or moved locked version includes a reminder to run `gap sync` to install it.
 
