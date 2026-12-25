@@ -317,6 +317,8 @@ It reports each file it wrote using the [terminal or plain-text format](#choose-
 
 Policy files are the shared rules. Each top-level `global/commands/*.md` is a slash-command prompt, copied unchanged as a whole file to Claude Code, Pi, and OMP. See [how sync handles existing files](#step-4-answer-if-gap-sync-asks-about-a-file).
 
+The bundled [`/state-docs`](global/commands/state-docs.md) prompt writes project maps under `docs/state`. It follows the skill in a local clone of [nessa-docs](https://github.com/nessalabs/nessa-docs), found through `NESSA_DOCS`; see the prompt for arguments.
+
 Each is a regular file, not a symlink. Start a new session in any agent to load the new rules.
 
 ### Step 4: Answer if `gap sync` asks about a file
