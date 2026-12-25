@@ -1,10 +1,9 @@
-# Out of scope (this SoT)
+# Out of scope
 
-Keep these out of `Config/global/AGENTS.md` and its depth docs unless the captain expands the charter:
+Keep these out of GAP core (`global/AGENTS.md` and its depth docs) unless the policy owner expands its scope:
 
-- Harness packaging: Compound Engineering, tidy-tools, themes, status lines, and footers. Those stay in the live harness directory. Skills are the exception: see [Manage skills](../../../README.md#manage-skills) for GAP's distribution scope. Installing harnesses is still out of scope.
+- Harness packaging: themes, status lines, footers and similar. Those stay in the live harness directory. Skills are the exception: see [Manage skills](../../../README.md#manage-skills) for GAP's distribution scope. Installing harnesses is still out of scope.
 - Per-repo product contracts (those live in the repo AGENTS/DOX tree)
-- Factory routing, crewmate charters, and merge authority (Atlas / captain)
 - Spending money, publishing releases, or merging without an explicit go
 - Inventing a second global file at `~/AGENTS.md`
 

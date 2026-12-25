@@ -13,7 +13,7 @@ import (
 
 // The split ledger (docs/plans/2026-12-23-gap-core-personal-split-ledger.tsv) lists every approved policy
 // instance per migration phase. ledgerPhase is the phase this tree is in; each split PR moves it.
-const ledgerPhase = "D"
+const ledgerPhase = "E"
 
 const ledgerPath = "../../docs/plans/2026-12-23-gap-core-personal-split-ledger.tsv"
 

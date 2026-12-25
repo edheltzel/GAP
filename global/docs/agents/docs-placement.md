@@ -2,10 +2,10 @@
 
 ## Rules
 
-- Code lives with the product; durable agent/process docs live where the project (or this home tree) says.
-- Handoffs: follow the repo's AGENTS/DOX location; never stash them only in `/tmp` or harness install dirs.
-- Long-running work may use a `PLANS.md` (or project equivalent) so intent stays git-auditable.
-- Prefer git-auditable notes over opaque auto-memory for decisions that must survive sessions.
+- Code lives with the product; durable docs live where the project or user says.
+- Handoffs follow the project location; never stash them only in `/tmp` or harness install dirs.
+- Long-running work keeps its plan in a durable project record.
+- Decisions that must survive sessions go in an auditable record in the project's or user's chosen system.
 
 ## Done
 
