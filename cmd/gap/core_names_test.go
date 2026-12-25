@@ -22,6 +22,16 @@ var (
 	capitalWord   = regexp.MustCompile(`\b[A-Z][a-z]+\b`)
 )
 
+// englishDo reports whether a do- token is an English compound such as do-while, not a skill name.
+func englishDo(tok string) bool {
+	for _, w := range []string{"do-while", "do-not", "do-nothing", "do-it-yourself", "do-or-die"} {
+		if tok == w || strings.HasPrefix(tok, w+"-") {
+			return true
+		}
+	}
+	return false
+}
+
 // midSentence reports whether the word at i follows other text in the same sentence.
 func midSentence(s string, i int) bool {
 	before := strings.TrimRight(s[:i], " \t(\"'*_")
@@ -34,8 +44,10 @@ func nameTokens(s string) []string {
 	for _, tok := range nameToken.FindAllString(strings.ReplaceAll(s, "_", " "), -1) {
 		tok = strings.ToLower(strings.Trim(tok, "."))
 		out = append(out, tok)
-		if strings.Contains(tok, "-") && !strings.HasPrefix(tok, "do-") {
-			out = append(out, strings.Split(tok, "-")...)
+		for _, part := range strings.FieldsFunc(tok, func(r rune) bool { return r == '.' || r == '-' && !strings.HasPrefix(tok, "do-") }) {
+			if part != tok {
+				out = append(out, part)
+			}
 		}
 	}
 	return out
@@ -56,7 +68,7 @@ func coreName(line string) string {
 		}
 	}
 	for _, tok := range nameTokens(code) {
-		if slices.Contains(coreNames, tok) || slices.Contains(coreWordNames, tok) || strings.HasPrefix(tok, "do-") {
+		if slices.Contains(coreNames, tok) || slices.Contains(coreWordNames, tok) || strings.HasPrefix(tok, "do-") && !englishDo(tok) {
 			return tok
 		}
 	}
@@ -79,7 +91,15 @@ func TestCoreNamesNoPersonalTools(t *testing.T) {
 		if coreNameExceptions[rel] {
 			return nil
 		}
+		fence := false
 		for i, line := range strings.Split(readString(t, path), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				fence = !fence
+				continue
+			}
+			if fence {
+				line = "`" + strings.ReplaceAll(line, "`", " ") + "`"
+			}
 			if m := coreName(line); m != "" {
 				t.Errorf("%s:%d names %q; move it to personal config or say it generically", rel, i+1, m)
 			}
@@ -92,12 +112,12 @@ func TestCoreNamesNoPersonalTools(t *testing.T) {
 }
 
 func TestCoreNamesCatchesAName(t *testing.T) {
-	for _, line := range []string{"Use the `tuxedo` CLI.", "Ask Codex.", "Run codex.", "Use claude.", "Run omp.", "Use CODEX_HOME for configuration.", "see `do-commit`", "Claude reads it", "Run `recall` first.", "Read `~/.cursor/rules`.", "Track work in `todo.txt`.", "Merge authority (Atlas / captain)", "Use the Recall CLI.", "Avoid using Cursor for this."} {
+	for _, line := range []string{"Use the `tuxedo` CLI.", "Ask Codex.", "Run codex.", "Use claude.", "Run omp.", "Use CODEX_HOME for configuration.", "see `do-commit`", "Claude reads it", "Run `recall` first.", "Read `~/.cursor/rules`.", "Track work in `todo.txt`.", "Merge authority (Atlas / captain)", "Use the Recall CLI.", "Avoid using Cursor for this.", "Read `CLAUDE.md` before editing.", "Use https://api.openai.com/v1 for requests.", "`recall add decision`"} {
 		if coreName(line) == "" {
 			t.Errorf("missed a name in %q", line)
 		}
 	}
-	for _, line := range []string{"Follow the project's version-control process.", "a recoverable delete", "forget nothing", "Use a do-while loop.", "Preserve the do-not-delete marker.", "Recall earlier decisions.", "forge ahead", "move the text cursor", "Cursor position must remain stable.", "a muse of fire", "Prefer a do-it-yourself approach.", "Avoid do-or-die deadlines.", "Follow [DOX](docs/agents/dox.md).", "- Recall what was settled.", "Note: Cursor keys move it."} {
+	for _, line := range []string{"Follow the project's version-control process.", "a recoverable delete", "forget nothing", "Use a do-while loop.", "Preserve the do-not-delete marker.", "Recall earlier decisions.", "forge ahead", "move the text cursor", "Cursor position must remain stable.", "a muse of fire", "Prefer a do-it-yourself approach.", "Avoid do-or-die deadlines.", "Follow [DOX](docs/agents/dox.md).", "- Recall what was settled.", "Note: Cursor keys move it.", "Use a `do-while` loop.", "Preserve the `do-not-delete` marker."} {
 		if m := coreName(line); m != "" {
 			t.Errorf("flagged %q in %q", m, line)
 		}
