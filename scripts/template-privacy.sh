@@ -15,6 +15,16 @@ dir=templates/personal-config
 base=${TEMPLATE_PRIVACY_BASE:-origin/master}
 check="go run ./internal/templatecheck/cmd"
 fail=0
+if ! git rev-parse -q --verify "$base^{commit}" >/dev/null; then
+  echo "FAIL the base $base does not name a commit; fetch it or set TEMPLATE_PRIVACY_BASE"
+  echo "template privacy: FAIL"
+  exit 1
+fi
+if ! since=$(git rev-list --full-history "$base..HEAD" -- templates); then
+  echo "FAIL could not list the template commits since $base"
+  echo "template privacy: FAIL"
+  exit 1
+fi
 grafts="$(git rev-parse --git-common-dir)/info/grafts"
 if [ -e "$grafts" ]; then
   echo "FAIL this clone has a grafts file, which can hide history; remove $grafts first"
@@ -48,7 +58,7 @@ if command -v gitleaks >/dev/null 2>&1; then
   gitleaks dir --no-banner --redact templates || fail=1
   leaks=$(gitleaks git --no-banner --redact --log-opts="--full-history --diff-merges=separate $base..HEAD -- templates" . 2>&1) || fail=1
   printf '%s\n' "$leaks"
-  if printf '%s' "$leaks" | grep -q 'ERR' || ! printf '%s' "$leaks" | grep -Eq '[1-9][0-9]* commits scanned'; then
+  if printf '%s' "$leaks" | grep -q 'ERR' || { [ -n "$since" ] && ! printf '%s' "$leaks" | grep -Eq '[1-9][0-9]* commits scanned'; }; then
     echo "FAIL the history secret scan did not read the template commits"
     fail=1
   fi
@@ -65,7 +75,9 @@ if [ -n "$mode" ]; then
     fail=1
   fi
   range=$($check review "$dir") || { echo "$range"; range=; fail=1; }
-  if [ -n "$range" ]; then
+  if [ -n "$range" ] && [ -z "$since" ]; then
+    echo "no template commits since $base: the review row's tree hash binds the payload, so the range may predate a squash merge"
+  elif [ -n "$range" ]; then
     start=${range%%..*}; end=${range#*..}
     if ! git rev-parse -q --verify "$start^{commit}" >/dev/null || ! git rev-parse -q --verify "$end^{commit}" >/dev/null; then
       echo "FAIL the review range $range does not name two commits"

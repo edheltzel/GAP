@@ -42,6 +42,13 @@ func gateClone(t *testing.T) string {
 	for _, rel := range rels {
 		writeFile(t, filepath.Join(clone, rel), readFile(t, filepath.Join(root, rel)))
 	}
+	gitRun(t, clone, "update-ref", "refs/tags/"+gateBase, "HEAD")
+	readme := filepath.Join(clone, Dir, "README.md")
+	note := readFile(t, readme)
+	note += strings.SplitAfter(strings.TrimSpace(note), "\n")[0] + "\n"
+	writeFile(t, readme, note)
+	syncLedgerDigest(t, clone, "tpl.personal-config.README.md", note)
+	commitAll(t, clone, "a template change after the base")
 	commitAll(t, clone, "gate under test")
 	tree := strings.TrimSpace(runChecker(t, clone, "tree", Dir))
 	head := strings.TrimSpace(gitRun(t, clone, "rev-parse", "--short", "HEAD"))
@@ -161,7 +168,7 @@ func runChecker(t *testing.T, dir string, args ...string) string {
 // historyCmd runs only the history scan, the part of the gate most cases exercise, without the full script.
 func historyCmd(t *testing.T, dir string) *exec.Cmd {
 	t.Helper()
-	cmd := exec.Command(checker(t), "history", "0297479c")
+	cmd := exec.Command(checker(t), "history", gateBase)
 	cmd.Dir = dir
 	cmd.Env = os.Environ()
 	return cmd
@@ -171,7 +178,7 @@ func finalGate(t *testing.T, dir string) (string, bool) {
 	t.Helper()
 	cmd := exec.Command("sh", "scripts/template-privacy.sh", "--final")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE=0297479c")
+	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE="+gateBase)
 	out, err := cmd.CombinedOutput()
 	return string(out), err == nil
 }
@@ -183,14 +190,14 @@ func TestRecordGateChecksTheReviewRange(t *testing.T) {
 	record := func() (string, bool) {
 		cmd := exec.Command("sh", "scripts/template-privacy.sh", "--record")
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE=0297479c")
+		cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE="+gateBase)
 		out, err := cmd.CombinedOutput()
 		return string(out), err == nil
 	}
 	if out, ok := record(); !ok {
 		t.Fatalf("an attested candidate failed --record:\n%s", out)
 	}
-	first := strings.Fields(gitRun(t, dir, "rev-list", "--reverse", "0297479c..HEAD", "--", "templates/"))[0]
+	first := strings.Fields(gitRun(t, dir, "rev-list", "--reverse", gateBase+"..HEAD", "--", "templates/"))[0]
 	setReviewRange(t, dir, func(start, end string) string { return first[:8] + ".." + end })
 	if out, ok := record(); ok || !strings.Contains(out, "does not cover every template commit") {
 		t.Fatalf("--record passed a review range that leaves out a template commit:\n%s", out)
@@ -227,7 +234,7 @@ func TestFinalGateBindsReviewToCandidate(t *testing.T) {
 			setReviewRange(t, dir, func(start, end string) string { return end + ".." + end })
 		}},
 		"a review range that leaves out the first template commit": {"does not cover every template commit", func(t *testing.T, dir string) {
-			first := strings.Fields(gitRun(t, dir, "rev-list", "--reverse", "0297479c..HEAD", "--", "templates/"))[0]
+			first := strings.Fields(gitRun(t, dir, "rev-list", "--reverse", gateBase+"..HEAD", "--", "templates/"))[0]
 			setReviewRange(t, dir, func(start, end string) string { return first[:8] + ".." + end })
 		}},
 		"a manifest change committed and reverted after review": {"changed after the review", func(t *testing.T, dir string) {
@@ -306,7 +313,7 @@ func TestHistoryScanSeesMergeResolutionOnlyLines(t *testing.T) {
 	commitAll(t, dir, "remove it")
 	cmd := exec.Command("sh", "scripts/template-privacy.sh")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE=0297479c")
+	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE="+gateBase)
 	out, err := cmd.CombinedOutput()
 	if err == nil || !regexp.MustCompile(`FAIL history \S+@\w+: IP address "10\.1\.2\.3"`).Match(out) {
 		t.Fatalf("a line added only while resolving a merge escaped the history scan:\n%s", out)
@@ -578,7 +585,7 @@ func TestSecretScanReadsHistory(t *testing.T) {
 	dir := gateClone(t)
 	cmd := exec.Command("sh", "scripts/template-privacy.sh")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE=0297479c")
+	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE="+gateBase)
 	out, _ := cmd.CombinedOutput()
 	if regexp.MustCompile(`\b0 commits scanned|ERR`).Match(out) || !regexp.MustCompile(`[1-9][0-9]* commits scanned`).Match(out) {
 		t.Fatalf("the secret scan did not read the template history:\n%s", out)
@@ -618,5 +625,76 @@ func TestAttestedAllowsOnlyAttestationFields(t *testing.T) {
 	}
 	if err := Attested(parse(reviewed), parse(bad)); err == nil {
 		t.Fatal("a ledger_id change passed as attestation")
+	}
+}
+
+// gateAt runs the full gate in dir with the given mode and base.
+// gateBase is the base the gate tests scan from: a tag gateClone puts on the checkout's own tip, so history holds
+// only the commits a test adds, as on a pull request, whatever squash merges the checkout already has.
+const gateBase = "gate-base"
+
+func gateAt(t *testing.T, dir, mode, base string) (string, bool) {
+	t.Helper()
+	cmd := exec.Command("sh", "scripts/template-privacy.sh", mode)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "TEMPLATE_PRIVACY_BASE="+base)
+	out, err := cmd.CombinedOutput()
+	return string(out), err == nil
+}
+
+// A squash merge leaves the reviewed branch commits off master. On master, with no template commit since the
+// base, the review row's tree hash alone binds the payload, so both gate modes pass. A candidate that does add
+// template commits must still name a reviewed range on its own history.
+func TestGateAfterSquashMerge(t *testing.T) {
+	dir := gateClone(t)
+	head := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD"))
+	tree := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD^{tree}"))
+	squash := strings.TrimSpace(gitRun(t, dir, "-c", "user.name=gap", "-c", "user.email=gap@example.com", "commit-tree", tree, "-p", gateBase, "-m", "squash"))
+	gitRun(t, dir, "checkout", "-q", "--detach", squash)
+	if cmd := exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", head, squash); cmd.Run() == nil {
+		t.Fatal("the squash commit still has the reviewed head in its history")
+	}
+	for _, mode := range []string{"--final", "--record"} {
+		if out, ok := gateAt(t, dir, mode, squash); !ok {
+			t.Errorf("%s on the squash-merged master failed:\n%s", mode, out)
+		}
+		if out, ok := gateAt(t, dir, mode, gateBase); ok || !strings.Contains(out, "not part of this branch's history") {
+			t.Errorf("%s passed a candidate whose template commits are not in the reviewed range:\n%s", mode, out)
+		}
+	}
+}
+
+// A base that names no commit fails the gate in every mode instead of reading as "no template commits".
+func TestGateRefusesMissingBase(t *testing.T) {
+	dir := gateClone(t)
+	for _, mode := range []string{"--final", "--record"} {
+		if out, ok := gateAt(t, dir, mode, "origin/does-not-exist"); ok || !strings.Contains(out, "does not name a commit") {
+			t.Errorf("%s passed with a missing base:\n%s", mode, out)
+		}
+	}
+}
+
+// A squash merge leaves the base's review row naming branch commits off its history. A candidate that inherits
+// that row unchanged passes the history scan; a candidate that writes such a row itself does not.
+func TestHistoryTrustsOnlyTheBaseReviewRow(t *testing.T) {
+	dir := gateClone(t)
+	path := filepath.Join(dir, Dir, "MANIFEST.tsv")
+	old := readFile(t, path)
+	orphan := regexp.MustCompile(`(?m)(^review\t[^\t]+\t[^\t]+\t[0-9a-f]{64}\t)[^\t]+`).ReplaceAllString(old, "${1}0297479c..deadbeef")
+	writeFile(t, path, orphan)
+	syncLedgerDigest(t, dir, "tpl.personal-config.MANIFEST.tsv", orphan)
+	commitAll(t, dir, "a base whose review row a squash orphaned")
+	base := strings.TrimSpace(gitRun(t, dir, "rev-parse", "HEAD"))
+	writeFile(t, filepath.Join(dir, "notes.txt"), "an unrelated change\n")
+	commitAll(t, dir, "inherit the row")
+	cmd := exec.Command(checker(t), "history", base)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("an inherited base review row failed history:\n%s", out)
+	}
+	cmd = exec.Command(checker(t), "history", gateBase)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "deadbeef") {
+		t.Fatalf("a review row the candidate wrote with an unreachable end passed:\n%s", out)
 	}
 }

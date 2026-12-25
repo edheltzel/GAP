@@ -13,4 +13,4 @@ file	policy/docs/replies.md.example	949765d34582cd6478b72e4d0e0d44fc9cab3cbaabcb
 file	policy/docs/review.md.example	0982aaee69d5d2bac70e8aeffa4d63a22cda55f9df5573dc5355cde709c6eb49	tpl.personal-config.policy.docs.review.md.example	0297479c:global/AGENTS.md:35	pending
 file	policy/docs/tasks-todo-txt.md.example	b672f2df4bd3f0e946fada7777cb3a4b4d217cda9094a4742ba6d1bee02a4c9e	tpl.personal-config.policy.docs.tasks-todo-txt.md.example	0297479c:global/docs/agents/todo-txt.md:1-25	pending
 file	policy/docs/vcs.md.example	c265a42b82f926011b240d357dead97ae5c44deec4529f1a72496e77512a65ec	tpl.personal-config.policy.docs.vcs.md.example	0297479c:global/docs/agents/vcs-project-wins.md:1-20	pending
-review	gpt	openai	783f8d33d8529e7ddea1510ce9fae5190ec0510adbb6c69cd6ea3eec9af86cbd	0297479c..d4a76742	2026-12-24
+review	gpt	openai	783f8d33d8529e7ddea1510ce9fae5190ec0510adbb6c69cd6ea3eec9af86cbd	0297479c..e955da43	2026-12-24

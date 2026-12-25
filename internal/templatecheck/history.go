@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -209,6 +210,9 @@ func digestProblems(commit, base string, digests map[string]string, git func(...
 			}
 			from, to, _ := strings.Cut(r.Fields["commits"], "..")
 			for _, end := range []string{from, to} {
+				if baseReviewRow(base, r, git) {
+					break
+				}
 				if _, err := git("merge-base", "--is-ancestor", end+"^{commit}", commit); err != nil {
 					out = append(out, fmt.Sprintf("history MANIFEST.tsv@%s:%d: review commits end %s is not a commit before that one", short, r.Line, end))
 				}
@@ -216,4 +220,19 @@ func digestProblems(commit, base string, digests map[string]string, git func(...
 		}
 	}
 	return out
+}
+
+// baseReviewRow reports whether the base's own manifest holds this exact review row. The base is trusted, and a
+// squash merge leaves its review row naming branch commits that are not on the base's history, so a row a
+// candidate inherits unchanged from the base needs no reachable range. A row the candidate writes itself does.
+func baseReviewRow(base string, r Row, git func(...string) ([]byte, error)) bool {
+	raw, err := git("cat-file", "blob", base+":"+Dir+"/MANIFEST.tsv")
+	if err != nil {
+		return false
+	}
+	m, err := ParseManifest(string(raw))
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(m.Reviews, func(b Row) bool { return maps.Equal(b.Fields, r.Fields) })
 }
