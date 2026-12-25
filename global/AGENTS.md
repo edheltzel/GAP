@@ -20,7 +20,7 @@ Reply style, review, PR templates, plan format, version control, comments, commi
 - For third-party APIs, read the [current docs](docs/agents/library-docs.md) for the version in use.
 - [Investigation](docs/agents/scout.md) is read-only unless the user authorizes changes.
 - [Website changes](docs/agents/website.md): learn how pages are built, then update affected pages.
-- [Tools and skills](docs/agents/skills-honesty.md): name only installed skills, commands and APIs. Ask before work that widens scope, spends money or starts many agents.
+- [Tools and skills](docs/agents/skills-honesty.md): never invent a skill, command or API, or claim one is installed without checking; name a missing one as missing. Ask before work that widens scope, spends money or starts many agents.
 - [Renames](docs/agents/naming.md) are complete: callers, docs and tests change together.
 - Follow the project's or user's comment standards.
 - Do not hand-edit files marked generated. Follow the project's release-record process.

@@ -415,7 +415,6 @@ row	core.E.8	-	-	fc35ea73df4e1c4f58d974e0051cce0524c15de1b6140af39f07b9d29d15af4
 row	core.E.9	-	-	ccae30ca7027d190a761049b32d90519a927753afffb7399e9b134cf4675a54d	add	public	Ed	E
 row	core.E.10	-	-	a4192d970bd5f86b5c425940bdb81833c3bb651c12d450fbda4945aa0a6a7124	add	public	Ed	E
 row	core.E.11	-	-	88fc71f623927d466da1d433401e6527c1fd589c5d4465fa111c6031b5f99c00	add	public	Ed	E
-row	core.E.12	-	-	27f8acc4c3dd5b8e975e0cbaf458657a22f58fe25a86108854688f9f235e599d	add	public	Ed	E
 row	core.E.13	-	-	45e13f6909bcdbdcefa78eae35f1a094a4d548964efdf8763523f7cc6d343f6a	add	public	Ed	E
 row	core.E.14	-	-	079d2c929d8e7a3d8f98bde9a2d009c155985267c845cd298d1f83efd0f26a57	add	public	Ed	E
 row	core.E.15	-	-	26e9ffd077cc54aa5eeeca38c70bb616879cc54bf78de27c1283a189f1ef3bb2	add	public	Ed	E
@@ -437,7 +436,6 @@ row	core.E.30	-	-	24d3e04b79edd8e4f73ee29e2d78367bc19fbc264d036c62f6e4c45739c0a3
 row	core.E.31	-	-	9d7e2e7fecaddd412c404d30ad386d6f5fdadd88486d344c065c4d92a54d0665	add	public	Ed	E
 row	core.E.32	-	-	b7b107207c15e68f75075d9951f863241897dac081d6962b83329e741a33bba2	add	public	Ed	E
 row	core.E.33	-	-	b7b9dcafc537a4590c7b4b054e2d3ea50b58993bed55aef3e7ac8e3b97b52d19	add	public	Ed	E
-row	core.E.34	-	-	6eeae117090802c29f0fa3f24954eab4e6b72596f2da82878cb4d03773f8d6d2	add	public	Ed	E
 row	core.E.35	-	-	eb407097814cca6d59472929385d0d4b8d305cd1eaab9ab6bcabce9fbd25d7a0	add	public	Ed	E
 row	core.E.36	-	-	90cb22aeae792869b636228ec6493a47d4b37e110677e2bc8ba5be02bc7da76d	add	public	Ed	E
 row	core.E.37	-	-	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	add	public	Ed	E
@@ -473,6 +471,8 @@ row	core.E.66	-	-	409af1c34a3bbbc2cba2135d5fd9738f28b1e28d68cf05c391811fa33007ec
 row	core.E.67	-	-	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	add	public	Ed	E
 row	core.E.68	-	-	292681e12951869f3df0473ea56ce51095d83c3ec386bde2d3d3665ac56f0927	add	public	Ed	E
 row	core.E.69	-	-	cc05078dbf0547b5cb07026f1d38486982a152b7d894e92d3e495f242a08afaa	add	public	Ed	E
+row	core.E.12	-	-	b1be4c0a0474dff2de6dd639f41d1005d54f2909e5b78e87fddc579113c2121e	add	public	Ed	E
+row	core.E.34	-	-	213903ae24311ab67dc85a28709caf2cf639e61fa13e203c11950fe241a965d9	add	public	Ed	E
 instance	core.entry.1	core	published	global/AGENTS.md	AGENTS.md	204aa1e75dc7abd78c37fb0bbf9d946d41ff6f0ce819c299be2b5f903665f8d3	base		always	keep
 instance	core.entry.3	core	published	global/AGENTS.md	AGENTS.md	673c703d8b08c2dbdcbcaf058ea71d9fd5642b24660f50b6fc4aa6f93abf0aac	base	D	always	keep
 instance	core.entry.5	core	published	global/AGENTS.md	AGENTS.md	c8690b515ed25e178fe1f01cef732a5622f2bfa3d50c4878d8161d888c63038a	base	D	always	keep
@@ -892,7 +892,6 @@ instance	core.E.8	core	published	global/AGENTS.md	AGENTS.md > Work	fc35ea73df4e1
 instance	core.E.9	core	published	global/AGENTS.md	AGENTS.md > Work	ccae30ca7027d190a761049b32d90519a927753afffb7399e9b134cf4675a54d	E		always	keep
 instance	core.E.10	core	published	global/AGENTS.md	AGENTS.md > Work	a4192d970bd5f86b5c425940bdb81833c3bb651c12d450fbda4945aa0a6a7124	E		always	keep
 instance	core.E.11	core	published	global/AGENTS.md	AGENTS.md > Work	88fc71f623927d466da1d433401e6527c1fd589c5d4465fa111c6031b5f99c00	E		always	keep
-instance	core.E.12	core	published	global/AGENTS.md	AGENTS.md > Work	27f8acc4c3dd5b8e975e0cbaf458657a22f58fe25a86108854688f9f235e599d	E		always	keep
 instance	core.E.13	core	published	global/AGENTS.md	AGENTS.md > Work	45e13f6909bcdbdcefa78eae35f1a094a4d548964efdf8763523f7cc6d343f6a	E		always	keep
 instance	core.E.14	core	published	global/AGENTS.md	AGENTS.md > Work	079d2c929d8e7a3d8f98bde9a2d009c155985267c845cd298d1f83efd0f26a57	E		always	keep
 instance	core.E.15	core	published	global/AGENTS.md	AGENTS.md > Work	26e9ffd077cc54aa5eeeca38c70bb616879cc54bf78de27c1283a189f1ef3bb2	E		always	keep
@@ -914,7 +913,6 @@ instance	core.E.30	core	file	global/docs/agents/out-of-scope.md	Out of scope	24d
 instance	core.E.31	core	file	global/docs/agents/out-of-scope.md	Out of scope	9d7e2e7fecaddd412c404d30ad386d6f5fdadd88486d344c065c4d92a54d0665	E		always	keep
 instance	core.E.32	core	file	global/docs/agents/out-of-scope.md	Out of scope	b7b107207c15e68f75075d9951f863241897dac081d6962b83329e741a33bba2	E		always	keep
 instance	core.E.33	core	file	global/docs/agents/out-of-scope.md	Out of scope	b7b9dcafc537a4590c7b4b054e2d3ea50b58993bed55aef3e7ac8e3b97b52d19	E		always	keep
-instance	core.E.34	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	6eeae117090802c29f0fa3f24954eab4e6b72596f2da82878cb4d03773f8d6d2	E		always	keep
 instance	core.E.35	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	eb407097814cca6d59472929385d0d4b8d305cd1eaab9ab6bcabce9fbd25d7a0	E		always	keep
 instance	core.E.36	core	file	global/docs/agents/library-docs.md	Library docs	90cb22aeae792869b636228ec6493a47d4b37e110677e2bc8ba5be02bc7da76d	E		always	keep
 instance	core.E.37	core	file	global/docs/agents/library-docs.md	Library docs > Rules	b66542635d2ad70de4ec8139e147d08ed26bde020bb9540555f55b7612efdeb2	E		always	keep
@@ -950,3 +948,5 @@ instance	core.E.66	core	file	global/docs/agents/memory.md	Memory > Rules	409af1c
 instance	core.E.67	core	file	global/docs/agents/memory.md	Memory > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	E		always	keep
 instance	core.E.68	core	file	global/docs/agents/memory.md	Memory > Done	292681e12951869f3df0473ea56ce51095d83c3ec386bde2d3d3665ac56f0927	E		always	keep
 instance	core.E.69	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Done	cc05078dbf0547b5cb07026f1d38486982a152b7d894e92d3e495f242a08afaa	E		always	keep
+instance	core.E.12	core	published	global/AGENTS.md	AGENTS.md > Work	b1be4c0a0474dff2de6dd639f41d1005d54f2909e5b78e87fddc579113c2121e	E		always	keep
+instance	core.E.34	core	file	global/docs/agents/skills-honesty.md	Skills honesty > Rules	213903ae24311ab67dc85a28709caf2cf639e61fa13e203c11950fe241a965d9	E		always	keep
