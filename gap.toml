@@ -15,9 +15,9 @@ name   = "edheltzel/GAP"
 #   ref   = "main"
 #   names = ["gh-axi"]
 #
-#   [components.do-skills.skills.do-astro]
+#   [components.team-skills.skills.astro-pages]
 #   load = "project"
-#   [components.do-skills.skills.do-astro.when]
+#   [components.team-skills.skills.astro-pages.when]
 #   files = ["astro.config.*"]
 #
 # names picks skills when the repo has no gap-utility.toml. load is listed, always, project, command, or off.
