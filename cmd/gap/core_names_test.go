@@ -16,30 +16,32 @@ import (
 // to a reviewed digest.
 var coreNames = []string{"claude", "codex", "omp", "empryo", "jcode", "grok", "gemini", "gpt", "openai", "anthropic", "tuxedo", "edheltzel", "nessa", "context7", "codegraph", "ecko", "gitbutler", "do-skills", "todo.txt"}
 
-// englishDo are English compounds the do-<skill> rule spares.
-var englishDo = []string{"do-while", "do-not", "do-nothing", "do-it-yourself", "do-or-die", "do-over", "do-gooder"}
+// englishDo are the words after "do-" in English compounds (do-while, do-overs) that the do-<skill> rule spares.
+var englishDo = []string{"while", "not", "nothing", "it", "or", "over", "overs", "gooder", "gooders"}
 
-var nameToken = regexp.MustCompile(`[a-z0-9]+(?:[.-][a-z0-9]+)*`)
+var (
+	coreNamePattern = regexp.MustCompile(`(?:^|[^a-z0-9])(` + namesAlternation() + `)(?:[^a-z0-9]|$)`)
+	doSkill         = regexp.MustCompile(`(?:^|[^a-z0-9])do-([a-z0-9]+)`)
+)
 
-// coreName returns the first forbidden name in a line of core Markdown, or "".
+func namesAlternation() string {
+	quoted := make([]string, len(coreNames))
+	for i, n := range coreNames {
+		quoted[i] = regexp.QuoteMeta(n)
+	}
+	return strings.Join(quoted, "|")
+}
+
+// coreName returns the first forbidden name in a line of core Markdown, or "". A name counts wherever letters
+// and digits do not continue it, so it is found inside paths, identifiers and hyphenated words.
 func coreName(line string) string {
-	for _, tok := range nameToken.FindAllString(strings.ToLower(strings.ReplaceAll(line, "_", " ")), -1) {
-		dots := strings.Split(tok, ".")
-		for i, part := range dots {
-			if i+1 < len(dots) && slices.Contains(coreNames, part+"."+dots[i+1]) {
-				return part + "." + dots[i+1]
-			}
-			for _, word := range strings.Split(part, "-") {
-				if slices.Contains(coreNames, word) {
-					return word
-				}
-			}
-			if slices.Contains(coreNames, part) {
-				return part
-			}
-			if strings.HasPrefix(part, "do-") && !slices.ContainsFunc(englishDo, func(w string) bool { return part == w || strings.HasPrefix(part, w+"-") }) {
-				return part
-			}
+	lower := strings.ReplaceAll(strings.ToLower(line), "_", " ")
+	if m := coreNamePattern.FindStringSubmatch(lower); m != nil {
+		return m[1]
+	}
+	for _, m := range doSkill.FindAllStringSubmatch(lower, -1) {
+		if !slices.Contains(englishDo, m[1]) {
+			return "do-" + m[1]
 		}
 	}
 	return ""
@@ -74,12 +76,12 @@ func TestCoreNamesNoPersonalTools(t *testing.T) {
 }
 
 func TestCoreNamesCatchesAName(t *testing.T) {
-	for _, line := range []string{"Use the `tuxedo` CLI.", "Ask Codex.", "Run codex.", "Use claude.", "Run omp.", "Use CODEX_HOME for configuration.", "see `do-commit`", "see do-commit", "Claude reads it", "Read `CLAUDE.md` before editing.", "Use https://api.openai.com/v1 for requests.", "~~~sh\ncodegraph index", "Run ``ecko start``.", "Track work in `todo.txt`.", "Use the do-not-use-claude label.", "Track work in todo.txt.md.", "Use skills.do-commit."} {
+	for _, line := range []string{"Use the `tuxedo` CLI.", "Ask Codex.", "Run codex.", "Use claude.", "Run omp.", "Use CODEX_HOME for configuration.", "see `do-commit`", "see do-commit", "Claude reads it", "Read `CLAUDE.md` before editing.", "Use https://api.openai.com/v1 for requests.", "~~~sh\ncodegraph index", "Run ``ecko start``.", "Track work in `todo.txt`.", "Use the do-not-use-claude label.", "Track work in todo.txt.md.", "Use skills.do-commit.", "personal-do-skills", "do-not-use-do-skills", "project-todo.txt"} {
 		if coreName(line) == "" {
 			t.Errorf("missed a name in %q", line)
 		}
 	}
-	for _, line := range []string{"Follow the project's version-control process.", "a recoverable delete", "forget nothing", "Use a do-while loop.", "Use a `do-while` loop.", "Preserve the `do-not-delete` marker.", "- [ ] Recall earlier decisions.", "forge ahead", "Cursor position must remain stable.", "Prefer a do-it-yourself approach.", "Avoid do-or-die deadlines.", "Follow [DOX](docs/agents/dox.md).", "Keep a todo list.", "Allow a do-over after a failed attempt.", "a do-gooder"} {
+	for _, line := range []string{"Follow the project's version-control process.", "a recoverable delete", "forget nothing", "Use a do-while loop.", "Use a `do-while` loop.", "Preserve the `do-not-delete` marker.", "- [ ] Recall earlier decisions.", "forge ahead", "Cursor position must remain stable.", "Prefer a do-it-yourself approach.", "Avoid do-or-die deadlines.", "Follow [DOX](docs/agents/dox.md).", "Keep a todo list.", "Allow a do-over after a failed attempt.", "a do-gooder", "Allow do-overs after failed attempts.", "Avoid judging people as do-gooders."} {
 		if m := coreName(line); m != "" {
 			t.Errorf("flagged %q in %q", m, line)
 		}
