@@ -7,7 +7,7 @@
 - Never write handoffs only to `/tmp`, OS temp, home scratch, or harness install/config dirs.
 - Name the handoff as the project or user prefers.
 - End with the open work, in the project's chosen record format.
-- Handoffs are local working files: never commit one, ignore the folder in git, and untrack any tracked one with `git rm --cached` so the file stays on disk.
+- Follow the project's practice for whether handoffs are committed.
 - Report the final path.
 
 ## Done

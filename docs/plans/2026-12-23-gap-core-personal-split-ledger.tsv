@@ -472,6 +472,7 @@ row	core.E.65	-	-	409af1c34a3bbbc2cba2135d5fd9738f28b1e28d68cf05c391811fa33007ec
 row	core.E.66	-	-	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	add	public	Ed	E
 row	core.E.67	-	-	292681e12951869f3df0473ea56ce51095d83c3ec386bde2d3d3665ac56f0927	add	public	Ed	E
 row	core.E.68	-	-	cc05078dbf0547b5cb07026f1d38486982a152b7d894e92d3e495f242a08afaa	add	public	Ed	E
+row	core.E.69	-	-	f2b263e5f0378c368a8d6f21beb2662a01781227dc781615c6ea1e0a15fc430d	add	public	Ed	E
 instance	core.entry.1	core	published	global/AGENTS.md	AGENTS.md	204aa1e75dc7abd78c37fb0bbf9d946d41ff6f0ce819c299be2b5f903665f8d3	base		always	keep
 instance	core.entry.3	core	published	global/AGENTS.md	AGENTS.md	673c703d8b08c2dbdcbcaf058ea71d9fd5642b24660f50b6fc4aa6f93abf0aac	base	D	always	keep
 instance	core.entry.5	core	published	global/AGENTS.md	AGENTS.md	c8690b515ed25e178fe1f01cef732a5622f2bfa3d50c4878d8161d888c63038a	base	D	always	keep
@@ -648,7 +649,7 @@ instance	core.docs.agents.handoffs.6	core	file	global/docs/agents/handoffs.md	Ha
 instance	core.docs.agents.handoffs.7	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	4343363ba419fbbbe427e51894260a92019f0851daf9f814940e75f6ab624742	base		always	keep
 instance	core.docs.agents.handoffs.8	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	dc0d84c1ebd85cf82ec9bbd1637b0e5080b1f0ab24955fac1dba49fe21f2d790	base	D	always	keep
 instance	core.docs.agents.handoffs.9	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	7cc4c0fcae78690d4dcd3121ab0a253bf3a5bc3a66f6b7a9a78eccabe2c1ebae	base	C	always	keep
-instance	core.docs.agents.handoffs.upstream-264.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	eb1c94d6b93368d4882bb5b4ca2e51897e172ccc12c4d6f0bdebb1feba6f7b6b	base		always	keep
+instance	core.docs.agents.handoffs.upstream-264.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	eb1c94d6b93368d4882bb5b4ca2e51897e172ccc12c4d6f0bdebb1feba6f7b6b	base	D	always	keep
 instance	core.docs.agents.handoffs.10	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	ce46f55a782da883a8378c2e50d4d43c81848b54c4d3147fa58b1eb7ca74b68a	base		always	keep
 instance	core.docs.agents.handoffs.12	core	file	global/docs/agents/handoffs.md	Handoffs > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	base		always	keep
 instance	core.docs.agents.handoffs.14	core	file	global/docs/agents/handoffs.md	Handoffs > Done	b1b06eecad18f3956b98d5b4f610479a657acb049fb7aeae22fba2bbed2cfb1c	base		always	keep
@@ -948,3 +949,4 @@ instance	core.E.65	core	file	global/docs/agents/memory.md	Memory > Rules	409af1c
 instance	core.E.66	core	file	global/docs/agents/memory.md	Memory > Done	da8215948ec3520bff8bf80fb60ae2ea6a1710a46587fda7e9cd731b97f94cbf	E		always	keep
 instance	core.E.67	core	file	global/docs/agents/memory.md	Memory > Done	292681e12951869f3df0473ea56ce51095d83c3ec386bde2d3d3665ac56f0927	E		always	keep
 instance	core.E.68	core	file	global/docs/agents/naming.md	Naming / completeness sweeps > Done	cc05078dbf0547b5cb07026f1d38486982a152b7d894e92d3e495f242a08afaa	E		always	keep
+instance	core.E.69	core	file	global/docs/agents/handoffs.md	Handoffs > Rules	f2b263e5f0378c368a8d6f21beb2662a01781227dc781615c6ea1e0a15fc430d	E		always	keep
