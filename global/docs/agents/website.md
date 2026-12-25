@@ -4,7 +4,7 @@ A change can make a project's website wrong. Check for one and keep it matching.
 
 ## Rules
 
-- Detect: look for a site folder (`site/`, `website/`, `docs-site/`, `web/`, `www/`), a site generator config (Astro, Next, Docusaurus, VitePress, MkDocs, Hugo, Jekyll, Eleventy, Nimbus, and similar), a deploy config (wrangler, netlify, vercel, `CNAME`, a Pages workflow), or a site link in the README. Stop once one hit is confirmed. Do not scan the whole tree.
+- Detect: look for a site folder, a site generator config or a deploy config, or a site link in the README. Stop once one hit is confirmed. Do not scan the whole tree.
 - If found, read the site's `AGENTS.md` or `FOLDER.md` first.
 - Learn where its pages come from before editing. Sites often skip their framework's conventions: custom loaders, pages built from the README or other repo files, generated pages.
 - Look up the framework's current docs, as of today, before relying on how it works.

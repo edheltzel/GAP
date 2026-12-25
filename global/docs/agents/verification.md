@@ -1,4 +1,4 @@
-# Verification / adversarial gate
+# Verification
 
 Claim is not proof.
 
