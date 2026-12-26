@@ -47,6 +47,7 @@ const docs = page('docs');
 if (docs) {
   expect(section(docs, '/docs/', 'set-up-a-personal-config', 'how-sync-layers-it'), '/docs/#set-up-a-personal-config', {
     has: ['gap policy init'],
+    lacks: ['global/AGENTS.md'],
   });
   expect(section(docs, '/docs/', 'write-your-first-rule', 'maintain-gap-core'), '/docs/#write-your-first-rule', {
     has: ['personal config', '~/.config/gap/policy/AGENTS.md'],
