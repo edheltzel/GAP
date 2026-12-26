@@ -60,7 +60,7 @@ func pathShadow(exe string) string {
 		return ""
 	}
 	version := ""
-	if !dot {
+	if !dot && filepath.IsAbs(found) {
 		version = gapVersionOf(found)
 	}
 	if version == "" {

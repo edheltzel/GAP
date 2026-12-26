@@ -12,9 +12,12 @@ need() {
 }
 
 probe_version() {
-	case "$1" in
+	case "$1:$PATH" in
 	/*) ;;
 	*) return 0 ;;
+	esac
+	case ":$PATH:" in
+	*::*|*:[!/]*) return 0 ;;
 	esac
 	vfile="$(mktemp)" || return 0
 	GAP_FORMAT=human "$1" --version > "$vfile" 2>/dev/null < /dev/null &
