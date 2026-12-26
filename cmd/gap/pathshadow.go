@@ -60,7 +60,7 @@ func reportPathShadow(out *report, exe string) {
 // pathShadow says plainly when typing gap runs a different program than exe.
 // It returns "" when exe is the first gap on PATH or no gap is on PATH.
 func pathShadow(exe string) string {
-	if filepath.Base(exe) != "gap" || strings.Contains(filepath.ToSlash(exe), "/go-build") || dotDotPathEntry(os.Getenv("PATH")) {
+	if filepath.Base(exe) != "gap" || strings.Contains(filepath.ToSlash(exe), "/go-build") || underGoCache(exe) || dotDotPathEntry(os.Getenv("PATH")) {
 		return ""
 	}
 	found, err := lookPathGap()
@@ -85,6 +85,15 @@ func pathShadow(exe string) string {
 	if version == "" {
 		version = "version unknown"
 	}
-	return fmt.Sprintf("typing gap runs %s (%s), not %s. Put %s before %s in PATH. Delete %s only after that works and you no longer want it.",
-		tildePath(found), version, tildePath(exe), tildePath(filepath.Dir(exe)), tildePath(filepath.Dir(found)), tildePath(found))
+	return fmt.Sprintf("typing gap runs %s (%s), not %s. To use %s, put %s before %s in PATH. Delete %s only after that works and you no longer want it.",
+		tildePath(found), version, tildePath(exe), tildePath(exe), tildePath(filepath.Dir(exe)), tildePath(filepath.Dir(found)), tildePath(found))
+}
+
+func underGoCache(exe string) bool {
+	cache := os.Getenv("GOCACHE")
+	if cache == "" {
+		return false
+	}
+	rel, err := filepath.Rel(cache, exe)
+	return err == nil && !strings.HasPrefix(rel, "..")
 }

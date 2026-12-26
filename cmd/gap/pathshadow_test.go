@@ -80,6 +80,12 @@ func TestPathShadowQuietWhenPathUsesDotDotOrGoRun(t *testing.T) {
 	if got := pathShadow(goRun); got != "" {
 		t.Errorf("warned for a go run binary: %s", got)
 	}
+	cached := filepath.Join(dir, "gocache", "ab", "exe", "gap")
+	write(t, cached, "z")
+	t.Setenv("GOCACHE", filepath.Join(dir, "gocache"))
+	if got := pathShadow(cached); got != "" {
+		t.Errorf("warned for a binary in GOCACHE: %s", got)
+	}
 }
 
 func TestPathShadowQuietWhenFirstOrAbsent(t *testing.T) {
