@@ -155,13 +155,13 @@ func selfUpdate(out *report) error {
 }
 
 func fetchPrimary(root string) (before, target, tracked string, err error) {
-	originHead, err := git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+	originHead, err := git(root, "symbolic-ref", "refs/remotes/origin/HEAD")
 	if err != nil {
 		return "", "", "", fmt.Errorf("%s: origin/HEAD is not set; run git -C %s remote set-head origin --auto", root, root)
 	}
-	primary := strings.TrimPrefix(originHead, "origin/")
-	git(root, "update-ref", "-d", "refs/tags/"+primary)
-	branch, _ := git(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	primary := strings.TrimPrefix(originHead, "refs/remotes/origin/")
+	head, _ := git(root, "symbolic-ref", "--quiet", "HEAD")
+	branch := strings.TrimPrefix(head, "refs/heads/")
 	if branch != primary {
 		return "", "", "", fmt.Errorf("%s is on %q, not %s; switch it to %s, then run gap self-update again", root, branch, primary, primary)
 	}

@@ -148,8 +148,8 @@ install_release() {
 	gap_home="$HOME/.gap"
 	checkout="$gap_home/checkout"
 	if [ -d "$checkout/.git" ]; then
-		git -C "$checkout" update-ref -d refs/tags/master > /dev/null 2>&1 || :
-		branch="$(git -C "$checkout" symbolic-ref --short HEAD 2>/dev/null || true)"
+		branch="$(git -C "$checkout" symbolic-ref HEAD 2>/dev/null || true)"
+		branch="${branch#refs/heads/}"
 		if [ "$branch" != master ]; then
 			echo "$checkout is on '$branch', not master. Switch it to master, then run this again." >&2
 			exit 1
@@ -164,7 +164,6 @@ install_release() {
 		git clone --quiet --no-tags --branch master "$repo" "$checkout"
 	fi
 	ensure_origin_head_for_gap_sync "$checkout"
-	git -C "$checkout" update-ref -d refs/tags/master > /dev/null 2>&1 || :
 	git -C "$checkout" fetch --quiet --no-tags --no-prune --refmap= origin "refs/tags/*:refs/tags/*" "^refs/tags/master" || :
 
 	bin="$HOME/.local/bin"

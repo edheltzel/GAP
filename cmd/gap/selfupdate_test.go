@@ -371,6 +371,22 @@ func TestSelfUpdateIgnoresReleaseTagNamedLikeThePrimaryBranch(t *testing.T) {
 	}
 }
 
+func TestSelfUpdateKeepsALocalTagNamedLikeThePrimaryBranch(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	head := e.advanceOrigin(t)
+	gitT(t, e.checkout, "update-ref", "refs/tags/master", gitT(t, e.checkout, "rev-parse", "HEAD"))
+	code, out := selfUpdateRun(t)
+	if code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	if got := gitT(t, e.checkout, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("checkout at %s, want origin %s", got, head)
+	}
+	if got := gitT(t, e.checkout, "tag", "--list", "master"); got != "master" {
+		t.Fatalf("the local tag master was removed: %q", got)
+	}
+}
+
 func TestSelfUpdateReleaseChecksumMismatchKeepsBinary(t *testing.T) {
 	e := newSelfUpdateEnv(t)
 	version = "1.0.0"
