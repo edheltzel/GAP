@@ -160,6 +160,7 @@ func fetchPrimary(root string) (before, target, tracked string, err error) {
 		return "", "", "", fmt.Errorf("%s: origin/HEAD is not set; run git -C %s remote set-head origin --auto", root, root)
 	}
 	primary := strings.TrimPrefix(originHead, "origin/")
+	git(root, "update-ref", "-d", "refs/tags/"+primary)
 	branch, _ := git(root, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if branch != primary {
 		return "", "", "", fmt.Errorf("%s is on %q, not %s; switch it to %s, then run gap self-update again", root, branch, primary, primary)
@@ -176,8 +177,8 @@ func fetchPrimary(root string) (before, target, tracked string, err error) {
 	}
 	tracked, _ = git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+primary)
 	markMutated()
-	git(root, "fetch", "--quiet", "--no-prune", "--refmap=", "origin", "refs/tags/*:refs/tags/*")
-	if _, err := git(root, "fetch", "--quiet", "--refmap=", "origin", "refs/heads/"+primary); err != nil {
+	git(root, "fetch", "--quiet", "--no-tags", "--no-prune", "--refmap=", "origin", "refs/tags/*:refs/tags/*", "^refs/tags/"+primary)
+	if _, err := git(root, "fetch", "--quiet", "--no-tags", "--refmap=", "origin", "refs/heads/"+primary); err != nil {
 		return "", "", "", err
 	}
 	if target, err = git(root, "rev-parse", "FETCH_HEAD"); err != nil {

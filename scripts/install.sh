@@ -20,7 +20,7 @@ probe_version() {
 	*::*|*:[!/]*) return 0 ;;
 	esac
 	vfile="$(mktemp)" || return 0
-	GAP_FORMAT=human "$1" --version > "$vfile" 2>/dev/null < /dev/null &
+	(ulimit -f 8; GAP_FORMAT=human exec "$1" --version > "$vfile" 2>/dev/null < /dev/null) &
 	vpid=$!
 	(sleep 3; kill -9 "$vpid") > /dev/null 2>&1 &
 	vkiller=$!
@@ -148,22 +148,24 @@ install_release() {
 	gap_home="$HOME/.gap"
 	checkout="$gap_home/checkout"
 	if [ -d "$checkout/.git" ]; then
+		git -C "$checkout" update-ref -d refs/tags/master > /dev/null 2>&1 || :
 		branch="$(git -C "$checkout" symbolic-ref --short HEAD 2>/dev/null || true)"
 		if [ "$branch" != master ]; then
 			echo "$checkout is on '$branch', not master. Switch it to master, then run this again." >&2
 			exit 1
 		fi
-		git -C "$checkout" fetch --quiet --no-prune --refmap= origin "refs/tags/*:refs/tags/*" || :
-		git -C "$checkout" fetch --quiet origin master
+		git -C "$checkout" fetch --quiet --no-tags origin master
 		git -C "$checkout" merge --ff-only --quiet FETCH_HEAD
 	elif [ -e "$checkout" ]; then
 		echo "$checkout exists and is not a git checkout. Move it aside, then run this again." >&2
 		exit 1
 	else
 		mkdir -p "$gap_home"
-		git clone --quiet --branch master "$repo" "$checkout"
+		git clone --quiet --no-tags --branch master "$repo" "$checkout"
 	fi
 	ensure_origin_head_for_gap_sync "$checkout"
+	git -C "$checkout" update-ref -d refs/tags/master > /dev/null 2>&1 || :
+	git -C "$checkout" fetch --quiet --no-tags --no-prune --refmap= origin "refs/tags/*:refs/tags/*" "^refs/tags/master" || :
 
 	bin="$HOME/.local/bin"
 	mkdir -p "$bin"

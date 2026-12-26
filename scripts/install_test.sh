@@ -124,6 +124,14 @@ if install_path="$tools:$old:$new" run_install && grep -Fq "$old/gap" "$work/out
 else
 	fail "shadowed release"; cat "$work/out"
 fi
+printf '#!/bin/sh\nif [ "$1" = --version ]; then while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done; fi\necho old\n' > "$old/gap"
+if install_path="$tools:$old:$new" run_install && grep -Fq "($old/gap" "$work/out" || grep -Fq "$old/gap (version unknown)" "$work/out"; then
+	pass "a flooding shadow gap ends as version unknown"
+else
+	fail "a flooding shadow gap ends as version unknown"; tail -c 600 "$work/out"
+fi
+printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "gap v0.10.0 (devel+abc1234)"; exit; fi\necho old\n' > "$old/gap"
+install_path="$tools:$old:$new" run_install || :
 last="$(tail -n 1 "$work/out")"
 if case "$last" in *"gap v0.10.0 (devel+abc1234)"*) true ;; *) false ;; esac && case "$last" in *"$old/gap"*) true ;; *) false ;; esac && case "$last" in *"$new"*"before"*) true ;; *) false ;; esac; then
 	pass "shadow warning is the last line, names the path, version and fix"
@@ -140,8 +148,9 @@ unset install_path
 echo two > "$src/global/AGENTS.md"
 g -C "$src" commit --quiet -am two
 g -C "$src" update-ref refs/tags/v0.11.0 HEAD
+g -C "$src" update-ref refs/tags/master HEAD
 if run_install && [ "$(cat "$work/home/.gap/checkout/global/AGENTS.md")" = two ]; then pass "rerun fast-forwards checkout"; else fail "rerun fast-forwards checkout"; cat "$work/out"; fi
-if [ "$(git -C "$work/home/.gap/checkout" describe --tags)" = v0.11.0 ]; then pass "rerun fetches the new release tag"; else fail "rerun fetches the new release tag"; fi
+if [ "$(git -C "$work/home/.gap/checkout" describe --tags)" = v0.11.0 ] && [ -z "$(git -C "$work/home/.gap/checkout" tag --list master)" ]; then pass "rerun fetches the new release tag"; else fail "rerun fetches the new release tag"; fi
 
 export FAKE_COMPLETION_FAIL=1
 if run_install && grep -q "No shell completions" "$work/out" && [ -x "$work/home/.local/bin/gap" ]; then pass "completion failure keeps the install"; else fail "completion failure keeps the install"; cat "$work/out"; fi
