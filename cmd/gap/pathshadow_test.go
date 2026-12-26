@@ -63,7 +63,7 @@ func TestPathShadowSkipsVersionProbeWithRelativePathEntry(t *testing.T) {
 	}
 }
 
-func TestPathShadowSkipsVersionProbeWithDotDotPathEntry(t *testing.T) {
+func TestPathShadowQuietWhenPathUsesDotDotOrGoRun(t *testing.T) {
 	dir := t.TempDir()
 	other := filepath.Join(dir, "a", "gap")
 	exe := filepath.Join(dir, "b", "gap")
@@ -71,8 +71,14 @@ func TestPathShadowSkipsVersionProbeWithDotDotPathEntry(t *testing.T) {
 	write(t, exe, "y")
 	stubGapOnPath(t, other, "gap v1")
 	t.Setenv("PATH", dir+"/a/link/..:"+filepath.Dir(other))
-	if got := pathShadow(exe); !strings.Contains(got, "version unknown") {
-		t.Errorf("probe ran with a .. PATH entry: %s", got)
+	if got := pathShadow(exe); got != "" {
+		t.Errorf("warned although a .. PATH entry makes the lookup ambiguous: %s", got)
+	}
+	t.Setenv("PATH", filepath.Dir(other))
+	goRun := filepath.Join(dir, "go-build123", "b001", "exe", "gap")
+	write(t, goRun, "z")
+	if got := pathShadow(goRun); got != "" {
+		t.Errorf("warned for a go run binary: %s", got)
 	}
 }
 

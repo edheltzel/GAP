@@ -32,7 +32,16 @@ var gapVersionOf = func(path string) string {
 
 func relativePathEntry(path string) bool {
 	for _, dir := range filepath.SplitList(path) {
-		if !filepath.IsAbs(dir) || slices.Contains(strings.Split(filepath.ToSlash(dir), "/"), "..") {
+		if !filepath.IsAbs(dir) {
+			return true
+		}
+	}
+	return false
+}
+
+func dotDotPathEntry(path string) bool {
+	for _, dir := range filepath.SplitList(path) {
+		if slices.Contains(strings.Split(filepath.ToSlash(dir), "/"), "..") {
 			return true
 		}
 	}
@@ -51,7 +60,7 @@ func reportPathShadow(out *report, exe string) {
 // pathShadow says plainly when typing gap runs a different program than exe.
 // It returns "" when exe is the first gap on PATH or no gap is on PATH.
 func pathShadow(exe string) string {
-	if filepath.Base(exe) != "gap" {
+	if filepath.Base(exe) != "gap" || strings.Contains(filepath.ToSlash(exe), "/go-build") || dotDotPathEntry(os.Getenv("PATH")) {
 		return ""
 	}
 	found, err := lookPathGap()
