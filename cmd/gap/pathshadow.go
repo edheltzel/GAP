@@ -29,6 +29,15 @@ var gapVersionOf = func(path string) string {
 	return line
 }
 
+func relativePathEntry(path string) bool {
+	for _, dir := range filepath.SplitList(path) {
+		if !filepath.IsAbs(dir) {
+			return true
+		}
+	}
+	return false
+}
+
 func reportPathShadow(out *report, exe string) {
 	if msg := pathShadow(exe); msg != "" {
 		out.warn("Warning: "+msg, "another gap comes first on PATH", msg)
@@ -60,7 +69,7 @@ func pathShadow(exe string) string {
 		return ""
 	}
 	version := ""
-	if !dot && filepath.IsAbs(found) {
+	if !dot && filepath.IsAbs(found) && !relativePathEntry(os.Getenv("PATH")) {
 		version = gapVersionOf(found)
 	}
 	if version == "" {
