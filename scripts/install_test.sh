@@ -26,7 +26,7 @@ echo "package main" > "$src/cmd/gap/main.go"
 g init --quiet "$src"
 g -C "$src" add -A
 g -C "$src" commit --quiet -m one
-g -C "$src" tag v0.10.0
+g -C "$src" update-ref refs/tags/v0.10.0 HEAD
 
 rel="$work/release"
 mkdir -p "$rel/stage"
@@ -47,6 +47,10 @@ if [ "$1" = man ]; then
 	echo '.TH GAP 1'
 	exit
 fi
+if [ "$1" = --version ]; then
+	echo "gap v0.11.0"
+	exit
+fi
 echo fake-gap
 GAP
 chmod 755 "$rel/stage/gap"
@@ -59,7 +63,7 @@ fi
 
 tools="$work/tools"
 mkdir -p "$tools"
-for tool in awk chmod cp dirname git gzip mkdir mktemp mv rm sh tar uname; do
+for tool in awk chmod cp dirname git gzip mkdir mktemp mv rm sh sleep tar uname; do
 	ln -s "$(command -v "$tool")" "$tools/$tool"
 done
 if command -v shasum >/dev/null 2>&1; then
@@ -113,12 +117,18 @@ if grep -q 'export PATH=' "$work/out"; then pass "PATH hint printed"; else fail 
 old="$work/home/go/bin"
 new="$work/home/.local/bin"
 mkdir -p "$old"
-printf '#!/bin/sh\necho old\n' > "$old/gap"
+printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "gap v0.10.0 (devel+abc1234)"; exit; fi\necho old\n' > "$old/gap"
 chmod 755 "$old/gap"
 if install_path="$tools:$old:$new" run_install && grep -Fq "$old/gap" "$work/out" && grep -q 'export PATH=' "$work/out" && [ "$("$old/gap")" = old ]; then
 	pass "warns about an earlier Go binary without replacing it"
 else
 	fail "shadowed release"; cat "$work/out"
+fi
+last="$(tail -n 1 "$work/out")"
+if case "$last" in *"gap v0.10.0 (devel+abc1234)"*) true ;; *) false ;; esac && case "$last" in *"$old/gap"*) true ;; *) false ;; esac && case "$last" in *"$new"*"before"*) true ;; *) false ;; esac; then
+	pass "shadow warning is the last line, names the path, version and fix"
+else
+	fail "shadow warning is the last line"; cat "$work/out"
 fi
 if install_path="$tools:$new:$old" run_install && grep -q 'Your shell can find it' "$work/out"; then
 	pass "release first on PATH"
@@ -129,7 +139,9 @@ fi
 unset install_path
 echo two > "$src/global/AGENTS.md"
 g -C "$src" commit --quiet -am two
+g -C "$src" update-ref refs/tags/v0.11.0 HEAD
 if run_install && [ "$(cat "$work/home/.gap/checkout/global/AGENTS.md")" = two ]; then pass "rerun fast-forwards checkout"; else fail "rerun fast-forwards checkout"; cat "$work/out"; fi
+if [ "$(git -C "$work/home/.gap/checkout" describe --tags)" = v0.11.0 ]; then pass "rerun fetches the new release tag"; else fail "rerun fetches the new release tag"; fi
 
 export FAKE_COMPLETION_FAIL=1
 if run_install && grep -q "No shell completions" "$work/out" && [ -x "$work/home/.local/bin/gap" ]; then pass "completion failure keeps the install"; else fail "completion failure keeps the install"; cat "$work/out"; fi

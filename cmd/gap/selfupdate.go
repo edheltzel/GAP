@@ -67,6 +67,8 @@ origin, has no origin/HEAD, or when the update would overwrite an ignored local 
 fetch may already have written fetch metadata such as FETCH_HEAD, but the primary tracking
 ref advances only after the clone fast-forwards. A failed build or download leaves the
 clone and the binary as they were.
+It also fetches origin's release tags, because a source build takes its version name from them, and
+ends with a warning when another gap comes first on PATH.
 Run gap sync afterwards to publish.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -148,6 +150,7 @@ func selfUpdate(out *report) error {
 	installManual(out, exe)
 	installTldrFrom(out, exe)
 	out.next(syncStep(nil, "publish the updated policy and install the locked packages"))
+	reportPathShadow(out, exe)
 	return nil
 }
 
@@ -172,6 +175,7 @@ func fetchPrimary(root string) (before, target, tracked string, err error) {
 		return "", "", "", err
 	}
 	tracked, _ = git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+primary)
+	git(root, "fetch", "--quiet", "--no-prune", "--refmap=", "origin", "refs/tags/*:refs/tags/*")
 	if _, err := git(root, "fetch", "--quiet", "--refmap=", "origin", "refs/heads/"+primary); err != nil {
 		return "", "", "", err
 	}

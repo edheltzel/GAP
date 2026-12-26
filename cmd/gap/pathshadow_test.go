@@ -1,0 +1,72 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func stubGapOnPath(t *testing.T, path, version string) {
+	t.Helper()
+	oldLook, oldVersion := lookPathGap, gapVersionOf
+	lookPathGap = func() (string, error) {
+		if path == "" {
+			return "", errors.New("not found")
+		}
+		return path, nil
+	}
+	gapVersionOf = func(string) string { return version }
+	t.Cleanup(func() { lookPathGap, gapVersionOf = oldLook, oldVersion })
+}
+
+func TestPathShadowNamesPathVersionAndFix(t *testing.T) {
+	dir := t.TempDir()
+	old := filepath.Join(dir, "old", "gap")
+	exe := filepath.Join(dir, "new", "gap")
+	write(t, old, "x")
+	write(t, exe, "y")
+	stubGapOnPath(t, old, "gap v0.10.0 (devel+abc1234)")
+	got := pathShadow(exe)
+	for _, want := range []string{old, "gap v0.10.0 (devel+abc1234)", exe, "before " + filepath.Dir(old), "delete " + old} {
+		if !strings.Contains(got, want) {
+			t.Errorf("shadow message lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestPathShadowQuietWhenFirstOrAbsent(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "bin", "gap")
+	write(t, exe, "x")
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(exe, link); err != nil {
+		t.Fatal(err)
+	}
+	stubGapOnPath(t, link, "gap v1")
+	if got := pathShadow(exe); got != "" {
+		t.Errorf("same binary through a symlink reported: %s", got)
+	}
+	stubGapOnPath(t, "", "")
+	if got := pathShadow(exe); got != "" {
+		t.Errorf("no gap on PATH reported: %s", got)
+	}
+}
+
+func TestSelfUpdateEndsWithShadowWarning(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	e.advanceOrigin(t)
+	other := filepath.Join(t.TempDir(), "gap")
+	write(t, other, "old")
+	stubGapOnPath(t, other, "gap v0.10.0")
+	code, out := selfUpdateRun(t)
+	if code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	if !strings.Contains(last, other) || !strings.Contains(last, "gap v0.10.0") || !strings.Contains(last, "before") {
+		t.Fatalf("last line does not name the other gap, its version and the fix:\n%s", out)
+	}
+}

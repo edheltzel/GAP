@@ -336,6 +336,19 @@ func TestSelfUpdateReleaseBuildDownloadsVerifiedBinary(t *testing.T) {
 	}
 }
 
+func TestSelfUpdateFetchesReleaseTags(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	e.advanceOrigin(t)
+	gitT(t, e.origin, "tag", "v0.99.0")
+	code, out := selfUpdateRun(t)
+	if code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	if got := gitT(t, e.checkout, "describe", "--tags"); got != "v0.99.0" {
+		t.Fatalf("checkout describes as %q, want v0.99.0: the tag was not fetched", got)
+	}
+}
+
 func TestSelfUpdateReleaseChecksumMismatchKeepsBinary(t *testing.T) {
 	e := newSelfUpdateEnv(t)
 	version = "1.0.0"

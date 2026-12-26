@@ -1,0 +1,65 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+var lookPathGap = func() (string, error) { return exec.LookPath("gap") }
+
+var gapVersionOf = func(path string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd.WaitDelay = time.Second
+	cmd.Env = append(os.Environ(), "GAP_FORMAT=human")
+	buf := gapBoundedOutput{Limit: 4096}
+	cmd.Stdout = &buf
+	err := cmd.Run()
+	if err != nil {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(buf.buf.String()), "\n")
+	return line
+}
+
+func reportPathShadow(out *report, exe string) {
+	if msg := pathShadow(exe); msg != "" {
+		out.warn("Warning: "+msg, "another gap comes first on PATH", msg)
+	}
+}
+
+// pathShadow says plainly when typing gap runs a different program than exe.
+// It returns "" when exe is the first gap on PATH or no gap is on PATH.
+func pathShadow(exe string) string {
+	found, err := lookPathGap()
+	dot := errors.Is(err, exec.ErrDot)
+	if err != nil && !dot {
+		return ""
+	}
+	realFound, realExe := found, exe
+	if real, err := filepath.EvalSymlinks(found); err == nil {
+		realFound = real
+	}
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		realExe = real
+	}
+	if realFound == realExe || sameFile(realFound, realExe) {
+		return ""
+	}
+	version := ""
+	if !dot {
+		version = gapVersionOf(found)
+	}
+	if version == "" {
+		version = "version unknown"
+	}
+	return fmt.Sprintf("typing gap runs %s (%s), not %s. Put %s before %s in PATH, or delete %s if you no longer want it.",
+		tildePath(found), version, tildePath(exe), tildePath(filepath.Dir(exe)), tildePath(filepath.Dir(found)), tildePath(found))
+}

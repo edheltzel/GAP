@@ -11,19 +11,36 @@ need() {
 	fi
 }
 
+probe_version() {
+	vfile="$(mktemp)" || return 0
+	GAP_FORMAT=human "$1" --version > "$vfile" 2>/dev/null < /dev/null &
+	vpid=$!
+	(sleep 3; kill -9 "$vpid") > /dev/null 2>&1 &
+	vkiller=$!
+	wait "$vpid" > /dev/null 2>&1 || :
+	kill "$vkiller" > /dev/null 2>&1 || :
+	IFS= read -r vline < "$vfile" || :
+	rm -f "$vfile"
+	printf '%s' "$vline"
+}
+
 path_hint() {
 	found="$(command -v gap 2>/dev/null || true)"
 	if [ -n "$found" ] && [ "$found" -ef "$1/gap" ]; then
 		echo "Your shell can find it. Next: gap search, then gap add"
 		return
 	fi
-	if [ -n "$found" ]; then
-		echo "Warning: gap resolves to $found instead of $1/gap." >&2
-	else
+	if [ -z "$found" ]; then
 		echo "Your shell cannot find it yet."
 	fi
 	echo "Add this line to your shell config, then open a new terminal:"
 	printf '  export PATH=%s:"$PATH"\n' "$(squote "$1")"
+	if [ -n "$found" ]; then
+		other="$(probe_version "$found")"
+		other="${other%%
+*}"
+		printf '%s\n' "Warning: typing gap runs $found (${other:-version unknown}), not $1/gap. Put $1 before $(dirname "$found") in PATH (the line above), or delete $found if you no longer want it." >&2
+	fi
 }
 
 install_completions() {
@@ -127,6 +144,7 @@ install_release() {
 			echo "$checkout is on '$branch', not master. Switch it to master, then run this again." >&2
 			exit 1
 		fi
+		git -C "$checkout" fetch --quiet --no-prune --refmap= origin "refs/tags/*:refs/tags/*" || :
 		git -C "$checkout" fetch --quiet origin master
 		git -C "$checkout" merge --ff-only --quiet FETCH_HEAD
 	elif [ -e "$checkout" ]; then
