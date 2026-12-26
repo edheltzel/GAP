@@ -336,6 +336,57 @@ func TestSelfUpdateReleaseBuildDownloadsVerifiedBinary(t *testing.T) {
 	}
 }
 
+func TestSelfUpdateFetchesReleaseTags(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	e.advanceOrigin(t)
+	gitT(t, e.origin, "tag", "v0.99.0")
+	code, out := selfUpdateRun(t)
+	if code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	if got := gitT(t, e.checkout, "describe", "--tags"); got != "v0.99.0" {
+		t.Fatalf("checkout describes as %q, want v0.99.0: the tag was not fetched", got)
+	}
+}
+
+func TestSelfUpdateIgnoresReleaseTagNamedLikeThePrimaryBranch(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	head := e.advanceOrigin(t)
+	gitT(t, e.origin, "tag", "master")
+	gitT(t, e.origin, "tag", "v0.99.0")
+	for i := range 2 {
+		code, out := selfUpdateRun(t)
+		if code != 0 {
+			t.Fatalf("self-update run %d exit %d (tags %q):\n%s", i, code, gitT(t, e.checkout, "tag", "--list"), out)
+		}
+	}
+	if got := gitT(t, e.checkout, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("checkout at %s, want origin %s", got, head)
+	}
+	if got := gitT(t, e.checkout, "tag", "--list", "master"); got != "" {
+		t.Fatalf("a tag named master was imported: %q", got)
+	}
+	if got := gitT(t, e.checkout, "describe", "--tags"); got != "v0.99.0" {
+		t.Fatalf("checkout describes as %q, want v0.99.0", got)
+	}
+}
+
+func TestSelfUpdateKeepsALocalTagNamedLikeThePrimaryBranch(t *testing.T) {
+	e := newSelfUpdateEnv(t)
+	head := e.advanceOrigin(t)
+	gitT(t, e.checkout, "update-ref", "refs/tags/master", gitT(t, e.checkout, "rev-parse", "HEAD"))
+	code, out := selfUpdateRun(t)
+	if code != 0 {
+		t.Fatalf("self-update exit %d:\n%s", code, out)
+	}
+	if got := gitT(t, e.checkout, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("checkout at %s, want origin %s", got, head)
+	}
+	if got := gitT(t, e.checkout, "tag", "--list", "master"); got != "master" {
+		t.Fatalf("the local tag master was removed: %q", got)
+	}
+}
+
 func TestSelfUpdateReleaseChecksumMismatchKeepsBinary(t *testing.T) {
 	e := newSelfUpdateEnv(t)
 	version = "1.0.0"

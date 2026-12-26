@@ -46,6 +46,7 @@ func writeInternalPackages(t *testing.T, repo string) {
 }
 
 func TestMain(m *testing.M) {
+	lookPathGap = func() (string, error) { return "", exec.ErrNotFound }
 	home, err := isolateHome()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

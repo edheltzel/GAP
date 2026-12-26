@@ -490,6 +490,7 @@ type statusData struct {
 	Harnesses        []harnessRow    `json:"harnesses,omitempty"`
 	RecallCandidates *int            `json:"recall_candidates,omitempty"`
 	Empryo           *nextStep       `json:"empryo,omitempty"`
+	PathShadow       string          `json:"path_shadow,omitempty"`
 }
 
 type statusPackage struct {

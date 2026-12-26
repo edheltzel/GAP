@@ -67,6 +67,8 @@ origin, has no origin/HEAD, or when the update would overwrite an ignored local 
 fetch may already have written fetch metadata such as FETCH_HEAD, but the primary tracking
 ref advances only after the clone fast-forwards. A failed build or download leaves the
 clone and the binary as they were.
+It also fetches origin's release tags, because a source build takes its version name from them, and
+ends with a warning when another gap comes first on PATH.
 Run gap sync afterwards to publish.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -148,16 +150,18 @@ func selfUpdate(out *report) error {
 	installManual(out, exe)
 	installTldrFrom(out, exe)
 	out.next(syncStep(nil, "publish the updated policy and install the locked packages"))
+	reportPathShadow(out, exe)
 	return nil
 }
 
 func fetchPrimary(root string) (before, target, tracked string, err error) {
-	originHead, err := git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+	originHead, err := git(root, "symbolic-ref", "refs/remotes/origin/HEAD")
 	if err != nil {
 		return "", "", "", fmt.Errorf("%s: origin/HEAD is not set; run git -C %s remote set-head origin --auto", root, root)
 	}
-	primary := strings.TrimPrefix(originHead, "origin/")
-	branch, _ := git(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	primary := strings.TrimPrefix(originHead, "refs/remotes/origin/")
+	head, _ := git(root, "symbolic-ref", "--quiet", "HEAD")
+	branch := strings.TrimPrefix(head, "refs/heads/")
 	if branch != primary {
 		return "", "", "", fmt.Errorf("%s is on %q, not %s; switch it to %s, then run gap self-update again", root, branch, primary, primary)
 	}
@@ -172,9 +176,15 @@ func fetchPrimary(root string) (before, target, tracked string, err error) {
 		return "", "", "", err
 	}
 	tracked, _ = git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+primary)
-	if _, err := git(root, "fetch", "--quiet", "--refmap=", "origin", "refs/heads/"+primary); err != nil {
+	tagsBefore, _ := git(root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/tags")
+	git(root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-prune", "--refmap=", "origin", "refs/tags/*:refs/tags/*", "^refs/tags/"+primary)
+	if tagsAfter, _ := git(root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/tags"); tagsAfter != tagsBefore {
+		markMutated()
+	}
+	if _, err := git(root, "fetch", "--quiet", "--no-tags", "--refmap=", "origin", "refs/heads/"+primary); err != nil {
 		return "", "", "", err
 	}
+	markMutated()
 	if target, err = git(root, "rev-parse", "FETCH_HEAD"); err != nil {
 		return "", "", "", err
 	}

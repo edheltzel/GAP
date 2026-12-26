@@ -11,19 +11,45 @@ need() {
 	fi
 }
 
+probe_version() {
+	case "$1:$PATH" in
+	/*) ;;
+	*) return 0 ;;
+	esac
+	case ":$PATH:" in
+	*::*|*:[!/]*) return 0 ;;
+	esac
+	vfile="$(mktemp)" || return 0
+	(ulimit -f 8; GAP_FORMAT=human exec "$1" --version > "$vfile" 2>/dev/null < /dev/null) &
+	vpid=$!
+	(sleep 3; kill -9 "$vpid") > /dev/null 2>&1 &
+	vkiller=$!
+	vline=""
+	if wait "$vpid" > /dev/null 2>&1; then
+		IFS= read -r vline < "$vfile" || :
+	fi
+	kill "$vkiller" > /dev/null 2>&1 || :
+	rm -f "$vfile"
+	printf '%s' "$vline"
+}
+
 path_hint() {
 	found="$(command -v gap 2>/dev/null || true)"
 	if [ -n "$found" ] && [ "$found" -ef "$1/gap" ]; then
 		echo "Your shell can find it. Next: gap search, then gap add"
 		return
 	fi
-	if [ -n "$found" ]; then
-		echo "Warning: gap resolves to $found instead of $1/gap." >&2
-	else
+	if [ -z "$found" ]; then
 		echo "Your shell cannot find it yet."
 	fi
 	echo "Add this line to your shell config, then open a new terminal:"
 	printf '  export PATH=%s:"$PATH"\n' "$(squote "$1")"
+	if [ -n "$found" ]; then
+		other="$(probe_version "$found")"
+		other="${other%%
+*}"
+		printf '%s\n' "Warning: typing gap runs $found (${other:-version unknown}), not $1/gap. Put $1 before $(dirname "$found") in PATH (the line above). Delete $found only after that works and you no longer want it." >&2
+	fi
 }
 
 install_completions() {
@@ -122,21 +148,23 @@ install_release() {
 	gap_home="$HOME/.gap"
 	checkout="$gap_home/checkout"
 	if [ -d "$checkout/.git" ]; then
-		branch="$(git -C "$checkout" symbolic-ref --short HEAD 2>/dev/null || true)"
+		branch="$(git -C "$checkout" symbolic-ref HEAD 2>/dev/null || true)"
+		branch="${branch#refs/heads/}"
 		if [ "$branch" != master ]; then
 			echo "$checkout is on '$branch', not master. Switch it to master, then run this again." >&2
 			exit 1
 		fi
-		git -C "$checkout" fetch --quiet origin master
+		git -C "$checkout" fetch --quiet --no-tags origin master
 		git -C "$checkout" merge --ff-only --quiet FETCH_HEAD
 	elif [ -e "$checkout" ]; then
 		echo "$checkout exists and is not a git checkout. Move it aside, then run this again." >&2
 		exit 1
 	else
 		mkdir -p "$gap_home"
-		git clone --quiet --branch master "$repo" "$checkout"
+		git clone --quiet --no-tags --branch master "$repo" "$checkout"
 	fi
 	ensure_origin_head_for_gap_sync "$checkout"
+	git -C "$checkout" fetch --quiet --no-tags --no-write-fetch-head --no-prune --refmap= origin "refs/tags/*:refs/tags/*" "^refs/tags/master" || :
 
 	bin="$HOME/.local/bin"
 	mkdir -p "$bin"
