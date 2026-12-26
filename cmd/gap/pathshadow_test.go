@@ -11,6 +11,7 @@ import (
 
 func stubGapOnPath(t *testing.T, path, version string) {
 	t.Helper()
+	t.Setenv("PATH", "/usr/bin:/bin")
 	oldLook, oldVersion := lookPathGap, gapVersionOf
 	lookPathGap = func() (string, error) {
 		if path == "" {
