@@ -164,7 +164,7 @@ install_release() {
 		git clone --quiet --no-tags --branch master "$repo" "$checkout"
 	fi
 	ensure_origin_head_for_gap_sync "$checkout"
-	git -C "$checkout" fetch --quiet --no-tags --no-prune --refmap= origin "refs/tags/*:refs/tags/*" "^refs/tags/master" || :
+	git -C "$checkout" fetch --quiet --no-tags --no-write-fetch-head --no-prune --refmap= origin "refs/tags/*:refs/tags/*" "^refs/tags/master" || :
 
 	bin="$HOME/.local/bin"
 	mkdir -p "$bin"
