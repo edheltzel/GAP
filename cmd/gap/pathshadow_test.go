@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -68,5 +69,34 @@ func TestSelfUpdateEndsWithShadowWarning(t *testing.T) {
 	last := lines[len(lines)-1]
 	if !strings.Contains(last, other) || !strings.Contains(last, "gap v0.10.0") || !strings.Contains(last, "before") {
 		t.Fatalf("last line does not name the other gap, its version and the fix:\n%s", out)
+	}
+}
+
+func TestStatusReportsShadowInHumanAndJSON(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	isolateHarnesses(t)
+	repo, _ := echoFixture(t, home, "#!/bin/sh\nexit 0\n")
+	sourceRootFor = repo
+	t.Cleanup(func() { sourceRootFor = "" })
+	other := filepath.Join(t.TempDir(), "gap")
+	write(t, other, "old")
+	stubGapOnPath(t, other, "gap v0.10.0")
+
+	env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
+	raw, err := json.Marshal(env.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data statusData
+	if json.Unmarshal(raw, &data) != nil || code != 0 || !strings.Contains(data.PathShadow, other) || !strings.Contains(data.PathShadow, "gap v0.10.0") {
+		t.Fatalf("status --format json lacks the shadow warning: exit %d data %s", code, raw)
+	}
+
+	var exit int
+	out, stderr := captureStd(t, func() { exit = run([]string{"status"}) })
+	lines := strings.Split(strings.TrimSpace(out+stderr), "\n")
+	if exit != 0 || !strings.Contains(lines[len(lines)-1], other) {
+		t.Fatalf("status does not end with the shadow warning (exit %d):\n%s%s", exit, out, stderr)
 	}
 }

@@ -32,6 +32,9 @@ var gapVersionOf = func(path string) string {
 func reportPathShadow(out *report, exe string) {
 	if msg := pathShadow(exe); msg != "" {
 		out.warn("Warning: "+msg, "another gap comes first on PATH", msg)
+		if data, ok := axiRun.data.(*statusData); ok {
+			data.PathShadow = msg
+		}
 	}
 }
 
