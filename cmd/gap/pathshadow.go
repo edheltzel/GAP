@@ -76,6 +76,6 @@ func pathShadow(exe string) string {
 	if version == "" {
 		version = "version unknown"
 	}
-	return fmt.Sprintf("typing gap runs %s (%s), not %s. Put %s before %s in PATH, or delete %s if you no longer want it.",
+	return fmt.Sprintf("typing gap runs %s (%s), not %s. Put %s before %s in PATH. Delete %s only after that works and you no longer want it.",
 		tildePath(found), version, tildePath(exe), tildePath(filepath.Dir(exe)), tildePath(filepath.Dir(found)), tildePath(found))
 }

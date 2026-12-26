@@ -31,7 +31,7 @@ func TestPathShadowNamesPathVersionAndFix(t *testing.T) {
 	write(t, exe, "y")
 	stubGapOnPath(t, old, "gap v0.10.0 (devel+abc1234)")
 	got := pathShadow(exe)
-	for _, want := range []string{old, "gap v0.10.0 (devel+abc1234)", exe, "before " + filepath.Dir(old), "delete " + old} {
+	for _, want := range []string{old, "gap v0.10.0 (devel+abc1234)", exe, "before " + filepath.Dir(old), "Delete " + old} {
 		if !strings.Contains(got, want) {
 			t.Errorf("shadow message lacks %q:\n%s", want, got)
 		}

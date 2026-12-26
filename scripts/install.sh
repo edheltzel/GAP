@@ -48,7 +48,7 @@ path_hint() {
 		other="$(probe_version "$found")"
 		other="${other%%
 *}"
-		printf '%s\n' "Warning: typing gap runs $found (${other:-version unknown}), not $1/gap. Put $1 before $(dirname "$found") in PATH (the line above), or delete $found if you no longer want it." >&2
+		printf '%s\n' "Warning: typing gap runs $found (${other:-version unknown}), not $1/gap. Put $1 before $(dirname "$found") in PATH (the line above). Delete $found only after that works and you no longer want it." >&2
 	fi
 }
 
