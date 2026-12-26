@@ -176,7 +176,9 @@ func fetchPrimary(root string) (before, target, tracked string, err error) {
 		return "", "", "", err
 	}
 	tracked, _ = git(root, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+primary)
-	if _, err := git(root, "fetch", "--quiet", "--no-tags", "--no-prune", "--refmap=", "origin", "refs/tags/*:refs/tags/*", "^refs/tags/"+primary); err == nil {
+	tagsBefore, _ := git(root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/tags")
+	git(root, "fetch", "--quiet", "--no-tags", "--no-prune", "--refmap=", "origin", "refs/tags/*:refs/tags/*", "^refs/tags/"+primary)
+	if tagsAfter, _ := git(root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/tags"); tagsAfter != tagsBefore {
 		markMutated()
 	}
 	if _, err := git(root, "fetch", "--quiet", "--no-tags", "--refmap=", "origin", "refs/heads/"+primary); err != nil {
