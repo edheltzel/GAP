@@ -41,6 +41,9 @@ func reportPathShadow(out *report, exe string) {
 // pathShadow says plainly when typing gap runs a different program than exe.
 // It returns "" when exe is the first gap on PATH or no gap is on PATH.
 func pathShadow(exe string) string {
+	if filepath.Base(exe) != "gap" {
+		return ""
+	}
 	found, err := lookPathGap()
 	dot := errors.Is(err, exec.ErrDot)
 	if err != nil && !dot {

@@ -37,6 +37,18 @@ func TestPathShadowNamesPathVersionAndFix(t *testing.T) {
 	}
 }
 
+func TestPathShadowQuietForDifferentlyNamedBinary(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "a", "gap")
+	exe := filepath.Join(dir, "b", "gap-dev")
+	write(t, other, "x")
+	write(t, exe, "y")
+	stubGapOnPath(t, other, "gap v1")
+	if got := pathShadow(exe); got != "" {
+		t.Errorf("gap-dev is not shadowed by gap: %s", got)
+	}
+}
+
 func TestPathShadowQuietWhenFirstOrAbsent(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "bin", "gap")
@@ -82,6 +94,11 @@ func TestStatusReportsShadowInHumanAndJSON(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "gap")
 	write(t, other, "old")
 	stubGapOnPath(t, other, "gap v0.10.0")
+	self := filepath.Join(t.TempDir(), "gap")
+	write(t, self, "new")
+	oldSelf := selfPath
+	selfPath = func() (string, error) { return self, nil }
+	t.Cleanup(func() { selfPath = oldSelf })
 
 	env, _, code := agentRun(t, rootCmd(), "status", "--format", "json")
 	raw, err := json.Marshal(env.Data)

@@ -412,7 +412,7 @@ func statusCmd() *cobra.Command {
 				if herr := printHarnessLines(); herr != nil {
 					return finish(herr)
 				}
-				if exe, xerr := os.Executable(); xerr == nil {
+				if exe, xerr := selfPath(); xerr == nil {
 					reportPathShadow(newReport(os.Stdout), exe)
 				}
 			}

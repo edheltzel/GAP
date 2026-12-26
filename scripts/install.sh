@@ -17,9 +17,11 @@ probe_version() {
 	vpid=$!
 	(sleep 3; kill -9 "$vpid") > /dev/null 2>&1 &
 	vkiller=$!
-	wait "$vpid" > /dev/null 2>&1 || :
+	vline=""
+	if wait "$vpid" > /dev/null 2>&1; then
+		IFS= read -r vline < "$vfile" || :
+	fi
 	kill "$vkiller" > /dev/null 2>&1 || :
-	IFS= read -r vline < "$vfile" || :
 	rm -f "$vfile"
 	printf '%s' "$vline"
 }
