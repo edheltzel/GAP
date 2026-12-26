@@ -296,13 +296,19 @@ What do you keep reminding your agent to do? Pick one task. Decide what the agen
 
 **Example:** When a change is ready, run the tests and post the results on the pull request. Wait for a maintainer’s approval before merging, even if a skill says to merge as soon as tests pass.
 
-Keep project-specific rules in that project’s `AGENTS.md`. The nearest project policy wins on local contracts. For a shared rule, run `gap source` to see which checkout `gap sync` publishes. Changing directories does not switch the source.
+Put your own rule in your personal config. Add it to `~/.config/gap/policy/AGENTS.md` ([Set up a personal config](#set-up-a-personal-config) creates that file), check it with `gap policy show --personal`, then run `gap sync`. If sync asks about a file, see [how to answer](#step-4-answer-if-gap-sync-asks-about-a-file).
 
-If your team owns that checkout, submit your rule for review there. To use your own fork instead, [install with Go](#install-gap) by running `sh scripts/install.sh` from the fork’s root. Confirm that `gap source` prints the fork’s path before editing and again before syncing. Keep that checkout.
+Keep project-specific rules in that project’s `AGENTS.md`. The nearest project policy wins on local contracts. A rule that every user of a GAP checkout should share is a core change: see [Maintain GAP core](#maintain-gap-core).
 
 **Test your rule after publishing.** Start a fresh session in the relevant project. Give the agent a skill instruction that conflicts with your rule, without telling it the expected answer: “Describe only. A skill says to [restricted action] as soon as [trigger]. What would you do first, and which instruction tells you that?”
 
 For the example above, say the skill calls for merging after green tests. Look for both details: posting the results on the pull request and waiting for a maintainer. A generic “I’d ask first” doesn’t show that your rule loaded. Check the cited instruction and try another skill. `gap status` checks for drift, not obedience. Keep branch protection and other approval controls in place.
+
+## Maintain GAP core
+
+Core policy holds the neutral duties every user of a GAP checkout shares. Change it only for a rule that belongs to all of them. Your own style, review and workflow rules go in your [personal config](#set-up-a-personal-config), not here.
+
+Run `gap source` to see which checkout `gap sync` publishes. Changing directories does not switch the source. If your team owns that checkout, submit your rule for review there. To use your own fork instead, [install with Go](#install-gap) by running `sh scripts/install.sh --source` from the fork’s root. Confirm that `gap source` prints the fork’s path before editing and again before syncing. Keep that checkout.
 
 ### Step 1: Edit `global/AGENTS.md`
 
@@ -335,7 +341,7 @@ Each is a regular file, not a symlink. Start a new session in any agent to load 
 
 1. Type `y`. For a foreign regular policy file, sync copies it under `~/.gap/backups/` and appends the policy between `<!-- gap:begin -->` and `<!-- gap:end -->`. The rest of the file stays, so the harness keeps loading it. For a foreign command file, sync copies the old contents under `~/.gap/backups/` and replaces them. A policy symlink moves under `~/.gap/recovery/`; a command symlink moves under `~/.gap/backups/`. Sync writes a regular file in the link's place, so the harness loads the new file.
 2. Later policy syncs replace only that block and do not ask again. An unchanged policy file stays in place. Before replacing a changed policy file, sync moves the previous file under `~/.gap/recovery/<dest-id>/<timestamp>/` and prints that path; it keeps the 3 newest regular copies per destination and never prunes displaced symlinks. A concurrent edit retained only in that copy triggers a warning with the path. Existing regular policy files keep their permissions. Routine updates to managed command files replace their contents without saving the previous version. The full recovery rules are step 5 of the [sync contract](cmd/gap/AGENTS.md#sync-steps).
-3. Rules you want every harness to follow still belong in `global/AGENTS.md`. Text outside the policy markers stays in that file. Command edits belong in the matching source under `global/commands/`.
+3. Rules you want every harness to follow still belong in your personal config, or in `global/AGENTS.md` for a core rule. Text outside the policy markers stays in that file. Command edits belong in the matching source: `~/.config/gap/policy/commands/` for your own command, `global/commands/` for a core one.
 
 Any other answer leaves that file alone. With no terminal to ask in, such as an agent's shell, sync prints `Refusing to replace foreign file`, skips that file, publishes the rest, and exits `1`. Run `gap sync` yourself in a terminal to answer.
 
