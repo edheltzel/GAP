@@ -118,14 +118,14 @@ const around = (i: number) => ({
     <Section n="" id="setup" title="Give each agent the same rule." lede="GAP puts your policy in the files your coding agents already read. Keep approval controls such as branch protection in place. GAP shares instructions, but it can’t enforce them.">
       <ol class="cells cells--4">
         <li class="cell">
-          <div class="cell__top"><span>01</span><span>Write</span></div>
-          <h3>Choose the scope</h3>
-          <p>Put shared rules in <code>global/AGENTS.md</code>. Keep rules for a single project in that project’s <code>AGENTS.md</code>.</p>
+          <div class="cell__top"><span>01</span><span>Install</span></div>
+          <h3>Install gap</h3>
+          <p>Run the install line above. GAP ships a core policy of neutral duties, and your own rules sit on top of it.</p>
         </li>
         <li class="cell">
-          <div class="cell__top"><span>02</span><span>Review</span></div>
-          <h3>Merge the policy</h3>
-          <p>Have the owner of your GAP checkout merge the shared change to the primary branch. Pull the merged version.</p>
+          <div class="cell__top"><span>02</span><span>Write</span></div>
+          <h3>Run gap policy init</h3>
+          <p>It copies a starter personal config into <code>~/.config/gap</code>. Write your rules there. Keep rules for a single project in that project’s <code>AGENTS.md</code>.</p>
         </li>
         <li class="cell">
           <div class="cell__top"><span>03</span><span>Sync</span></div>

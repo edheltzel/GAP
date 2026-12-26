@@ -44,5 +44,6 @@ From `site/`, after `npm ci`:
 - `npm run typecheck`
 - `npm run build`
 - `npm run links`, `npm run og-image`
+- `npm run layers`: the landing page and `/docs/` name the personal config and `gap policy init`, and tell a user to edit `global/AGENTS.md` only under "Maintain GAP core".
 - `npm run layout` (needs Chrome): 375, 768 and 1280 wide, light and dark, plus reduced motion; fails on sideways scroll, anything outside the viewport, or overlapping boxes. `SHOTS_DIR=design/shots/after` saves full-page screenshots.
 - `npm run contrast`, `npm run toc`, `npm run logo-round`, `npm run flash`, `npm run hero-start`, `npm run hero-spin` (need Chrome; `CHROME_PATH` overrides `/usr/bin/google-chrome`). `hero-start` checks first paint and layout stability; `hero-spin` checks the press tour, audio timing and mute, controls, reduced motion and static fallback.

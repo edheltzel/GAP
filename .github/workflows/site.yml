@@ -37,6 +37,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm run links
+      - run: npm run layers
       - run: npm run og-image
       - name: Chrome for the browser checks
         run: |
