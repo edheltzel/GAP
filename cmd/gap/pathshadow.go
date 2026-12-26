@@ -60,7 +60,7 @@ func reportPathShadow(out *report, exe string) {
 // pathShadow says plainly when typing gap runs a different program than exe.
 // It returns "" when exe is the first gap on PATH or no gap is on PATH.
 func pathShadow(exe string) string {
-	if filepath.Base(exe) != "gap" || strings.Contains(filepath.ToSlash(exe), "/go-build") || underGoCache(exe) || dotDotPathEntry(os.Getenv("PATH")) {
+	if filepath.Base(exe) != "gap" || goBuildPath(exe) || underGoCache(exe) || dotDotPathEntry(os.Getenv("PATH")) {
 		return ""
 	}
 	found, err := lookPathGap()
@@ -96,4 +96,14 @@ func underGoCache(exe string) bool {
 	}
 	rel, err := filepath.Rel(cache, exe)
 	return err == nil && !strings.HasPrefix(rel, "..")
+}
+
+func goBuildPath(exe string) bool {
+	for _, seg := range strings.Split(filepath.ToSlash(exe), "/") {
+		rest, ok := strings.CutPrefix(seg, "go-build")
+		if ok && strings.Trim(rest, "0123456789") == "" {
+			return true
+		}
+	}
+	return false
 }
