@@ -63,6 +63,19 @@ func TestPathShadowSkipsVersionProbeWithRelativePathEntry(t *testing.T) {
 	}
 }
 
+func TestPathShadowSkipsVersionProbeWithDotDotPathEntry(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(dir, "a", "gap")
+	exe := filepath.Join(dir, "b", "gap")
+	write(t, other, "x")
+	write(t, exe, "y")
+	stubGapOnPath(t, other, "gap v1")
+	t.Setenv("PATH", dir+"/a/link/..:"+filepath.Dir(other))
+	if got := pathShadow(exe); !strings.Contains(got, "version unknown") {
+		t.Errorf("probe ran with a .. PATH entry: %s", got)
+	}
+}
+
 func TestPathShadowQuietWhenFirstOrAbsent(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "bin", "gap")
