@@ -1431,3 +1431,25 @@ func TestReaddOtherRefNamesVersionEdit(t *testing.T) {
 		t.Fatalf("locked ref = %q (%v), want next", lk.Components["util"].Ref, err)
 	}
 }
+
+func TestAddGlobalFromAnAgentSessionSkipsAgentsWithoutAGlobalFolder(t *testing.T) {
+	e := newUtilityEnv(t, "")
+	webDesignRemote(t, e)
+	quietStdout(t)
+	t.Setenv("AI_AGENT", "")
+	t.Setenv("CLAUDECODE", "1")
+	if code := run([]string{"add", e.remote, "-g", "-y"}); code != 0 {
+		t.Fatalf("add exited %d", code)
+	}
+	for _, dir := range []string{".agents", ".claude"} {
+		readString(t, filepath.Join(e.home, dir, "skills", "web-design", "SKILL.md"))
+	}
+	if got := readString(t, userConfigFile(e.home)); strings.Contains(got, "promptscript") {
+		t.Fatalf("recorded an agent without a global folder:\n%s", got)
+	}
+	for _, extra := range [][]string{{"-a", "promptscript"}, {"--subagent", "reviewer"}} {
+		if code := run(append([]string{"add", e.remote, "-g", "-y"}, extra...)); code == 0 {
+			t.Fatalf("add %v succeeded without installing what was asked for", extra)
+		}
+	}
+}
