@@ -560,6 +560,7 @@ type addRun struct {
 	results                          []any
 	home, repoRoot, projectRoot, cwd string
 	hostName, scope                  string
+	hostAgents                       bool
 	src                              skillSource
 	explicitRef, note, track, held   string
 	id, repo, url, ref, commit       string
@@ -617,6 +618,7 @@ func (r *addRun) start() error {
 		opts.Yes = true
 		if len(opts.Agents) == 0 && id != "" {
 			opts.Agents = ensureUniversalAgents([]string{id})
+			r.hostAgents = true
 		}
 	}
 	if opts.JSON && !opts.Yes {
@@ -1076,7 +1078,7 @@ func (r *addRun) chooseAgents() error {
 				skipped = append(skipped, id)
 			}
 		}
-		named := len(opts.Agents) > 0 && !slices.Contains(opts.Agents, "*")
+		named := (!r.hostAgents || len(opts.Subagents) > 0) && len(opts.Agents) > 0 && !slices.Contains(opts.Agents, "*")
 		if !named && len(skipped) > 0 && len(skipped) < len(r.agents) {
 			var names []string
 			for _, id := range skipped {
