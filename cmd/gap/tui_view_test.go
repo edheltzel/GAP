@@ -813,6 +813,12 @@ func TestTUILongFormErrorKeepsFormEditable(t *testing.T) {
 	if len(m.formState.form.Errors()) == 0 || m.cramped() {
 		t.Fatalf("errors %v cramped %v:\n%s", m.formState.form.Errors(), m.cramped(), screen(m))
 	}
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 15})
+	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	press(m, "o", "k")
+	if out := screen(m); !strings.Contains(out, "> ok") {
+		t.Fatalf("the field is hidden or ignored the edit:\n%s", out)
+	}
 }
 
 func TestTUITinyTerminalIgnoresHiddenCommand(t *testing.T) {
