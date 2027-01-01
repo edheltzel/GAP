@@ -62,7 +62,8 @@ func TestTUIBombadil(t *testing.T) {
 	profile := filepath.Join(out, "sandbox.sb")
 	write(t, profile, fmt.Sprintf(bombadilSandbox, canonicalRoot(world), canonicalRoot(account.HomeDir)))
 	reset := filepath.Join(out, "reset.sh")
-	write(t, reset, `pkill -KILL -f "$GAP_BINARY [a-z]"
+	write(t, reset, `: "${GAP_BINARY:?}" "${GAP_WORLD:?}"
+pkill -KILL -f "$GAP_BINARY [a-z]"
 tries=0
 until find "$GAP_WORLD" -mindepth 1 -delete; do
 	tries=$((tries + 1))
