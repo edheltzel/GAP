@@ -1182,3 +1182,21 @@ func TestTUIPaneFocus(t *testing.T) {
 		t.Fatalf("l should do nothing when the panes are stacked")
 	}
 }
+
+func TestTUIDeleteWordForwardAtLastRune(t *testing.T) {
+	for name, open := range map[string]string{"command": ":", "filter": "/", "search": "S", "form": "a"} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := tuiFixture(t)
+			press(m, open, "u", "a")
+			before := m.mode
+			m.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
+			m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt})
+			if m.mode != before {
+				t.Fatalf("alt+d left the input:\n%s", screen(m))
+			}
+			if (name == "command" || name == "filter") && m.line.Value() != "u" {
+				t.Fatalf("alt+d left %q, want the last rune deleted", m.line.Value())
+			}
+		})
+	}
+}

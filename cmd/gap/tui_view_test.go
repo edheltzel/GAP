@@ -662,3 +662,38 @@ func TestTUIRunSignalledChildIsCancelled(t *testing.T) {
 		t.Fatalf("summary:\n%s", s)
 	}
 }
+
+func TestTUIShortTerminalKeepsModeAndFooter(t *testing.T) {
+	for name, open := range map[string]func(*tuiModel){
+		"items":    func(*tuiModel) {},
+		"status":   func(m *tuiModel) { press(m, "2") },
+		"projects": func(m *tuiModel) { press(m, "3") },
+		"detail":   func(m *tuiModel) { press(m, "enter") },
+		"help":     func(m *tuiModel) { press(m, "?") },
+		"filter":   func(m *tuiModel) { press(m, "/") },
+		"command":  func(m *tuiModel) { press(m, ":") },
+		"search":   func(m *tuiModel) { press(m, "S") },
+		"form":     func(m *tuiModel) { press(m, "a") },
+		"confirm":  func(m *tuiModel) { press(m, "j", "d") },
+		"run":      func(m *tuiModel) { press(m, "c") },
+		"ask":      func(m *tuiModel) { press(m, "c", "esc") },
+		"summary":  func(m *tuiModel) { press(m, "c"); m.Update(jobsFinishedMsg{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := tuiFixture(t)
+			open(m)
+			for height := 6; height <= 14; height++ {
+				for _, width := range []int{20, 42, 72, 140} {
+					m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+					out := screen(m)
+					if got := lipgloss.Height(out); got > height {
+						t.Errorf("%dx%d renders %d rows:\n%s", width, height, got, out)
+					}
+					if !strings.Contains(out, " "+m.modeName()+" ") {
+						t.Errorf("%dx%d lost the %s mode:\n%s", width, height, m.modeName(), out)
+					}
+				}
+			}
+		})
+	}
+}

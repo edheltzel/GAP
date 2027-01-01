@@ -37,7 +37,19 @@ func (m *tuiModel) bodyHeight() int {
 	if m.lockText() != "" || m.mode == modeConfirm {
 		return max(room, 1)
 	}
-	return max(room, 6)
+	return max(room, min(6, m.bodyRoom(m.headHeight())))
+}
+
+func (m *tuiModel) bodyRoom(head int) int {
+	foot := 2
+	if !m.running() && m.mode != modeSummary {
+		foot++
+	}
+	return max(m.height-head-foot, 1)
+}
+
+func (m *tuiModel) clipBody(head, body string) string {
+	return lipgloss.NewStyle().MaxHeight(m.bodyRoom(lipgloss.Height(head))).Render(body)
 }
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
@@ -252,6 +264,7 @@ func (m *tuiModel) sizePaneHeight() {
 	default:
 		return
 	}
+	height = max(height, 1)
 	if m.vp.Height() != height {
 		m.vp.SetHeight(height)
 	}
@@ -280,7 +293,8 @@ func (m *tuiModel) render() string {
 		} else if m.note != "" {
 			foot = m.note + "  " + foot
 		}
-		return lipgloss.JoinVertical(lipgloss.Left, m.runHeader(), body, m.meter(m.width), fit(m.modePill()+" "+foot))
+		header := m.runHeader()
+		return lipgloss.JoinVertical(lipgloss.Left, header, m.clipBody(header, body), m.meter(m.width), fit(m.modePill()+" "+foot))
 	}
 	var tabs []string
 	for i, name := range tabNames {
@@ -348,7 +362,7 @@ func (m *tuiModel) render() string {
 			}
 		}
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(foot))
+	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), m.clipBody(header, body), fit(m.modePill()+note), fit(foot))
 }
 
 func (m *tuiModel) chordNote() string {
