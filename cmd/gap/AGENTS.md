@@ -112,6 +112,7 @@ Do not add a destination nothing reads. Grok loads the Claude file when Claude c
 ## Verification
 
 - `go test ./...`
+- Optional TUI exploration: [Bombadil pilot](FOLDER.md#explore-the-tui-with-bombadil)
 
 ## Child DOX Index
 
