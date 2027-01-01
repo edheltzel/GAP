@@ -382,12 +382,13 @@ func (m *tuiModel) Init() tea.Cmd {
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		leaves := msg.Code == tea.KeyEscape || msg.String() == "ctrl+c" || m.mode == modeBrowse && key.Matches(msg, m.keys.Quit)
-		if !leaves && m.cramped() {
+		safe := msg.Code == tea.KeyEscape || msg.String() == "ctrl+c" || m.mode == modeFilter || m.mode == modeCmd ||
+			m.mode == modeBrowse && key.Matches(msg, m.keys.Quit, m.keys.Help, m.keys.Cmd, m.keys.Tab)
+		if !safe && m.cramped() {
 			return m, nil
 		}
 	case tea.PasteMsg:
-		if m.cramped() {
+		if m.mode != modeFilter && m.mode != modeCmd && m.cramped() {
 			return m, nil
 		}
 	}

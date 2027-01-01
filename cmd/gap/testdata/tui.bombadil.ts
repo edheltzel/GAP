@@ -5,7 +5,7 @@ import { CharSets, pasteText, typeFromSet } from "@antithesishq/bombadil/termina
 export { exitSuccess, noReplacementChars } from "@antithesishq/bombadil/terminal/defaults/properties";
 
 const PILL = /^ (HELP|FILTER|CMD|SEARCH|EDIT|CONFIRM|RUN|DONE|DETAIL|NORMAL) /;
-const HEADER = /global agent policy|packages and projects/;
+const HEADER = /^ gap {2}|global agent policy/;
 
 const rowsOf = (state: State) =>
   Array.from({ length: state.grid.size.rows }, (_, i) => state.grid.rowText(i));

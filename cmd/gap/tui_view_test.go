@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -755,5 +756,45 @@ func TestTUIShortTerminalBlocksUnseenInput(t *testing.T) {
 				t.Fatalf("blocked=%v open=%v, want both", blocked, open)
 			}
 		})
+	}
+}
+
+func TestTUIShortTerminalKeepsNavigation(t *testing.T) {
+	m, _ := tuiFixture(t)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 7})
+	if !m.cramped() {
+		t.Fatalf("items should not fit in seven rows:\n%s", screen(m))
+	}
+	press(m, "?")
+	if !m.showHelp {
+		t.Fatal("? did not open help")
+	}
+	press(m, "esc", "2")
+	if m.tab != tabStatus {
+		t.Fatal("2 did not open Status")
+	}
+	press(m, "1", ":", "q")
+	if m.mode != modeCmd || m.line.Value() != "q" {
+		t.Fatalf("the command line is visible but ignored typing: mode %v value %q", m.mode, m.line.Value())
+	}
+}
+
+func TestTUIShortTerminalFormErrorHidesField(t *testing.T) {
+	m, _ := tuiFixture(t)
+	press(m, "a", "o", "/", "r")
+	m.Update(huh.NextField())
+	press(m, "!", "z", "q", "z")
+	m.formState.form.GetFocusedField().Blur()
+	m.formState.form.GetFocusedField().Focus()
+	if len(m.formState.form.Errors()) == 0 {
+		t.Fatalf("expected a validation error:\n%s", screen(m))
+	}
+	for width := 30; width <= 90; width++ {
+		for height := 6; height <= 20; height++ {
+			m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+			if out := screen(m); !m.cramped() && !strings.Contains(out, "zqz") {
+				t.Fatalf("%dx%d hides the field but accepts typing:\n%s", width, height, out)
+			}
+		}
 	}
 }
