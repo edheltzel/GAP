@@ -37,7 +37,39 @@ func (m *tuiModel) bodyHeight() int {
 	if m.lockText() != "" || m.mode == modeConfirm {
 		return max(room, 1)
 	}
-	return max(room, 6)
+	return max(room, min(6, m.bodyRoom(m.headHeight())))
+}
+
+func (m *tuiModel) bodyRoom(head int) int {
+	foot := 2
+	if !m.running() && m.mode != modeSummary {
+		foot++
+	}
+	return max(m.height-head-foot, 1)
+}
+
+func (m *tuiModel) clipBody(head, body string) string {
+	return lipgloss.NewStyle().MaxHeight(m.bodyRoom(lipgloss.Height(head))).Render(body)
+}
+
+func (m *tuiModel) tooSmall() bool { return m.width < 5 || m.height < 6 }
+
+// cramped reports that the row or field the keys act on does not fit on screen.
+func (m *tuiModel) cramped() bool {
+	if m.showHelp {
+		return false
+	}
+	switch m.mode {
+	case modeForm:
+		return !m.formShown()
+	case modeSearch:
+		return m.bodyHeight() < 5
+	case modeAsk:
+		return len(m.wrapLines(m.askLines())) > m.bodyHeight()-2
+	case modeBrowse, modeFilter, modeCmd:
+		return m.tab == tabItems && m.bodyHeight() < 4 || m.tab == tabProjects && m.bodyHeight() < 3
+	}
+	return false
 }
 
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
@@ -252,6 +284,7 @@ func (m *tuiModel) sizePaneHeight() {
 	default:
 		return
 	}
+	height = max(height, 1)
 	if m.vp.Height() != height {
 		m.vp.SetHeight(height)
 	}
@@ -262,7 +295,7 @@ func (m *tuiModel) render() string {
 	m.sizeHelp()
 	m.help.SetWidth(max(m.width-1, 1))
 	fit := func(s string) string { return ansi.Truncate(s, m.width, "\u2026") }
-	if m.width < 5 || m.height < 6 {
+	if m.tooSmall() {
 		m.confirmFrame = confirmFrame{epoch: m.confirmEpoch}
 		return fit("Resize terminal")
 	}
@@ -274,13 +307,17 @@ func (m *tuiModel) render() string {
 		case modeAsk:
 			body = m.askView()
 		}
+		if m.cramped() {
+			body = fit("Resize terminal")
+		}
 		foot := m.help.ShortHelpView(m.helpKeys())
 		if m.chord != "" {
 			foot = m.chordNote() + "  " + foot
 		} else if m.note != "" {
 			foot = m.note + "  " + foot
 		}
-		return lipgloss.JoinVertical(lipgloss.Left, m.runHeader(), body, m.meter(m.width), fit(m.modePill()+" "+foot))
+		header := m.runHeader()
+		return lipgloss.JoinVertical(lipgloss.Left, header, m.clipBody(header, body), m.meter(m.width), fit(m.modePill()+" "+foot))
 	}
 	var tabs []string
 	for i, name := range tabNames {
@@ -321,12 +358,20 @@ func (m *tuiModel) render() string {
 	if m.showHelp {
 		body = m.helpView()
 	}
+	if m.cramped() {
+		body = fit("Resize terminal")
+	}
 	note := " " + m.note
 	if err := errors.Join(m.loadErr, m.projErr); err != nil && m.note == "" {
 		note = " " + m.st.bad.Render(firstLine(err.Error()))
 	}
 	if m.chord != "" {
 		note = " " + m.chordNote()
+	}
+	if m.mode == modeForm {
+		if errs := m.formState.form.Errors(); len(errs) > 0 {
+			note = " " + m.st.bad.Render(firstLine(errs[0].Error()))
+		}
 	}
 	if m.mode == modeFilter || m.mode == modeCmd {
 		note = " " + m.line.View() + "  " + m.st.faint.Render(m.lineHint())
@@ -348,7 +393,7 @@ func (m *tuiModel) render() string {
 			}
 		}
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), body, fit(m.modePill()+note), fit(foot))
+	return lipgloss.JoinVertical(lipgloss.Left, header, fit(" "+strings.Join(tabs, "   ")), m.clipBody(header, body), fit(m.modePill()+note), fit(foot))
 }
 
 func (m *tuiModel) chordNote() string {
@@ -884,7 +929,7 @@ func (m *tuiModel) confirmView(height int) string {
 	return m.boxed(append(lines, foot...), height)
 }
 
-func (m *tuiModel) askView() string {
+func (m *tuiModel) askLines() []string {
 	label := "the run"
 	for _, j := range m.jobs {
 		if j.state == jobRunning {
@@ -896,9 +941,10 @@ func (m *tuiModel) askView() string {
 	for i, o := range options {
 		lines = append(lines, m.pointer(i == m.askChoice)+o)
 	}
-	lines = append(lines, "", m.st.faint.Render("enter chooses, esc goes back"))
-	return m.centered(lines)
+	return append(lines, "", m.st.faint.Render("enter chooses, esc goes back"))
 }
+
+func (m *tuiModel) askView() string { return m.centered(m.askLines()) }
 
 func (m *tuiModel) jobMark(j jobView) (string, string) {
 	switch j.state {

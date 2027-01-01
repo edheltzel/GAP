@@ -379,7 +379,28 @@ func (m *tuiModel) Init() tea.Cmd {
 	return tea.Batch(m.reload(), m.spin.Tick)
 }
 
+// ignores drops input whose target is not on screen. Leaving always works.
+func (m *tuiModel) ignores(msg tea.Msg) bool {
+	typed := m.mode == modeFilter || m.mode == modeCmd
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		if msg.Code == tea.KeyEscape || msg.String() == "ctrl+c" || m.mode == modeBrowse && key.Matches(msg, m.keys.Quit) {
+			return false
+		}
+		if m.mode == modeBrowse && key.Matches(msg, m.keys.Help, m.keys.Cmd, m.keys.Tab) {
+			typed = true
+		}
+	case tea.PasteMsg:
+	default:
+		return false
+	}
+	return m.tooSmall() || !typed && m.cramped()
+}
+
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.ignores(msg) {
+		return m, nil
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if m.mode == modeConfirm {

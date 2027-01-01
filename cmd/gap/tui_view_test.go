@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -660,5 +661,177 @@ func TestTUIRunSignalledChildIsCancelled(t *testing.T) {
 	s := screen(m)
 	if !strings.Contains(s, "cancelled") || strings.Contains(s, "exit -1") || strings.Contains(s, "failed (exit") {
 		t.Fatalf("summary:\n%s", s)
+	}
+}
+
+func TestTUIShortTerminalKeepsModeAndFooter(t *testing.T) {
+	for name, open := range map[string]func(*tuiModel){
+		"items":    func(*tuiModel) {},
+		"status":   func(m *tuiModel) { press(m, "2") },
+		"projects": func(m *tuiModel) { press(m, "3") },
+		"detail":   func(m *tuiModel) { press(m, "enter") },
+		"help":     func(m *tuiModel) { press(m, "?") },
+		"filter":   func(m *tuiModel) { press(m, "/") },
+		"command":  func(m *tuiModel) { press(m, ":") },
+		"search":   func(m *tuiModel) { press(m, "S") },
+		"form":     func(m *tuiModel) { press(m, "a") },
+		"confirm":  func(m *tuiModel) { press(m, "j", "d") },
+		"run":      func(m *tuiModel) { press(m, "c") },
+		"ask":      func(m *tuiModel) { press(m, "c", "esc") },
+		"summary":  func(m *tuiModel) { press(m, "c"); m.Update(jobsFinishedMsg{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := tuiFixture(t)
+			open(m)
+			for height := 6; height <= 14; height++ {
+				for _, width := range []int{20, 42, 72, 140} {
+					m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+					out := screen(m)
+					if got := lipgloss.Height(out); got > height {
+						t.Errorf("%dx%d renders %d rows:\n%s", width, height, got, out)
+					}
+					if name == "items" || name == "projects" || name == "filter" || name == "command" {
+						if m.cramped() != strings.Contains(out, "Resize terminal") || m.cramped() == strings.Contains(out, "▌ ") {
+							t.Errorf("%dx%d hides the selected row without saying so:\n%s", width, height, out)
+						}
+					}
+					if !strings.Contains(out, " "+m.modeName()+" ") {
+						t.Errorf("%dx%d lost the %s mode:\n%s", width, height, m.modeName(), out)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestTUIShortTerminalBlocksUnseenInput(t *testing.T) {
+	for name, tc := range map[string]struct {
+		open []string
+		seen []string
+		keys []string
+	}{
+		"form":   {[]string{"a", "z", "q", "z"}, []string{"zqz"}, []string{"x"}},
+		"ask":    {[]string{"c", "esc"}, []string{"Keep running", "Stop: cancel"}, []string{"down", "enter"}},
+		"items":  {[]string{"j"}, []string{"▌"}, []string{"space", "u"}},
+		"search": {[]string{"S"}, []string{"hit-skill"}, []string{"enter"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			blocked, open := false, false
+			for height := 6; height <= 24; height++ {
+				for _, width := range []int{20, 42, 72, 140} {
+					m, f := tuiFixture(t)
+					press(m, tc.open...)
+					if name == "search" {
+						m.search.hits = []skillHit{{ID: "h", Skill: "hit-skill", Source: "o/r"}}
+					}
+					m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+					out := screen(m)
+					shown := true
+					for _, want := range tc.seen {
+						shown = shown && strings.Contains(strings.Join(strings.Fields(strings.ReplaceAll(out, "│", "")), " "), want)
+					}
+					if width >= 42 && shown == m.cramped() {
+						t.Fatalf("%dx%d shown=%v cramped=%v:\n%s", width, height, shown, m.cramped(), out)
+					}
+					if !m.cramped() {
+						open = true
+						continue
+					}
+					blocked = true
+					jobs, mode := len(f.started), m.mode
+					press(m, tc.keys...)
+					m.Update(tea.PasteMsg{Content: "pasted"})
+					m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+					if len(f.started) != jobs || m.mode != mode || len(m.marked) != 0 || strings.Contains(screen(m), "zqzx") || strings.Contains(screen(m), "pasted") {
+						t.Fatalf("%dx%d acted on input nobody could see:\n%s", width, height, screen(m))
+					}
+					m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+					press(m, "esc")
+					if name != "items" && m.mode == mode {
+						t.Fatalf("%dx%d esc did not leave %s", width, height, name)
+					}
+				}
+			}
+			if !blocked || !open {
+				t.Fatalf("blocked=%v open=%v, want both", blocked, open)
+			}
+		})
+	}
+}
+
+func TestTUIShortTerminalKeepsNavigation(t *testing.T) {
+	m, _ := tuiFixture(t)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 7})
+	if !m.cramped() {
+		t.Fatalf("items should not fit in seven rows:\n%s", screen(m))
+	}
+	press(m, "?")
+	if !m.showHelp {
+		t.Fatal("? did not open help")
+	}
+	press(m, "esc", "2")
+	if m.tab != tabStatus {
+		t.Fatal("2 did not open Status")
+	}
+	press(m, "1", ":", "q")
+	if m.mode != modeCmd || m.line.Value() != "q" {
+		t.Fatalf("the command line is visible but ignored typing: mode %v value %q", m.mode, m.line.Value())
+	}
+}
+
+func TestTUIShortTerminalFormErrorHidesField(t *testing.T) {
+	m, _ := tuiFixture(t)
+	press(m, "a", "o", "/", "r")
+	m.Update(huh.NextField())
+	press(m, "!", "z", "q", "z")
+	m.formState.form.GetFocusedField().Blur()
+	m.formState.form.GetFocusedField().Focus()
+	if len(m.formState.form.Errors()) == 0 {
+		t.Fatalf("expected a validation error:\n%s", screen(m))
+	}
+	for width := 30; width <= 90; width++ {
+		for height := 6; height <= 20; height++ {
+			m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+			out := screen(m)
+			if !m.cramped() && !strings.Contains(out, "zqz") {
+				t.Fatalf("%dx%d hides the field but accepts typing:\n%s", width, height, out)
+			}
+			if !strings.Contains(out, "lowercase") {
+				t.Fatalf("%dx%d hides the error:\n%s", width, height, out)
+			}
+		}
+	}
+}
+
+func TestTUILongFormErrorKeepsFormEditable(t *testing.T) {
+	m, _ := tuiFixture(t)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	press(m, "a")
+	m.Update(tea.PasteMsg{Content: "https://example.com/" + strings.Repeat("x", 1000)})
+	m.formState.form.GetFocusedField().Blur()
+	m.formState.form.GetFocusedField().Focus()
+	if len(m.formState.form.Errors()) == 0 || m.cramped() {
+		t.Fatalf("errors %v cramped %v:\n%s", m.formState.form.Errors(), m.cramped(), screen(m))
+	}
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 15})
+	m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	press(m, "o", "k")
+	if out := screen(m); !strings.Contains(out, "> ok") {
+		t.Fatalf("the field is hidden or ignored the edit:\n%s", out)
+	}
+}
+
+func TestTUITinyTerminalIgnoresHiddenCommand(t *testing.T) {
+	m, _ := tuiFixture(t)
+	press(m, ":")
+	m.Update(tea.WindowSizeMsg{Width: 20, Height: 5})
+	press(m, "s")
+	m.Update(tea.PasteMsg{Content: "sync"})
+	if m.line.Value() != "" {
+		t.Fatalf("typed %q into a hidden command line", m.line.Value())
+	}
+	press(m, "esc")
+	if m.mode != modeBrowse {
+		t.Fatal("esc did not leave the command line")
 	}
 }

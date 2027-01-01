@@ -18,6 +18,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const (
@@ -90,6 +91,7 @@ func (m *tuiModel) short(p string) string {
 func (m *tuiModel) openForm(title string, submit func() tea.Cmd, fields ...huh.Field) tea.Cmd {
 	f := huh.NewForm(huh.NewGroup(fields...)).
 		WithShowHelp(true).
+		WithShowErrors(false).
 		WithTheme(huhTheme(m.st.pal))
 	m.formState = &formState{title: title, form: f, submit: submit}
 	m.mode = modeForm
@@ -103,6 +105,12 @@ func (m *tuiModel) sizeForm() {
 		return
 	}
 	m.formState.form = m.formState.form.WithWidth(max(min(m.width-6, 90), 20)).WithHeight(max(m.bodyHeight()-4, 3))
+	m.formState.form.Update(nil) // scrolls back to the focused field
+}
+
+// formShown reports whether the focused field fits above the form's help line.
+func (m *tuiModel) formShown() bool {
+	return lipgloss.Height(m.formState.form.GetFocusedField().View()) < m.bodyHeight()-4
 }
 
 func (m *tuiModel) formUpdate(msg tea.Msg) tea.Cmd {
@@ -129,7 +137,7 @@ func (m *tuiModel) formUpdate(msg tea.Msg) tea.Cmd {
 func (m *tuiModel) formView() string {
 	fs := m.formState
 	head := m.st.title.Render(" "+fs.title+" ") + "  " + m.st.faint.Render("esc cancels")
-	return m.st.pane.Width(m.width).Height(m.bodyHeight()).Render(head + "\n\n" + fs.form.View())
+	return m.st.pane.Width(m.width).Height(m.bodyHeight()).Render(ansi.Truncate(head, max(m.width-4, 1), "…") + "\n\n" + fs.form.View())
 }
 
 // addForm asks for a repo and where it goes, then hands the terminal to gap add so its trust prompt works.
