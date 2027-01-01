@@ -381,6 +381,17 @@ func (m *tuiModel) Init() tea.Cmd {
 
 func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		leaves := msg.Code == tea.KeyEscape || msg.String() == "ctrl+c" || m.mode == modeBrowse && key.Matches(msg, m.keys.Quit)
+		if !leaves && m.cramped() {
+			return m, nil
+		}
+	case tea.PasteMsg:
+		if m.cramped() {
+			return m, nil
+		}
+	}
+	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		if m.mode == modeConfirm {
 			m.observeConfirmFrame()

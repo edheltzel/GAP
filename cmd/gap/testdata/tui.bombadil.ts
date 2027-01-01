@@ -1,29 +1,26 @@
-import { always, eventually, now } from "@antithesishq/bombadil";
+import { always } from "@antithesishq/bombadil";
 import { CharSet } from "@antithesishq/bombadil/actions";
 import { actions, extract, weighted, type State } from "@antithesishq/bombadil/terminal";
 import { CharSets, pasteText, typeFromSet } from "@antithesishq/bombadil/terminal/defaults/actions";
 export { exitSuccess, noReplacementChars } from "@antithesishq/bombadil/terminal/defaults/properties";
 
 const PILL = /^ (HELP|FILTER|CMD|SEARCH|EDIT|CONFIRM|RUN|DONE|DETAIL|NORMAL) /;
-const TABS = /^ +1 Items .* 3 Projects/;
+const HEADER = /global agent policy|packages and projects/;
 
 const rowsOf = (state: State) =>
   Array.from({ length: state.grid.size.rows }, (_, i) => state.grid.rowText(i));
 
-const frame = extract((state) => {
+let pillMissing = 0;
+
+const missing = extract((state) => {
   const rows = rowsOf(state);
-  return {
-    tabs: rows.some((row) => TABS.test(row)),
-    pill: rows.some((row) => PILL.test(row)),
-    alive: state.exitStatus === null,
-  };
+  const redrawn = !(state.lastAction && typeof state.lastAction === "object" && "Resize" in state.lastAction);
+  const lost = state.exitStatus === null && rows.some((row) => HEADER.test(row)) && !rows.some((row) => PILL.test(row));
+  pillMissing = lost && redrawn ? pillMissing + 1 : 0;
+  return pillMissing;
 });
 
-export const footerStaysOnScreen = always(
-  now(() => frame.current.alive && frame.current.tabs).implies(
-    eventually(() => !frame.current.alive || !frame.current.tabs || frame.current.pill).within(2, "seconds"),
-  ),
-);
+export const footerStaysOnScreen = always(() => missing.current < 2);
 
 export const neverPanics = always(
   ((panicked) => () => !panicked.current)(
@@ -67,6 +64,9 @@ const removal = extract((state) => {
   } else if ((mode === "RUN" || mode === "DONE") && (running || dialog.open || /\bremove u/.test(text))) {
     if (!running && !dialog.open) verdict = "no dialog";
     if (dialog.open && dialog.seen.length < dialog.wanted) verdict = `saw ${dialog.seen.length} of ${dialog.wanted}`;
+    for (const [, id] of text.matchAll(/\bremove (u[a-f])\b/g)) {
+      if (!dialog.seen.includes(id)) verdict = `never showed ${id}`;
+    }
     running = true;
     dialog = { ...dialog, open: false };
   } else if (mode !== null && mode !== "CONFIRM") {

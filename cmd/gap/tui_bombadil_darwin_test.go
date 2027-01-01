@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const bombadilSandbox = `(version 1)
@@ -85,7 +87,15 @@ exec sandbox-exec -f "$GAP_PROFILE" "$GAP_BINARY" tui
 		args = []string{"terminal", "test", "--reproduce", trace}
 	}
 	args = append(args, "--specification", spec, "--quiescence-timeout-ms", "60", "--output-path", filepath.Join(out, "trace.bin"), "--", "/bin/sh", launcher)
-	cmd := exec.Command(bombadil, args...)
+	ctx := t.Context()
+	if deadline, ok := t.Deadline(); ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, deadline.Add(-15*time.Second))
+		defer cancel()
+	}
+	cmd := exec.CommandContext(ctx, bombadil, args...)
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = out
 	cmd.Env = []string{
 		"HOME=" + e.home, "TMPDIR=" + filepath.Join(world, "tmp"), "PATH=/usr/bin:/bin", "TERM=xterm-256color",

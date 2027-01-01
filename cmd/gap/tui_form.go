@@ -105,6 +105,11 @@ func (m *tuiModel) sizeForm() {
 	m.formState.form = m.formState.form.WithWidth(max(min(m.width-6, 90), 20)).WithHeight(max(m.bodyHeight()-4, 3))
 }
 
+// formShown reports whether the focused field fits above the form's one-line footer.
+func (m *tuiModel) formShown() bool {
+	return lipgloss.Height(m.formState.form.GetFocusedField().View()) < m.bodyHeight()-4
+}
+
 func (m *tuiModel) formUpdate(msg tea.Msg) tea.Cmd {
 	fs := m.formState
 	if k, ok := msg.(tea.KeyPressMsg); ok && key.Matches(k, m.keys.Back) {

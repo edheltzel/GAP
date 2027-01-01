@@ -14,4 +14,4 @@ GAP_BOMBADIL=/path/to/bombadil GAP_BOMBADIL_TIME=5m go test ./cmd/gap -run '^Tes
 - It presses random keys and resizes the terminal, and checks that the TUI exits cleanly, never panics, keeps its mode line on screen, asks about every marked package, and removes nothing until every package ID was shown.
 - Every run takes a different path. A pass does not prove the TUI correct.
 - The log names the trace folder, which is kept. Read a failure with `bombadil trace <file> --screen`, replay it with `GAP_BOMBADIL_REPRODUCE=<file>` (best effort), then turn it into a normal Go test.
-- `-timeout` defaults to 10 minutes; raise it for a longer `GAP_BOMBADIL_TIME`.
+- `-timeout` defaults to 10 minutes; raise it for a longer `GAP_BOMBADIL_TIME`. The run stops and cleans up 15 seconds before that limit.

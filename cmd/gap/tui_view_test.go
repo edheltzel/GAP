@@ -689,10 +689,70 @@ func TestTUIShortTerminalKeepsModeAndFooter(t *testing.T) {
 					if got := lipgloss.Height(out); got > height {
 						t.Errorf("%dx%d renders %d rows:\n%s", width, height, got, out)
 					}
+					if name == "items" || name == "projects" || name == "filter" || name == "command" {
+						if m.cramped() != strings.Contains(out, "Resize terminal") || m.cramped() == strings.Contains(out, "▌ ") {
+							t.Errorf("%dx%d hides the selected row without saying so:\n%s", width, height, out)
+						}
+					}
 					if !strings.Contains(out, " "+m.modeName()+" ") {
 						t.Errorf("%dx%d lost the %s mode:\n%s", width, height, m.modeName(), out)
 					}
 				}
+			}
+		})
+	}
+}
+
+func TestTUIShortTerminalBlocksUnseenInput(t *testing.T) {
+	for name, tc := range map[string]struct {
+		open []string
+		seen []string
+		keys []string
+	}{
+		"form":   {[]string{"a", "z", "q", "z"}, []string{"zqz"}, []string{"x"}},
+		"ask":    {[]string{"c", "esc"}, []string{"Keep running", "Stop: cancel"}, []string{"down", "enter"}},
+		"items":  {[]string{"j"}, []string{"▌"}, []string{"space", "u"}},
+		"search": {[]string{"S"}, []string{"hit-skill"}, []string{"enter"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			blocked, open := false, false
+			for height := 6; height <= 24; height++ {
+				for _, width := range []int{20, 42, 72, 140} {
+					m, f := tuiFixture(t)
+					press(m, tc.open...)
+					if name == "search" {
+						m.search.hits = []skillHit{{ID: "h", Skill: "hit-skill", Source: "o/r"}}
+					}
+					m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+					out := screen(m)
+					shown := true
+					for _, want := range tc.seen {
+						shown = shown && strings.Contains(strings.Join(strings.Fields(strings.ReplaceAll(out, "│", "")), " "), want)
+					}
+					if width >= 42 && shown == m.cramped() {
+						t.Fatalf("%dx%d shown=%v cramped=%v:\n%s", width, height, shown, m.cramped(), out)
+					}
+					if !m.cramped() {
+						open = true
+						continue
+					}
+					blocked = true
+					jobs, mode := len(f.started), m.mode
+					press(m, tc.keys...)
+					m.Update(tea.PasteMsg{Content: "pasted"})
+					m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+					if len(f.started) != jobs || m.mode != mode || len(m.marked) != 0 || strings.Contains(screen(m), "zqzx") || strings.Contains(screen(m), "pasted") {
+						t.Fatalf("%dx%d acted on input nobody could see:\n%s", width, height, screen(m))
+					}
+					m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+					press(m, "esc")
+					if name != "items" && m.mode == mode {
+						t.Fatalf("%dx%d esc did not leave %s", width, height, name)
+					}
+				}
+			}
+			if !blocked || !open {
+				t.Fatalf("blocked=%v open=%v, want both", blocked, open)
 			}
 		})
 	}

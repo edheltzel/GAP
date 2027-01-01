@@ -52,6 +52,24 @@ func (m *tuiModel) clipBody(head, body string) string {
 	return lipgloss.NewStyle().MaxHeight(m.bodyRoom(lipgloss.Height(head))).Render(body)
 }
 
+// cramped reports that the row or field the keys act on does not fit on screen.
+func (m *tuiModel) cramped() bool {
+	if m.showHelp {
+		return false
+	}
+	switch m.mode {
+	case modeForm:
+		return !m.formShown()
+	case modeSearch:
+		return m.bodyHeight() < 5
+	case modeAsk:
+		return len(m.wrapLines(m.askLines())) > m.bodyHeight()-2
+	case modeBrowse, modeFilter, modeCmd:
+		return m.tab == tabItems && m.bodyHeight() < 4 || m.tab == tabProjects && m.bodyHeight() < 3
+	}
+	return false
+}
+
 func (m *tuiModel) bannerOn() bool { return m.height >= 18 && m.width >= 60 }
 
 func (m *tuiModel) retainedLock() *retainedMutation {
@@ -287,6 +305,9 @@ func (m *tuiModel) render() string {
 		case modeAsk:
 			body = m.askView()
 		}
+		if m.cramped() {
+			body = fit("Resize terminal")
+		}
 		foot := m.help.ShortHelpView(m.helpKeys())
 		if m.chord != "" {
 			foot = m.chordNote() + "  " + foot
@@ -334,6 +355,9 @@ func (m *tuiModel) render() string {
 	}
 	if m.showHelp {
 		body = m.helpView()
+	}
+	if m.cramped() {
+		body = fit("Resize terminal")
 	}
 	note := " " + m.note
 	if err := errors.Join(m.loadErr, m.projErr); err != nil && m.note == "" {
@@ -898,7 +922,7 @@ func (m *tuiModel) confirmView(height int) string {
 	return m.boxed(append(lines, foot...), height)
 }
 
-func (m *tuiModel) askView() string {
+func (m *tuiModel) askLines() []string {
 	label := "the run"
 	for _, j := range m.jobs {
 		if j.state == jobRunning {
@@ -910,9 +934,10 @@ func (m *tuiModel) askView() string {
 	for i, o := range options {
 		lines = append(lines, m.pointer(i == m.askChoice)+o)
 	}
-	lines = append(lines, "", m.st.faint.Render("enter chooses, esc goes back"))
-	return m.centered(lines)
+	return append(lines, "", m.st.faint.Render("enter chooses, esc goes back"))
 }
+
+func (m *tuiModel) askView() string { return m.centered(m.askLines()) }
 
 func (m *tuiModel) jobMark(j jobView) (string, string) {
 	switch j.state {
