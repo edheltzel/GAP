@@ -379,18 +379,27 @@ func (m *tuiModel) Init() tea.Cmd {
 	return tea.Batch(m.reload(), m.spin.Tick)
 }
 
-func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+// ignores drops input whose target is not on screen. Leaving always works.
+func (m *tuiModel) ignores(msg tea.Msg) bool {
+	typed := m.mode == modeFilter || m.mode == modeCmd
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		safe := msg.Code == tea.KeyEscape || msg.String() == "ctrl+c" || m.mode == modeFilter || m.mode == modeCmd ||
-			m.mode == modeBrowse && key.Matches(msg, m.keys.Quit, m.keys.Help, m.keys.Cmd, m.keys.Tab)
-		if !safe && m.cramped() {
-			return m, nil
+		if msg.Code == tea.KeyEscape || msg.String() == "ctrl+c" || m.mode == modeBrowse && key.Matches(msg, m.keys.Quit) {
+			return false
+		}
+		if m.mode == modeBrowse && key.Matches(msg, m.keys.Help, m.keys.Cmd, m.keys.Tab) {
+			typed = true
 		}
 	case tea.PasteMsg:
-		if m.mode != modeFilter && m.mode != modeCmd && m.cramped() {
-			return m, nil
-		}
+	default:
+		return false
+	}
+	return m.tooSmall() || !typed && m.cramped()
+}
+
+func (m *tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.ignores(msg) {
+		return m, nil
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:

@@ -52,6 +52,8 @@ func (m *tuiModel) clipBody(head, body string) string {
 	return lipgloss.NewStyle().MaxHeight(m.bodyRoom(lipgloss.Height(head))).Render(body)
 }
 
+func (m *tuiModel) tooSmall() bool { return m.width < 5 || m.height < 6 }
+
 // cramped reports that the row or field the keys act on does not fit on screen.
 func (m *tuiModel) cramped() bool {
 	if m.showHelp {
@@ -293,7 +295,7 @@ func (m *tuiModel) render() string {
 	m.sizeHelp()
 	m.help.SetWidth(max(m.width-1, 1))
 	fit := func(s string) string { return ansi.Truncate(s, m.width, "\u2026") }
-	if m.width < 5 || m.height < 6 {
+	if m.tooSmall() {
 		m.confirmFrame = confirmFrame{epoch: m.confirmEpoch}
 		return fit("Resize terminal")
 	}
@@ -365,6 +367,11 @@ func (m *tuiModel) render() string {
 	}
 	if m.chord != "" {
 		note = " " + m.chordNote()
+	}
+	if m.mode == modeForm {
+		if errs := m.formState.form.Errors(); len(errs) > 0 {
+			note = " " + m.st.bad.Render(firstLine(errs[0].Error()))
+		}
 	}
 	if m.mode == modeFilter || m.mode == modeCmd {
 		note = " " + m.line.View() + "  " + m.st.faint.Render(m.lineHint())

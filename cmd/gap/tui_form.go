@@ -91,6 +91,7 @@ func (m *tuiModel) short(p string) string {
 func (m *tuiModel) openForm(title string, submit func() tea.Cmd, fields ...huh.Field) tea.Cmd {
 	f := huh.NewForm(huh.NewGroup(fields...)).
 		WithShowHelp(true).
+		WithShowErrors(false).
 		WithTheme(huhTheme(m.st.pal))
 	m.formState = &formState{title: title, form: f, submit: submit}
 	m.mode = modeForm
@@ -103,20 +104,14 @@ func (m *tuiModel) sizeForm() {
 	if m.formState == nil {
 		return
 	}
-	m.formState.form = m.formState.form.WithWidth(m.formWidth()).WithHeight(max(m.bodyHeight()-4, 3))
+	m.formState.form = m.formState.form.WithWidth(max(min(m.width-6, 90), 20)).WithHeight(max(m.bodyHeight()-4, 3))
 	m.formState.form.Update(nil) // scrolls back to the focused field
 }
 
-// formShown reports whether the focused field fits above the form's footer: one help line, or its errors.
+// formShown reports whether the focused field fits above the form's help line.
 func (m *tuiModel) formShown() bool {
-	form, foot := m.formState.form, 0
-	for _, err := range form.Errors() {
-		foot += lipgloss.Height(ansi.Wrap(" * "+err.Error(), m.formWidth(), ",.-; "))
-	}
-	return lipgloss.Height(form.GetFocusedField().View()) <= m.bodyHeight()-4-max(foot, 1)
+	return lipgloss.Height(m.formState.form.GetFocusedField().View()) < m.bodyHeight()-4
 }
-
-func (m *tuiModel) formWidth() int { return max(min(m.width-6, 90), 20) }
 
 func (m *tuiModel) formUpdate(msg tea.Msg) tea.Cmd {
 	fs := m.formState

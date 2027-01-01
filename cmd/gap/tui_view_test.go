@@ -792,9 +792,40 @@ func TestTUIShortTerminalFormErrorHidesField(t *testing.T) {
 	for width := 30; width <= 90; width++ {
 		for height := 6; height <= 20; height++ {
 			m.Update(tea.WindowSizeMsg{Width: width, Height: height})
-			if out := screen(m); !m.cramped() && !strings.Contains(out, "zqz") {
+			out := screen(m)
+			if !m.cramped() && !strings.Contains(out, "zqz") {
 				t.Fatalf("%dx%d hides the field but accepts typing:\n%s", width, height, out)
 			}
+			if !strings.Contains(out, "lowercase") {
+				t.Fatalf("%dx%d hides the error:\n%s", width, height, out)
+			}
 		}
+	}
+}
+
+func TestTUILongFormErrorKeepsFormEditable(t *testing.T) {
+	m, _ := tuiFixture(t)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	press(m, "a")
+	m.Update(tea.PasteMsg{Content: "https://example.com/" + strings.Repeat("x", 1000)})
+	m.formState.form.GetFocusedField().Blur()
+	m.formState.form.GetFocusedField().Focus()
+	if len(m.formState.form.Errors()) == 0 || m.cramped() {
+		t.Fatalf("errors %v cramped %v:\n%s", m.formState.form.Errors(), m.cramped(), screen(m))
+	}
+}
+
+func TestTUITinyTerminalIgnoresHiddenCommand(t *testing.T) {
+	m, _ := tuiFixture(t)
+	press(m, ":")
+	m.Update(tea.WindowSizeMsg{Width: 20, Height: 5})
+	press(m, "s")
+	m.Update(tea.PasteMsg{Content: "sync"})
+	if m.line.Value() != "" {
+		t.Fatalf("typed %q into a hidden command line", m.line.Value())
+	}
+	press(m, "esc")
+	if m.mode != modeBrowse {
+		t.Fatal("esc did not leave the command line")
 	}
 }
